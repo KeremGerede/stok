@@ -47,7 +47,10 @@ Gerçek iş listesi. **Güncel durum burada değil** (→ `CURRENT_STATE.md`),
   - Kapsam: yalnız `apps/web` `next` `^16.4.5` ve kilit. Kilitte değişen: `next` ve `@next/*` 16.4.5,
     `sharp` 0.35.5 (`@img/sharp-*`, libvips 1.3.4). React, TypeScript, vitest değişmedi; yapılandırma
     değişmedi. Diğer bağımlılık açıkları T249'da.
-  - Durum (2026-11-06): geliştirildi, commit edilmedi. Yerel kapılar: lint (izlenen yollar, T206) 268
+  - Durum (2026-11-26): `a23e3b2` olarak commit edildi, PR #22 ile `main`'e birleşti (2026-11-07,
+    `bf99ae7`); CI #135 (PR), #136 (`main`) ve #137 (`development`) yeşil. Lightsail `bf99ae7` imajını ve
+    Next.js 16.4.5'i çalıştırıyor (kullanıcı doğrulaması, 2026-11-26). CI denetim çıktısındaki `next`/`sharp` satırlarına bakılmadı.
+  - Commit öncesi (2026-11-06) yerel kapılar: lint (izlenen yollar, T206) 268
     dosya 0 tanı; typecheck (4 paket); test shared 84, db 327, web 191, core 853/854 (tek kırmızı T207,
     120 sn sınırla 34,4 sn'de geçti); drift "No schema changes"; `next build` 16.4.5 PASS, 29/29 sayfa,
     `zxing_reader.wasm` çıktıda; Playwright **52/52** (izole `stok_test_e2e_n165`, port 4100). Yerel
@@ -58,7 +61,7 @@ Gerçek iş listesi. **Güncel durum burada değil** (→ `CURRENT_STATE.md`),
     `previewSupplierRefresh` ile hesaplandı.
   - Doğrula: CI üç iş yeşil ve "Bağımlılık denetimi" çıktısında `next` ile `sharp` satırları yok;
     Lightsail'e dağıtım ayrı onayla (runbook L.3; 0016
-    geri dönüş sınırı geçerli). Lightsail 16.3.4 çalıştırıyor (CURRENT_STATE, kullanıcı bildirimi).
+    geri dönüş sınırı geçerli). Lightsail dağıtımı yapıldı (yukarıdaki Durum).
   - Kaynak: GitHub Advisory Database ve `vercel/next.js` depo advisory'leri, 2026-11-06.
 
 - [ ] **T244 (P1)** - core - **Stoğu 0 olan ürün kritik sayılıyordu; "Stok yok" ayrı değildi, çalışan eşiği değiştiremiyordu**
@@ -68,7 +71,8 @@ Gerçek iş listesi. **Güncel durum burada değil** (→ `CURRENT_STATE.md`),
     (`product:update`) değiştirebiliyordu.
   - Kanıt: kullanıcı geri bildirimi; kod okuması (`stock.ts`, `exports.ts`, `cron.ts`,
     `badge.tsx`, `roles.ts`).
-  - Durum (2026-11-06): geliştirildi, commit edilmedi; `PRD-25`; şema değişikliği yok. Kural tek
+  - Durum (2026-11-06): geliştirildi, `bdf749d` (CI #127); PR #20 ile `main`'de, Lightsail
+    `bf99ae7` imajında (kullanıcı doğrulaması, 2026-11-26); `PRD-25`; şema değişikliği yok. Kural tek
     kaynakta (`stock-levels.ts`, `stock-rules.ts`): stok ≤ 0 "Stok yok", 0 < stok ≤ eşik "Kritik".
     Panelde "Stok yok" kartı, stok listesinde "Sadece stok yok" süzgeci (Excel aynı koşul). Yeni
     ürün eşiği 3 (form, API, ürün dosyası, envanter dosyası). Çalışan ürün sayfasındaki dar formla
@@ -93,7 +97,8 @@ Gerçek iş listesi. **Güncel durum burada değil** (→ `CURRENT_STATE.md`),
     her okutmada yine "Satın alma" ile açılıyordu. Defterde düzeltme akışı yok (T127).
   - Kanıt: kullanıcı geri bildirimi; kod okuması (`hareket/page.tsx` `ReasonGroup`, `save`
     yönlendirmesi yalnız `urun/onceki/yeni` taşıyor; `movements.ts` `resolvePrice`).
-  - Durum (2026-11-06): geliştirildi, `development`'a commit edildi; dağıtılmadı; `PRD-24`. Varsayılan
+  - Durum (2026-11-06): geliştirildi, `8ca308a`; PR #20 ile `main`'de, Lightsail `bf99ae7`
+    imajında (kullanıcı doğrulaması, 2026-11-26); `PRD-24`. Varsayılan
     seçim kaldırıldı; `required` radyo grubu sebepsiz gönderimi tarayıcıda durduruyor; hata
     dönüşünde seçim korunuyor; başarılı kayıttan sonra hatırlanmıyor (K1); Atanmamış Stok seçeneği
     çıkış seçilene kadar gizli. Kanıt: e2e `t243-sebep-secimi.spec.ts` (boş açılış, Enter ve Kaydet
@@ -130,7 +135,8 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - Doğrula: fiyatsız stoklu ürün toplamı 0 yapmıyor ve sayıda görünüyor; çalışan alış fiyatı
     türevi bir değer görmüyor.
   - Durum (2026-11-02): değer kısmı kodda: `7fe8770`, CI #92 yeşil.
-  - Durum (2026-11-05): rozet geliştirildi, `development`'a commit edildi; dağıtılmadı. Ürün sayfasında
+  - Durum (2026-11-05): rozet geliştirildi, `bfda40f`; PR #20 ile `main`'de, Lightsail `bf99ae7`
+    imajında (kullanıcı doğrulaması, 2026-11-26). Ürün sayfasında
     depo dağılımı satırı ve T223 formu zaten vardı; eksik olan listede bulmaktı. Stok listesinde
     rozet ve süzgeç (`PRD-23` K1), Excel aynı koşulla (`awaitingAssignmentCondition`). Kanıt:
     `awaiting-assignment.test.ts` 7 test; `dogrula`: deposuz koşulu ve "yalnız artı" koşulu
@@ -249,8 +255,9 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - İlerleme (2026-10-28): S4.0 (log döndürme) ve S4.1 (`citech-infra` Caddy yapılandırması,
     yerelde doğrulandı) tamam; sunucuya kurulmadı. Kalan: genel DNS delegasyonunun düzelmesi,
     sunucuda Caddy kurulumu ve XFF'in sunucuda yeniden doğrulanması (runbook L.4).
-  - Durum (2026-11-05, kullanıcı bildirimi): Lightsail'de `7f04c2d` (`stok-web:7f04c2d`) çalışıyor;
-    dağıtım ve canlı UAT `CURRENT_STATE` "Deploy"da. Yedek ve kurtarma kalanı T129'da.
+  - Durum (2026-11-26, kullanıcı doğrulaması): Lightsail `bf99ae7` imajını çalıştırıyor (Next.js
+    16.4.5); önceki dağıtım `7f04c2d` (2026-11-05) ve canlı UAT `CURRENT_STATE` "Deploy"da. Yedek ve
+    kurtarma kalanı T129'da.
   - Kanıt (ölçüm, ortak Stok + Dosya Sistemi benchmarkı 2026-10-27; Linux container, ortak 2 vCPU,
     `3db7d81`): Stok boşta app ~100–150 MB, PG ~50–130 MB; 3 kullanıcılı normal kullanımda app
     ≤ 370 MB; 3 eşzamanlı Excel'de app kernel bellek tepesi 864 MB; aktarımda PG ≤ 407 MB. İki ürünün
@@ -381,14 +388,19 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - Kanıt: `reversesId` yalnız `schema.ts` ve `rls.test.ts`'te geçiyor.
   - Doğrula: ters hareket sonrası invariant ve kasa açığı raporu testleri.
 
-- [ ] **T129 (P1)** - operasyon - **Harici izleme ve yedek geri yükleme tatbikatı yok**
+- [ ] **T129 (P1)** - operasyon - **Harici izleme yok; yedek kurtarma kontrolünün kalanı açık**
   - Neden: `/api/v1/health`'i yoklayan uptime izleyici yok; cron'un 500'ü yalnız
     platform loglarında; hata takibi (Sentry vb.) yok. HEALTH_ALARM SMTP'ye bağlı:
-    SMTP bozuksa onu haber verecek alarm da gidemiyor. Geri yükleme tatbikatı hiç
-    yapılmadı (runbook §7).
+    SMTP bozuksa onu haber verecek alarm da gidemiyor. Kayıt açıldığında geri yükleme
+    tatbikatı yapılmamıştı (runbook §7); yapılan tatbikatlar aşağıdaki Durum satırlarında.
   - Durum (2026-11-05, kullanıcı bildirimi): Lightsail'de şifreli S3 yedeği alınıyor; izole
-    ortamda geri yükleme testleri geçti. Kalan: ayrı S3 okuma hesabıyla kurtarma kontrolü; ilk
-    zamanlanmış günlük yedeğin (5 Kasım 04.30 TSİ) doğrulanması; uptime izleme ve hata takibi.
+    ortamda geri yükleme testleri geçti.
+  - Durum (2026-11-25, kullanıcı doğrulaması): şifreli S3 yedeği indirildi, SHA-256 doğrulandı,
+    izole PostgreSQL 17 ortamına hatasız geri yüklendi; 15 tablo, temel kayıtlar ve yabancı
+    anahtarların doğrulanma durumu kontrol edildi; test ortamı temizlendi.
+  - Kalan: harici uptime izleme (tamamlanmadı, kullanıcı bildirimi 2026-11-26) ve hata takibi.
+    Ayrı S3 okuma hesabıyla kurtarma kontrolü ve ilk zamanlanmış günlük yedeğin (5 Kasım 04.30
+    TSİ) doğrulanması kullanıcı bildiriminde yok; açık.
   - Bağlı: T42.
 
 - [ ] **T167 (P1)** - güvenlik - **Telefon tarama pilotunun tüneli bütün uygulamayı internete açıyor**
@@ -430,6 +442,29 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     (critical ×2), `vite`, `source-map-js`, `brace-expansion`.
   - Yapılacak: her paket için uygulanabilirlik ve yamalı sürüm; en küçük güvenli yükseltme ya da
     gerekçeli kabul. Denetim adımının bloklayıcı olup olmayacağı ayrı karar.
+  - Durum (2026-11-26): Dilim 1–3 `development`'ta yerel commit; push edilmedi, CI'da görülmedi.
+    - Dilim 1 `bfdde11`: `brace-expansion` 1.1.22 / 2.1.8 / 5.1.0, `source-map-js` 1.2.4 (yalnız kilit).
+    - Dilim 2 `ea568e3`: `nodemailer` 10.6.1; `@types/nodemailer` kaldırıldı (paket kendi tiplerini
+      getiriyor). Yerel sahte SMTP sunucusuyla gönderim, ek ve red yolu (`MAIL_DELIVERY_FAILED`) denendi.
+    - Dilim 3 `5cf4b3f`: `zod` 4.6.7. `error` parametresiyle Türkçe mesajlar korundu; boş zorunlu
+      sayı alanı artık Türkçe mesaj veriyor. Tedarikçi hücreleri `z.partialRecord` (zod 4'te enum
+      anahtarlı `z.record` eksik sütunlu dosyayı reddediyordu; `dogrula` ile 4 test kırmızı).
+      Tedarikçi "Güncelleme Zamanı" alanında `+0300` doğrulamadan önce `+03:00`'a çevriliyor; uygulama
+      tarihleri zod 4'ün sıkı denetiminde. Sıkı `.uuid()` korunuyor: yerel üç veritabanında 165.075
+      kimlikte uyumsuz değer yok; Lightsail verisi taranmadı.
+    - Dilim 3 kapıları (commit öncesi, yerel): typecheck, lint (proje klasörleri, T206), test shared
+      109, db 327, web 191, core 854/855 (tek kırmızı T207; 120 sn sınırla 34,2 sn'de geçti), drift
+      "No schema changes", `next build` 29/29, Playwright **52/52** (izole `stok_test_e2e_t249c`, port 4100).
+  - Yerel denetim: başlangıçta 39 bulgu (11 high); Dilim 3 sonrası tümü 2 critical, 1 high,
+    10 moderate, 1 low; `--prod` 0 critical, 0 high, 1 moderate. Kalanlar:
+    - Yalnız geliştirme: `tinypool` (critical ×2), `vite` (high), `vitest`, `@vitest/mocker`
+      (`vitest` zinciri); `glob`, `minimatch` (`@vitest/coverage-v8 > test-exclude`); `esbuild`
+      (`drizzle-kit > @esbuild-kit`). `vitest` 4.1.12 yükseltmesi Dilim 4 (onaylanmadı); hangi
+      satırları kapattığı doğrulanmadı, `esbuild` satırı bu zincirde değil.
+    - `uuid` (moderate, `exceljs` üzerinden, üretimde): `exceljs` yalnız `v4()` kullanıyor;
+      gerekçeli kabul önerildi, karar bekliyor.
+  - Açık kararlar: Dilim 4; CI denetim adımının bloklayıcı olması; Dilim 1–3'ün push'u ve
+    Lightsail'e dağıtımı (T248 canlıda, `bf99ae7`).
   - Doğrula: CI denetim çıktısında ilgili satırlar yok ya da kabul gerekçesi kayıtlı.
   - Bağlı: T248, T140. Kaynak: T248 PLAN incelemesi, 2026-11-06.
 
@@ -444,7 +479,8 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - Bağlı: T218, T171, `DAT-23`, F-02.
   - Doğrula: birden çok depolu kiracıda devirli ürün dosyasının önizlemesi devrin yazılmayacağını ve
     Envanteri Güncelle yolunu gösteriyor; tek depolu ve depolu olmayan kiracıda önizleme değişmiyor.
-  - Durum (2026-11-05): geliştirildi, `development`'a commit edildi; dağıtılmadı. Önizleme depo kuralını
+  - Durum (2026-11-05): geliştirildi, `bfda40f`; PR #20 ile `main`'de, Lightsail `bf99ae7`
+    imajında (kullanıcı doğrulaması, 2026-11-26). Önizleme depo kuralını
     yazma kapısından alıyor (`implicitDepot` → `resolveDepot`); çok depoda satır uyarısı ve
     "atlanacak", sonuç `SKIPPED` (yalnız `DEPOT_REQUIRED`); tek depoda depo adı (`PRD-23` K2, K3).
     Kanıt: `opening-import.test.ts` (çok depo, tek depo, önizlemeden sonra açılan ikinci depo,
@@ -463,7 +499,8 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - Kanıt: kod okuması (`import.ts` `evaluateRow`, `updatePatch`, `applyRow`;
     `product-file.ts` `mapColumns`); `import.test.ts` "kayıt sırasında çıkan çakışma" testi
     önizlemeden önce var olan barkodu kayıtta yakalıyordu. Toplu ürün aktarımı PLAN'ı, 2026-11-06.
-  - Durum (2026-11-06): geliştirildi, commit edilmedi; şema değişikliği yok; K1 kararı: boş hücre
+  - Durum (2026-11-06): geliştirildi, `d72e7f4` (CI #128); PR #20 ile `main`'de, Lightsail
+    `bf99ae7` imajında (kullanıcı doğrulaması, 2026-11-26); şema değişikliği yok; K1 kararı: boş hücre
     korunur (`DAT-28`). (1) Boş Kategori, Marka ve Görsel hücresi güncellemede dokunulmuyor.
     (2) Okunmayan ve tekrar eden başlıklar önizleme notu; o zaman okunan sütunlar da yazılıyor;
     yalnız başlıklar sunucuya gidiyor. (3) Başka ürüne ait aktif barkod ve dosyada iki stok koduna
@@ -492,7 +529,8 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     yapıyordu; ürün ne açılıyor ne güncelleniyordu.
   - Kanıt: kod okuması (`schemas.ts:82–86`, `import.ts` `evaluateRow`); geçmiş kullanıcı bildirimi
     (30 Ekim ERP testi, 1.268 ürün atlandı; kaynak dosya görülmedi, sayı doğrulanmadı).
-  - Durum (2026-11-06): geliştirildi, `development`'a commit edildi; dağıtılmadı; `PRC-15`. Ürün dosyasında
+  - Durum (2026-11-06): geliştirildi, `0ceeea0`; PR #20 ile `main`'de, Lightsail `bf99ae7`
+    imajında (kullanıcı doğrulaması, 2026-11-26); `PRC-15`. Ürün dosyasında
     alış ve satış fiyatı kuruşa yarım yukarı (metin/tamsayı, `roundTurkishPriceToCents`); önizlemede
     hücre sayısı, kaynak → kaydedilecek değer ve ERP farkı notu; 0,00'a inen pozitif fiyat satır
     hatası. Kanıt: `price-rounding.test.ts` 8, `price-rounding-import.test.ts` 7 test (tek istek ve
@@ -540,7 +578,8 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - Bağlı: T220, `PRD-17`, `DAT-23`.
   - Doğrula: girişte seçenek yok; çıkışta var; sunucu reddi korunuyor (koruma kaldırılmadan yalnız
     arayüz değişiyor).
-  - Durum (2026-11-05): geliştirildi, `development`'a commit edildi; dağıtılmadı. `unassigned-option.tsx`:
+  - Durum (2026-11-05): geliştirildi, `bfda40f`; PR #20 ile `main`'de, Lightsail `bf99ae7`
+    imajında (kullanıcı doğrulaması, 2026-11-26). `unassigned-option.tsx`:
     giriş sebebinde gizli ve `disabled`, çıkıştan girişe geçince seçim temizleniyor; sunucu reddi
     yerinde (`depots.test.ts`). Kanıt: e2e `t220-depo-hareket.spec.ts` (arayüzden giriş + Atanmamış
     yolu artık yok; test "girişte seçilemiyor, çıkışta çalışıyor"a döndü); `dogrula`: gizleme ve
@@ -557,7 +596,8 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     yalnız eskiyen cümleleri düzeltmek.
   - Bağlı: T219, T220, T234.
   - Doğrula: tarama listesi; düzeltilen ekranlar tarayıcıda (`demo-testi`).
-  - Durum (2026-11-05): geliştirildi, `development`'a commit edildi; dağıtılmadı. Tarama (arayüz metinleri
+  - Durum (2026-11-05): geliştirildi, `bfda40f`; PR #20 ile `main`'de, Lightsail `bf99ae7`
+    imajında (kullanıcı doğrulaması, 2026-11-26). Tarama (arayüz metinleri
     ve kod yorumları, `apps/web/src`, `packages/*/src`): eskiyen 3 metin. Envanter ekranı uyarısı
     (depo seçimi cümlesi kalktı), envanter satırı notu ve `STOCK_CHANGED` metni (ikisi yalnız
     yöneticiye; ürün sayfasından depoya atama yolu eklendi, `PRD-23` K4). Kod yorumlarında eskiyen
@@ -614,7 +654,9 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     görüldü: "depoya atanmamış eski stok depoya taşınamıyor" (2026-10-31).
   - Doğrula: atama sonrası `current_stock` aynı, depolar doğru; atanmamışı aşan atama reddi
     (`dogrula`); defter = projeksiyon.
-  - Durum (2026-11-05): geliştirme tamamlandı, `development`'a commit edildi; dağıtılmadı. Kararlar
+  - Durum (2026-11-05): geliştirme tamamlandı, `25b8023`; PR #20 ile `main`'de, Lightsail `bf99ae7`
+    imajında (kullanıcı doğrulaması, 2026-11-26); migration 0016'nın sunucuda uygulandığı
+    doğrulanmadı. Kararlar
     `DAT-26` (iki yazma kapısı, DAT-02'nin yerine), `DAT-27` (transfer modeli), `PRD-21` (arayüz);
     migration 0016. Kanıt: `transfers.test.ts` 13 test (kısmi/tam atama, yetersiz ve eksi kaynak,
     yetki, kiracı, kilit altında araya giren çıkış, sıralı ve eşzamanlı çift gönderim, atomiklik,
@@ -635,7 +677,8 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - Bağlı: T223, T232, `PRD-17`, `DAT-21`, `DAT-23`, INV-9 (yeni sebepler tek kaynaktan).
   - Doğrula: kaynak depo yetmezse red; toplam `current_stock` aynı, iki depo doğru; iki satır
     aynı transfer kimliğiyle bağlı; yarıda kalan transfer yok (`dogrula`).
-  - Durum (2026-11-05): geliştirme tamamlandı, `development`'a commit edildi; dağıtılmadı; yeni
+  - Durum (2026-11-05): geliştirme tamamlandı, `8ab49cd`; PR #20 ile `main`'de, Lightsail `bf99ae7`
+    imajında (kullanıcı doğrulaması, 2026-11-26); yeni
     migration yok. Kanıt: `transfers.test.ts` T233 bölümü 12 test (kısmi/tam, aynı kaynak-hedef
     reddi, toplam yetse de kaynak depo yetersiz ve eksi kaynak, yetki ve kiracı, sıralı ve eşzamanlı
     çift gönderim, aynı kaynaktan eşzamanlı iki transfer, kilit altında araya giren çıkış,
@@ -838,8 +881,13 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - Durum (2026-11-03): dal koruması kuruldu (`OPS-13`): `main` PR + üç zorunlu CI işi + silme
     ve force-push yasağı; `development` ve `backup/*` silme ve force-push yasağı. `development`'a
     doğrudan push serbest, zorunlu CI kuralı bilinçli olarak yok (`OPS-13` koruma modeli). Üç ruleset'in
-    bypass listesi boş (kullanıcı API kontrolü). Kalan: eski 8 Dependabot PR'ı (#2, #3, #7–#10, #13, #14; hepsi
-    `main`'i hedefliyor), tag/release, CODEOWNERS, SECURITY.md.
+    bypass listesi boş (kullanıcı API kontrolü). Kalan: eski Dependabot PR'ları (güncel liste
+    aşağıda), tag/release, CODEOWNERS, SECURITY.md.
+  - Dependabot (2026-11-26, GitHub): `main`'i hedefleyen 7 eski PR açık (#2, #7–#10, #13, #14);
+    #3 kapandı. #7 (`nodemailer` 10.0.7) ve #8 (`zod` 4.6.2) T249 Dilim 2–3 ile gereksizleşti; #8'in
+    sürümü açığı da kapatmıyor (yama 4.6.6). `development`'ı hedefleyen #23 (`pnpm/action-setup`
+    6.1.1) ve #24 (`minor-ve-yama`, 16 güncelleme) açık, CI yeşil; #15 ve #21 kapandı.
+    Kapatma kararı kullanıcıda.
   - Bağlı: T120.
 
 - [ ] **T141 (P2)** - denetim - **Admin eylemleri için audit log yok**
