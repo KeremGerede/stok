@@ -155,6 +155,16 @@ describe('JSON sözleşmesi ("örnek API verisi")', () => {
     expect(file.ignoredColumns).toEqual(['images'])
   })
 
+  it('+0300 biçimli güncelleme zamanı satır hatası olmuyor, +03:00 olarak çıkıyor (T249)', async () => {
+    const json = JSON.stringify({
+      items: [{ supplierCode: 'J-1', name: 'Silgi', price: 3.5, updatedAt: '2026-10-18T09:00:00+0300' }],
+    })
+    const file = await parseSupplierFile(Buffer.from(json), 'ornek.json')
+    const result = normalizeSupplierRows(file, defaults)
+    expect(result.errors).toEqual([])
+    expect(result.items[0]?.sourceUpdatedAt).toBe('2026-10-18T09:00:00+03:00')
+  })
+
   it('bozuk JSON ve "items" olmayan JSON okunamaz', async () => {
     expect(await errorCode(() => parseSupplierFile(Buffer.from('{'), 'a.json'))).toBe(
       'SUPPLIER_FEED_UNREADABLE',
