@@ -6,9 +6,9 @@ kararlar → `DECISIONS.md`, model → `PROJECT_BRAIN.md`.
 
 **Tarih:** 2026-11-26 · **Depo:** `KeremGerede/stok` (eski adres `asadexa/stok` GitHub'da
 yönlendiriliyor) · **Çalışma branch'i:** `development` · **Kararlı dal:** `main` (varsayılan dal).
-`main` = `origin/development` = `bf99ae7` (PR #22, T248, merge commit; CI #136 `main` ve #137
-`development` yeşil). Yerel `development` 3 commit önde (T249 Dilim 1–3: `bfdde11`, `ea568e3`,
-`5cf4b3f`); push edilmedi. Dal modeli `OPS-13`: `master` fast-forward ile ilerletilip `main` olarak yeniden
+`main` = `bf99ae7` (PR #22, T248, merge commit; CI #136 yeşil). `development`, `main`'in önünde:
+T249 Dilim 1–4 (`bfdde11`, `ea568e3`, `5cf4b3f`, `1b70fac`; CI #143 yeşil) ve belge senkronu
+commit'leri; `main` PR'ı ertelendi. Dal modeli `OPS-13`: `master` fast-forward ile ilerletilip `main` olarak yeniden
 adlandırıldı; `development` → `main` PR'ları merge commit ile birleşir. Ruleset'ler: `main` PR, üç zorunlu CI işi, silme ve force-push yasağı; `development`
 silme ve force-push yasağı; `backup/*` silme ve force-push yasağı. Yedek dallar
 `backup/master-pre-migration` (`dac05ff`) ve `backup/development-pre-migration` (`5199069`).
@@ -24,9 +24,8 @@ Bugün (2026-11-26, kullanıcı doğrulaması; sunucu bu repodan doğrulanamıyo
   T244, T247, `PRC-14`) ve PR #22 (T248) dahil.
 - Bu dağıtımın tarihi, geri dönüş imajı, konteyner sağlığı ve migration 0016'nın (T223) sunucuda
   uygulandığı kullanıcı bildiriminde yok; doğrulanmadı.
-- T249 Dilim 1–3 yalnız yerel `development`'ta; canlıda yok. Bu dilimlerle yerel
-  `pnpm audit --prod` 0 critical, 0 high, 1 moderate (`uuid`; gerekçeli kabul karar bekliyor).
-  Kalan critical/high bulgular yalnız geliştirme bağımlılıklarında (`vitest` zinciri).
+- T249 Dilim 1–4 yalnız `development`'ta; `main`'de ve canlıda yok. CI #143 denetimi: 0 critical,
+  0 high, 2 moderate (`esbuild` geliştirmede, `uuid` üretimde; kabul kararı bekliyor).
 
 Önceki dağıtım 2026-11-05 (kullanıcı bildirimi):
 - Dağıtılan commit `7f04c2d`. Sunucunun Git HEAD'i bu commit'e detached olarak sabitlendi
@@ -153,9 +152,9 @@ sınırından geçti). Önizleme yanıtı blob'u tarayıcıya taşıyor (uzun: 3
 görünüyor. 4 MiB − 2 KB dosya eyleme ulaştı; tam 4 MiB dosya istemci denetimini geçip Next'in
 gövde sınırına çarptı (500, genel hata ekranı; T208); 4 MiB + 1 B istemcide durdu.
 
-GitHub CI (2026-11-26): son `main` ve `development` koşuları #136 ve #137 (`bf99ae7`, PR #22,
-2026-11-07) yeşil; sonraki koşular #138–#140 yalnız Dependabot PR'ları için, yeşil (son #140,
-2026-11-16). Önceki kayıt: #104 (`6ac17a7`, `main` push, PR #16, 2026-11-03) yeşil; #102 (`3297af9`,
+GitHub CI (2026-11-26): son `development` koşusu #143 (`1b70fac`, T249 Dilim 4) yeşil, üç iş;
+öncesinde #141 (`b1f569f`) yeşil. Son `main` koşusu #136 (`bf99ae7`, PR #22, 2026-11-07) yeşil.
+#138–#140 yalnız Dependabot PR'ları için, yeşil. Önceki kayıt: #104 (`6ac17a7`, `main` push, PR #16, 2026-11-03) yeşil; #102 (`3297af9`,
 `development`) ikinci denemede yeşil (T230). #101 (`c2f9805`, `main` push) yeşil; #98 (`c2f9805`,
 `development`) yeşil, #99 (`c2f9805`, `master`) ikinci denemede yeşil. #97 (`311c39d`, CI
 tetikleyicisi ve Dependabot hedefi, OPS-13, 2026-11-02) yeşil. #95 (`f64e716`, log döndürme, 2026-10-28) yeşil. #90–#94 de yeşil: #90
@@ -182,7 +181,7 @@ neden bilinmiyor. `c2f9805`'te aynı tür hata tekrar etti: `master` push'unun C
 denemede yalnız demo işinin "Web derlemesi" adımı düştü, ikinci deneme yeşil; #102'de bu kez
 Windows işinin "Web derlemesi" adımı (T230). Açık Dependabot PR'ları (2026-11-26): #23 ve #24
 `development`'ı hedefliyor, CI yeşil; eski tabandaki 7 büyük sürüm PR'ı (#2, #7–#10, #13, #14)
-`main`'i hedefliyor ve ayrı karar bekliyor; #7 ve #8 T249 ile gereksizleşti (T140).
+`main`'i hedefliyor ve ayrı karar bekliyor; #7, #8 ve #9 T249 ile gereksizleşti (T140).
 
 ## Çalışan ana kapsam (web)
 

@@ -442,7 +442,8 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     (critical ×2), `vite`, `source-map-js`, `brace-expansion`.
   - Yapılacak: her paket için uygulanabilirlik ve yamalı sürüm; en küçük güvenli yükseltme ya da
     gerekçeli kabul. Denetim adımının bloklayıcı olup olmayacağı ayrı karar.
-  - Durum (2026-11-26): Dilim 1–3 `development`'ta yerel commit; push edilmedi, CI'da görülmedi.
+  - Durum (2026-11-26): Dilim 1–4 `development`'a push edildi; `main`'de ve Lightsail'de yok.
+    CI #141 (`b1f569f`, Dilim 1–3 + belge) ve #143 (`1b70fac`, Dilim 4) yeşil, üç iş.
     - Dilim 1 `bfdde11`: `brace-expansion` 1.1.22 / 2.1.8 / 5.1.0, `source-map-js` 1.2.4 (yalnız kilit).
     - Dilim 2 `ea568e3`: `nodemailer` 10.6.1; `@types/nodemailer` kaldırıldı (paket kendi tiplerini
       getiriyor). Yerel sahte SMTP sunucusuyla gönderim, ek ve red yolu (`MAIL_DELIVERY_FAILED`) denendi.
@@ -455,16 +456,23 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     - Dilim 3 kapıları (commit öncesi, yerel): typecheck, lint (proje klasörleri, T206), test shared
       109, db 327, web 191, core 854/855 (tek kırmızı T207; 120 sn sınırla 34,2 sn'de geçti), drift
       "No schema changes", `next build` 29/29, Playwright **52/52** (izole `stok_test_e2e_t249c`, port 4100).
-  - Yerel denetim: başlangıçta 39 bulgu (11 high); Dilim 3 sonrası tümü 2 critical, 1 high,
-    10 moderate, 1 low; `--prod` 0 critical, 0 high, 1 moderate. Kalanlar:
-    - Yalnız geliştirme: `tinypool` (critical ×2), `vite` (high), `vitest`, `@vitest/mocker`
-      (`vitest` zinciri); `glob`, `minimatch` (`@vitest/coverage-v8 > test-exclude`); `esbuild`
-      (`drizzle-kit > @esbuild-kit`). `vitest` 4.1.12 yükseltmesi Dilim 4 (onaylanmadı); hangi
-      satırları kapattığı doğrulanmadı, `esbuild` satırı bu zincirde değil.
+    - Dilim 4 `1b70fac`: `vitest` ve `@vitest/coverage-v8` 4.1.12 (`tinypool` ve `test-exclude`
+      kilitten çıktı). Kökte `vite` `^7.3.8` devDependency: `vitest` 4 `vite`'ı peer olarak istiyor;
+      kökten çözülmezse pnpm 8.x'i (Rolldown, yeni major) seçerdi (K3, 7.x hattı). `singleFork`
+      yerine `maxWorkers: 1`, izolasyon varsayılanda (K1): ölçümde her dosya ayrı süreçte, aynı anda
+      tek çalışan; `dogrula`: core'da koruma kaldırılınca `rate-limit.test.ts` 2 test kırmızı, db'de
+      yeşil kaldı (gereklilik db için kanıtlanmadı, koruma korunuyor). `coverage.include: ['src/**']`
+      (K2): Vitest 4 varsayılanı test edilmeyen dosyaları rapordan düşürüyordu; shared için yalnız bu
+      ayarı içeren yapılandırma eklendi. Kapsam yüzdeleri yeni eşleme yöntemiyle değişti (eşik yok).
+      Test sayıları aynı; CI #143'te 1.482/1.482 (T207 dahil). Süre: yerelde core +%37, web +%141
+      (dosya başına süreç); CI'da "Testler (kapsamla)" 156 → 134 sn (#141 → #143).
+  - Denetim: başlangıçta yerel 39 bulgu (11 high). Dilim 4 sonrası yerel ve CI #143: 0 critical,
+    0 high, 2 moderate; `--prod` 1 moderate. Kalanlar:
+    - `esbuild` (moderate, yalnız geliştirme, `drizzle-kit > @esbuild-kit`): T249 dilimlerinin dışında.
     - `uuid` (moderate, `exceljs` üzerinden, üretimde): `exceljs` yalnız `v4()` kullanıyor;
       gerekçeli kabul önerildi, karar bekliyor.
-  - Açık kararlar: Dilim 4; CI denetim adımının bloklayıcı olması; Dilim 1–3'ün push'u ve
-    Lightsail'e dağıtımı (T248 canlıda, `bf99ae7`).
+  - Kapanış için açık kararlar: `esbuild` ve `uuid` için kabul ya da ayrı iş; CI denetim adımının
+    bloklayıcı olması; `main` PR'ı (ertelendi) ve Lightsail'e dağıtım.
   - Doğrula: CI denetim çıktısında ilgili satırlar yok ya da kabul gerekçesi kayıtlı.
   - Bağlı: T248, T140. Kaynak: T248 PLAN incelemesi, 2026-11-06.
 
@@ -887,6 +895,9 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     #3 kapandı. #7 (`nodemailer` 10.0.7) ve #8 (`zod` 4.6.2) T249 Dilim 2–3 ile gereksizleşti; #8'in
     sürümü açığı da kapatmıyor (yama 4.6.6). `development`'ı hedefleyen #23 (`pnpm/action-setup`
     6.1.1) ve #24 (`minor-ve-yama`, 16 güncelleme) açık, CI yeşil; #15 ve #21 kapandı.
+    T249 Dilim 4 (`vitest` 4.1.12) sonrası #9 (`@vitest/coverage-v8` 5.0.0) gereksizleşti ve
+    GitHub'da çakışmalı (`CONFLICTING`); `coverage-v8` 5, `vitest` 4 ile eşleşmez. #24 `vitest`
+    satırına dokunmuyor, GitHub `MERGEABLE` gösteriyor; kilit yeniden üretilmeden doğrulanmadı.
     Kapatma kararı kullanıcıda.
   - Bağlı: T120.
 
