@@ -468,12 +468,19 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
       (dosya başına süreç); CI'da "Testler (kapsamla)" 156 → 134 sn (#141 → #143).
   - Denetim: başlangıçta yerel 39 bulgu (11 high). Dilim 4 sonrası yerel ve CI #143: 0 critical,
     0 high, 2 moderate; `--prod` 1 moderate. Kalanlar:
-    - `esbuild` (moderate, yalnız geliştirme, `drizzle-kit > @esbuild-kit`): T249 dilimlerinin dışında.
-    - `uuid` (moderate, `exceljs` üzerinden, üretimde): `exceljs` yalnız `v4()` kullanıyor;
-      gerekçeli kabul önerildi, karar bekliyor.
-  - Kapanış için açık kararlar: `esbuild` ve `uuid` için kabul ya da ayrı iş; CI denetim adımının
-    bloklayıcı olması; `main` PR'ı (ertelendi) ve Lightsail'e dağıtım.
-  - Doğrula: CI denetim çıktısında ilgili satırlar yok ya da kabul gerekçesi kayıtlı.
+    - `esbuild` (moderate, yalnız geliştirme, `drizzle-kit > @esbuild-kit`) ve `uuid` (moderate,
+      `exceljs` üzerinden, üretimde): gerekçeyle kabul edildi, kullanım yolları ve yeniden
+      değerlendirme tetikleyicileri `SEC-15`'te (kullanıcı kararı K1, 2026-11-26).
+  - CI politikası (K2-A, `SEC-15`): `test` işine bloklayıcı "Üretim bağımlılık denetimi" adımı
+    (`pnpm audit --prod --audit-level=high`); bütün bağımlılıkların denetimi bilgi amaçlı kaldı.
+    Yerel çıkış kodları: `--prod --audit-level=high` 0, `--prod --audit-level=moderate` 1 (eşik
+    çalışıyor). CI'da henüz koşmadı.
+  - Geliştirme ve CI doğrulaması tamamlandı (Dilim 1–4, CI #145). Açık kalma gerekçesi (K3): yeni
+    denetim adımının CI'da yeşil görülmesi; `main` PR'ı (ertelendi) ve Lightsail dağıtımının
+    doğrulanması.
+  - Doğrula: CI denetim çıktısında ilgili satırlar yok ya da kabul gerekçesi kayıtlı (karşılandı:
+    CI #145, `SEC-15`); bloklayıcı denetim adımı CI'da yeşil; değişiklikler `main`'de ve Lightsail'de
+    doğrulandı (K3).
   - Bağlı: T248, T140. Kaynak: T248 PLAN incelemesi, 2026-11-06.
 
 - [ ] **T234 (P2)** - import - **Ürün aktarımı önizlemesi, çok depolu işletmede yazılamayacak açılış stoğunu yazılacak gibi gösteriyor**

@@ -25,7 +25,8 @@ Bugün (2026-11-26, kullanıcı doğrulaması; sunucu bu repodan doğrulanamıyo
 - Bu dağıtımın tarihi, geri dönüş imajı, konteyner sağlığı ve migration 0016'nın (T223) sunucuda
   uygulandığı kullanıcı bildiriminde yok; doğrulanmadı.
 - T249 Dilim 1–4 yalnız `development`'ta; `main`'de ve canlıda yok. CI #143 denetimi: 0 critical,
-  0 high, 2 moderate (`esbuild` geliştirmede, `uuid` üretimde; kabul kararı bekliyor).
+  0 high, 2 moderate (`esbuild` geliştirmede, `uuid` üretimde; ikisi de gerekçeyle kabul, `SEC-15`).
+  `ci.yml`'de üretim bağımlılıklarının high/critical denetimi bloklayıcı (`SEC-15`); CI'da henüz koşmadı.
 
 Önceki dağıtım 2026-11-05 (kullanıcı bildirimi):
 - Dağıtılan commit `7f04c2d`. Sunucunun Git HEAD'i bu commit'e detached olarak sabitlendi
