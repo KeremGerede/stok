@@ -89,19 +89,26 @@ güncellenir. Yeni tehdit yeni ID alır; ID yeniden kullanılmaz.
   yalnız yönetici; çalışana alan gizlenmiş bir okuma da yok, her tedarikçi fonksiyonu 403 döner.
   Ekranda menü bağlantısı ve `/tedarikciler` sayfaları yalnız yöneticiye; çalışan panele döner.
   Ürün sayfası tedarikçi fiyatını yalnız `supplier:read` varsa sorgular, yoksa sayfanın HTML ve
-  RSC verisine hiç girmez. Ekran kapısı akışı düzenler; asıl koruma core'da. Tedarikçi
-  eylemlerinin beklenmeyen hata logu fiyat ve barkod taşımaz (`logUnexpected`, `safeErrorQuery`).
+  RSC verisine hiç girmez. Ekran kapısı akışı düzenler; asıl koruma core'da.
+- **Hata logu (T204):** web'in beklenmeyen hata logu fiyat ve barkod taşımaz: form eylemleri
+  (`errorQuery`, `safeErrorQuery`), API uçları (`errorResponse`), dışa aktarma planı, telefon tarama
+  ve içe aktarma (`guarded`) yalnız sınıf, SQLSTATE ve constraint yazar (`logUnexpected`). Cron
+  ucunun yanıtındaki kiracı hatası da aynı özet. `MAIL_DELIVERY_FAILED` alıcı adresi taşımaz
+  (yalnız SMTP kodu ve sayı). Yeni ham `console.error` çağrısını kaynak taraması yakalar.
 - **Katman:** `packages/core/src/authz.ts`, `movements.ts`, `excel.ts`, `observability.ts`,
-  `suppliers.ts`; `apps/web/src/server/safe-log.ts`, `server/form.ts`.
+  `suppliers.ts`, `cron.ts`, `mail.ts`; `apps/web/src/server/safe-log.ts`, `server/form.ts`,
+  `server/http.ts`.
 - **Test:** `role-matrix.test.ts`, `prices.test.ts`, `observability.test.ts`, `suppliers.test.ts`
   (çalışan on fonksiyonun hepsinde FORBIDDEN; `dogrula` ile kanıtlı),
-  `tedarikciler/[id]/actions.test.ts` (çalışan önizleyemez), `safe-log.test.ts` (`dogrula` ile
-  kanıtlı), `e2e/demo-yolu.spec.ts`, `e2e/faz10-fiyat.spec.ts`, `e2e/b2b-tedarikci.spec.ts`
+  `tedarikciler/[id]/actions.test.ts` (çalışan önizleyemez), `safe-log.test.ts` (gerçek PostgreSQL
+  hatası, 22P02; kaynak taraması; `dogrula` ile kanıtlı), `cron.test.ts` ve `mail.test.ts` (T204,
+  `dogrula` ile kanıtlı), `e2e/demo-yolu.spec.ts`, `e2e/faz10-fiyat.spec.ts`, `e2e/b2b-tedarikci.spec.ts`
   (çalışanın sayfa içeriğinde tedarikçi fiyatı ve adı yok).
 - **Açık:** "alan yok = yetki yok, `null` = girilmemiş" sözleşmesi `/api/v1` yazılırken
   açıkça belgelenmeli (T53). Hata yolunda yöneticinin girdiği fiyatlar URL'de taşınıyor (T147).
-  Öteki sayfaların ham hata loglayan eylemleri Drizzle'ın sorgu parametrelerini (fiyat, barkod)
-  loga yazabilir (T204).
+  Potansiyel, doğrulanmamış risk: yakalanmamış bir sunucu hatasını Next.js kendi logunda ham
+  yazıyor olabilir; Drizzle mesajı sorgu parametrelerini taşır. Next'in üretimde ne yazdığı bu
+  projede gözlenmedi (T250). Arka plan işinin `last_error_message` sütunu ham mesaj saklar (T251).
 
 ### S8 — Girdi alanlarından enjeksiyon (barkod, not, arama)
 - **Koruma:** parametreli sorgular (Drizzle `sql` şablonu); zod uzunluk sınırları

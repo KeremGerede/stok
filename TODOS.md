@@ -7,7 +7,7 @@ Gerçek iş listesi. **Güncel durum burada değil** (→ `CURRENT_STATE.md`),
 **Kurallar**
 
 - ID `T<n>`. Arşivdeki görevler numaralarını korur. Yeni görev en büyük
-  numaradan devam eder — **sıradaki boş numara: T250**. Numara yeniden
+  numaradan devam eder — **sıradaki boş numara: T253**. Numara yeniden
   kullanılmaz.
 - Biçim: `- [ ] **T<n> (P0–P3)** - <alan> - **Başlık**`. Altında kısa
   **Neden / Kanıt / Bağlı / Doğrula / Kaynak** satırları.
@@ -474,13 +474,12 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - CI politikası (K2-A, `SEC-15`): `test` işine bloklayıcı "Üretim bağımlılık denetimi" adımı
     (`pnpm audit --prod --audit-level=high`); bütün bağımlılıkların denetimi bilgi amaçlı kaldı.
     Yerel çıkış kodları: `--prod --audit-level=high` 0, `--prod --audit-level=moderate` 1 (eşik
-    çalışıyor). CI'da henüz koşmadı.
-  - Geliştirme ve CI doğrulaması tamamlandı (Dilim 1–4, CI #145). Açık kalma gerekçesi (K3): yeni
-    denetim adımının CI'da yeşil görülmesi; `main` PR'ı (ertelendi) ve Lightsail dağıtımının
-    doğrulanması.
+    çalışıyor). CI #146 (`9ea548c`) yeşil: bloklayıcı adım "1 moderate", bilgi adımı "2 moderate".
+  - Geliştirme ve CI doğrulaması tamamlandı (Dilim 1–4, CI #145; bloklayıcı adım CI #146). Açık
+    kalma gerekçesi (K3): `main` PR'ı (ertelendi) ve Lightsail dağıtımının doğrulanması.
   - Doğrula: CI denetim çıktısında ilgili satırlar yok ya da kabul gerekçesi kayıtlı (karşılandı:
-    CI #145, `SEC-15`); bloklayıcı denetim adımı CI'da yeşil; değişiklikler `main`'de ve Lightsail'de
-    doğrulandı (K3).
+    CI #145, `SEC-15`); bloklayıcı denetim adımı CI'da yeşil (karşılandı: CI #146); değişiklikler
+    `main`'de ve Lightsail'de doğrulandı (K3).
   - Bağlı: T248, T140. Kaynak: T248 PLAN incelemesi, 2026-11-06.
 
 - [ ] **T234 (P2)** - import - **Ürün aktarımı önizlemesi, çok depolu işletmede yazılamayacak açılış stoğunu yazılacak gibi gösteriyor**
@@ -789,8 +788,25 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     `dogrula` ile kırmızısı görüldü). PostgreSQL'in "Failing row contains (…)" ayrıntısı da satır
     değerlerini taşıyor; testte o da var. Kalan ham yerler yukarıdakiler; `errorQuery` öteki
     sayfaların formlarında hâlâ ham yazıyor.
-  - Bağlı: S7, INV-10, T200.
-  - Doğrula: kayıtta DB hatası üreten bir test, log yazıcısında fiyat ve barkod geçmediğini sınar.
+  - Durum (2026-11-27): geliştirildi; CI sonucu bekleniyor. `urunler/aktar` zaten `guarded` →
+    `logUnexpected` kullanıyordu. Kalan dört yol `logUnexpected`'e bağlandı: `errorQuery`
+    (18 form çağrısı), `errorResponse` (API uçları), `exportPlanFor`, telefon tarama `fail`.
+    Kullanıcı çıktıları aynı (`hata=SERVER_ERROR`, 500 gövdesi, Türkçe metinler). Cron yanıtındaki
+    kiracı hatası artık `AppError` kodu ya da sınıf + SQLSTATE + constraint (`cron.ts`
+    `tenantErrorSummary`). `mail.ts`: `MAIL_DELIVERY_FAILED` mesajı ve ayrıntısı alıcı adresi
+    taşımıyor (yalnız SMTP kodu, yanıt kodu, reddedilen sayısı); `logServerFault` ve `failJob` bu
+    hatayı yazıyordu. Özet yığın ve ham mesaj içermiyor (K2-A).
+  - Kanıt: `safe-log.test.ts` gerçek PostgreSQL hatası (`stok_test_web`, 22P02 önkoşulu, ham hatada
+    işaretleyiciler var) `errorQuery` ve `errorResponse`'tan geçince logda değer ve `Failed query`
+    yok; kaynak taraması (`console.error` yalnız `safe-log.ts`, `logServerFault`, `instrumentation.ts`);
+    `cron.test.ts` gerçek parametreli 22P02 hatasında yanıt gövdesinde değer yok; `mail.test.ts`
+    süreç içi SMTP sunucusuyla iki red yolunda adres yok. `dogrula`: `errorQuery`, `errorResponse`,
+    `cron.ts` ve `mail.ts` eski hale döndürülünce 6 test kırmızı; hepsi geri kondu.
+  - Kapsam dışı (K1-A, K3-A): T250 (Next.js'in yakalanmamış hata logu), T251 (`failJob` DB
+    sütunu), T252 (`seed.ts` CLI).
+  - Bağlı: S7, INV-10, T200, T250, T251, T252.
+  - Doğrula: kayıtta DB hatası üreten bir test, log yazıcısında fiyat ve barkod geçmediğini sınar
+    (karşılandı, yukarıdaki kanıt); CI yeşil.
   - Kaynak: T200 Dilim 1a, `dogrula`, 2026-10-19.
 - [ ] **T205 (P2)** - core - **Virgülsüz noktalı sayı ("1.234") ondalık okunuyor; Türkçe binlik ayırıcı olabilir**
   - Neden: `parseTurkishNumber` virgül yoksa noktayı ondalık sayıyor. Türkçe hazırlanmış bir CSV'de
@@ -1013,7 +1029,47 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     (`exports.test.ts`). Tarayıcıda `/stok?ara=86910000150` Mavi Klasör'ü gösterir.
   - Kaynak: T200 UAT Senaryo 2, 2026-10-20.
 
+- [ ] **T250 (P2)** - güvenlik - **Yakalanmamış sunucu hatalarını Next.js ham yazıyor; Drizzle mesajı sorgu parametrelerini taşır**
+  - Neden: T204 uygulamanın kendi `console.error` yollarını kapattı. Bir sunucu bileşeninin
+    render'ında ya da `try/catch` olmayan bir eylemde DB hatası yakalanmazsa hatayı Next.js kendi
+    logunda yazar; `DrizzleQueryError` mesajı `Failed query: … params: [...]` ile sorgu
+    değerlerini (barkod, arama metni, fiyat) taşır. Bağlantı kopması ya da zaman aşımı da bu hatayı
+    üretir. Yazma eylemleri `errorQuery` / `guarded` / `safeErrorQuery` ile yakalanıyor; açık kalan
+    yol çoğunlukla okuma.
+  - Kanıt: `drizzle-orm` 0.45.2 `errors.js` (`DrizzleQueryError` mesajı ve numaralandırılabilir
+    `params`); T204 gerçek PG testi ham hatada işaretleyicileri gördü. Next.js'in üretimde bu
+    hatayı tam olarak hangi biçimde yazdığı bu projede gözlenmedi (tahmini bulgu); yakalanmayan
+    yolların listesi çıkarılmadı.
+  - Bilerek yapılmayan: `instrumentation.ts`'de global `console.error` sarmalaması (T204 K1-A,
+    kullanıcı kararı 2026-11-27): gizli davranış ekler, Next'in kendi konsol yamasıyla etkileşimi
+    belirsiz.
+  - Doğrula: `next start` altında yakalanmamış bir DB hatası üretilir (izole veritabanı, sahte
+    değerler); sunucu çıktısında değerler görünmüyor.
+  - Bağlı: T204, S7, INV-10.
+  - Kaynak: T204 PLAN, 2026-11-26.
+
+- [ ] **T251 (P2)** - core - **`failJob` ham hata mesajını `background_jobs.last_error_message` sütununa yazıyor**
+  - Neden: `packages/core/src/jobs.ts` `failJob` `err.message`'ın ilk 500 karakterini saklıyor.
+    Bir arka plan işi (rapor, dışa aktarma) DB hatasıyla düşerse Drizzle mesajındaki sorgu
+    parametreleri (fiyat, barkod) tabloya girer. Bu log değil, kiracının kendi satırı (RLS); bugün
+    hiçbir ekran bu sütunu göstermiyor. Bir panel onu gösterirse alış fiyatı çalışana ulaşabilir
+    (INV-10). E-posta hataları T204'ten sonra adres taşımıyor (`mail.ts`).
+  - Kanıt: `jobs.ts:267-278`; sütunu okuyan web kodu yok (`grep lastErrorMessage`, 2026-11-26).
+  - Doğrula: DB hatasıyla düşen işin `last_error_message` değerinde sorgu değeri yok; kod ve
+    SQLSTATE var.
+  - Bağlı: T204, INV-10, T126.
+  - Kaynak: T204 PLAN, 2026-11-26.
+
 ## P3
+
+- [ ] **T252 (P3)** - altyapı - **`seed.ts` beklenmeyen hatayı ham yazıyor**
+  - Neden: `packages/db/src/seed.ts:620` `console.error(err)`. Yalnız geliştirme ve demo verisiyle
+    elle çalıştırılan bir CLI; çıktı operatörün terminaline gidiyor, log toplayıcıya değil. Risk
+    düşük; tutarlılık için kayıtlı.
+  - Kanıt: `seed.ts:620` (T204 taraması, 2026-11-26).
+  - Doğrula: seed hatasında çıktıda sorgu değeri yok.
+  - Bağlı: T204.
+  - Kaynak: T204 PLAN, 2026-11-26.
 
 - [ ] **T246 (P3)** - db - **Demo seed çıktısındaki "Kritik seviyedeki ürün" sayısı uygulamanın kuralından farklı**
   - Neden: `packages/db/src/seed.ts:583` `cs.qty < p.min_stock` sayıyor; uygulama `PRD-25` ile

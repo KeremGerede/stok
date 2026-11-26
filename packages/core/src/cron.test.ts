@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { inspect } from 'node:util'
 import { sql } from 'drizzle-orm'
 import {
   type TestProductSpec,
@@ -8,7 +9,7 @@ import {
   testAdminDb,
   testAppDb,
 } from '@stok/db/testing'
-import type { Db } from '@stok/db'
+import { type Db, pgErrorCode } from '@stok/db'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { type MailTransport, createInMemoryTransport } from './mail'
 import { createMovement } from './movements'
@@ -408,6 +409,43 @@ describe('bütün tenant listesi (T34)', () => {
     expect(digeri?.result, 'ikinci tenant hiç işlenmemiş').toBeDefined()
     expect(mail.sent.map((m) => m.to)).toContain(`admin@cron-ikinci.test`)
   })
+
+  /**
+   * T204: düşen tenant'ın `error` alanı cron ucunun HTTP gövdesine giriyor.
+   * Gerçek bir sorgu hatası (Drizzle sarmalı) mesajında ve `params`'ında
+   * sorgunun değerlerini taşıyor; gövdeye yalnız sınıf ve SQLSTATE gitmeli.
+   * Değerler sahte işaretleyiciler, gerçek veri değil.
+   */
+  it('düşen tenant hatası cron yanıtına sorgu değerlerini taşımıyor (T204)', async () => {
+    const BARKOD = '8691234567890'
+    const FIYAT = '9.8765'
+    // biome-ignore lint/suspicious/noExplicitAny: drizzle Tx tipi dışa açık değil
+    const bozukSorgu = (t: any) => t.execute(sql`SELECT ${BARKOD}::text AS b, ${FIYAT}::int AS f`)
+
+    // Önkoşul: hata gerçekten PostgreSQL'den geliyor (22P02) ve ham hali
+    // değerleri taşıyor. Taşımasaydı aşağıdaki "yok" iddiaları bir şey kanıtlamazdı.
+    const ham = await app.db.transaction(bozukSorgu).then(
+      () => undefined,
+      (e: unknown) => e,
+    )
+    expect(pgErrorCode(ham)).toBe('22P02')
+    expect(inspect(ham, { depth: 8 })).toContain(BARKOD)
+    expect(inspect(ham, { depth: 8 })).toContain(FIYAT)
+
+    const mail = createInMemoryTransport()
+    const sonuc = await runCronAllTenants(
+      { mail },
+      { db: dbThatFailsFor(app.db, tenant.tenantId, bozukSorgu) },
+    )
+
+    const dusen = sonuc.tenants.find((t) => t.tenantId === tenant.tenantId)
+    expect(dusen?.error).toMatch(/sqlstate=22P02/)
+    const govde = JSON.stringify(sonuc)
+    expect(govde).not.toContain(BARKOD)
+    expect(govde).not.toContain(FIYAT)
+    expect(govde).not.toContain('Failed query')
+    expect(sonuc.failed).toBe(true)
+  })
 })
 
 /**
@@ -419,8 +457,18 @@ describe('bütün tenant listesi (T34)', () => {
  * Drizzle'ın sorgu nesnesini deşmek yerine bu yol seçildi: sorgu
  * parametrelerinin iç yapısı drizzle sürümüyle değişir, `current_setting`
  * değişmez.
+ *
+ * `fail` verilirse düşüş onunla üretiliyor: T204 testi gerçek bir
+ * PostgreSQL hatası (Drizzle sarmalı, parametreleriyle) istiyor.
  */
-function dbThatFailsFor(db: Db, tenantId: string): Db {
+function dbThatFailsFor(
+  db: Db,
+  tenantId: string,
+  // biome-ignore lint/suspicious/noExplicitAny: drizzle Tx tipi dışa açık değil
+  fail: (tx: any) => Promise<unknown> = async () => {
+    throw new Error('bağlantı düştü (test)')
+  },
+): Db {
   return new Proxy(db, {
     get(target, prop, receiver) {
       if (prop !== 'transaction') return Reflect.get(target, prop, receiver)
@@ -439,7 +487,7 @@ function dbThatFailsFor(db: Db, tenantId: string): Db {
                   const [row] = await t.execute(
                     sql`SELECT current_setting('app.tenant_id', true) AS t`,
                   )
-                  if (row?.t === tenantId) throw new Error('bağlantı düştü (test)')
+                  if (row?.t === tenantId) await fail(t)
                 }
                 return sonuc
               }

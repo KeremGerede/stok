@@ -69,19 +69,27 @@ export function createSmtpTransport(
           })),
         })
         .catch((err: unknown) => {
+          // Mesaj ve ayrıntıda ALICI ADRESİ YOK (T204): bu hata `logServerFault`
+          // ile log'a, `failJob` ile iş satırına gidiyor; e-posta kişisel veri
+          // ve log'a yazılmıyor (observability.ts). SMTP sunucusunun cevap
+          // metni adresi tekrar edebildiği için nodemailer mesajı da alınmıyor;
+          // teşhise hata kodu (EAUTH, EENVELOPE…) ve SMTP yanıt kodu yetiyor.
+          const smtp = err as { code?: unknown; responseCode?: unknown }
+          const code = typeof smtp.code === 'string' ? smtp.code : err instanceof Error ? err.name : 'unknown'
+          const responseCode = typeof smtp.responseCode === 'number' ? smtp.responseCode : undefined
           throw new AppError(
             'MAIL_DELIVERY_FAILED',
-            `smtp send failed: ${err instanceof Error ? err.message : String(err)}`,
-            { to: message.to },
+            `smtp send failed: ${code}${responseCode ? ` ${responseCode}` : ''}`,
+            { smtpCode: code, ...(responseCode ? { responseCode } : {}) },
           )
         })
 
       // Sunucu bağlantıyı kabul edip alıcıyı reddedebilir. Bu durumda
       // sendMail hata FIRLATMAZ, sadece rejected listesi dolu döner.
+      // Adresler yine yazılmıyor, yalnız sayı (yukarıdaki gerekçe).
       if (info.rejected?.length) {
-        throw new AppError('MAIL_DELIVERY_FAILED', `recipient rejected: ${info.rejected.join(', ')}`, {
-          to: message.to,
-          rejected: info.rejected,
+        throw new AppError('MAIL_DELIVERY_FAILED', `recipient rejected: ${info.rejected.length}`, {
+          rejectedCount: info.rejected.length,
         })
       }
     },

@@ -179,21 +179,22 @@ export function errorQuery(err: unknown): string {
       if (first) search.set(ISSUE_PARAM, first.message.slice(0, 200))
     }
   } else {
-    // Beklenmeyen hata: ayrıntı LOG'A, kullanıcıya genel kod. `err.message`
-    // adres çubuğuna konsaydı SQL parçaları ve dosya yolları sızardı.
-    console.error('[form]', err)
+    // Beklenmeyen hata: kullanıcıya genel kod. `err.message` adres çubuğuna
+    // konsaydı SQL parçaları ve dosya yolları sızardı. Log'a da ham hata
+    // yazılmıyor (T204): Drizzle mesajı sorgu parametrelerini (fiyat, barkod)
+    // taşıyor; yalnız sınıf, SQLSTATE ve constraint gidiyor.
+    logUnexpected('form', err)
     search.set('hata', 'SERVER_ERROR')
   }
   return search.toString()
 }
 
 /**
- * `errorQuery`'nin beklenmeyen hatayı İÇERİĞİNİ DÖKMEDEN loglayan biçimi (T204).
+ * `errorQuery`'nin log etiketini çağıranın seçtiği biçimi (T204).
  *
- * `errorQuery` beklenmeyen hatayı ham yazıyor: Drizzle mesajındaki sorgu
- * parametreleri ve PostgreSQL'in "Failing row contains (…)" ayrıntısı loga
- * gidiyor. Tedarikçi kaleminde o satır fiyat ve barkod taşıyor (INV-10).
- * Tedarikçi eylemleri bunu kullanıyor; öteki sayfaların ham yolu T204'te.
+ * İkisi de beklenmeyen hatayı içeriğini dökmeden logluyor; fark yalnız
+ * etiket: `errorQuery` `[form]`, bu `[<scope>]` yazıyor. Tedarikçi eylemleri
+ * bunu kullanıyor.
  */
 export function safeErrorQuery(scope: string, err: unknown): string {
   rethrowControlFlow(err)

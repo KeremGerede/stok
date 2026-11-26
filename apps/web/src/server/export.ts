@@ -3,6 +3,7 @@ import { AppError, errorText } from '@stok/shared'
 import type { Actor, ExportKind, ExportPlan } from '@stok/core'
 import { planExport } from '@stok/core'
 import { appDb } from '@stok/db'
+import { logUnexpected } from './safe-log'
 
 /**
  * Sayfa çizilirken export planını hesaplar.
@@ -21,9 +22,9 @@ export async function exportPlanFor(
     return { plan: await planExport(actor, kind, params, { db: appDb() }), error: null }
   } catch (err) {
     if (err instanceof AppError) return { plan: null, error: errorText(err.code, err.details) }
-    // Beklenmeyen hata sayfayı düşürmesin: ayrıntı log'a, kullanıcıya
-    // düğme yerine genel bir not.
-    console.error('[export plan]', err)
+    // Beklenmeyen hata sayfayı düşürmesin: kullanıcıya düğme yerine genel
+    // bir not. Log'a ham hata yazılmıyor (T204).
+    logUnexpected('export plan', err)
     return { plan: null, error: errorText('SERVER_ERROR', {}) }
   }
 }
