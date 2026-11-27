@@ -33,7 +33,10 @@ Sorular: geçmiş nerede tutulur, kim yazar, sıra nasıl korunur, eski fiyatlar
   kendi kiracısı adına yazılıp başka kiracının ürününe bağlanabilirdi. Hedef
   için iki tekil indeks eklendi (yalnız indeks; `id` zaten PK).
 - Aktarım bağlantısı (`import_run_id`) bu migration'da yok: yazanı Dilim 2 ve
-  aktarım kaydı temizliği (DAT-25) ile birlikte tasarlanacak.
+  aktarım kaydı temizliği (DAT-25) ile birlikte tasarlanacak. Güncelleme
+  (2026-11-27, Dilim 2, migration 0018): sütun eklendi; FK kiracıyla birleşik,
+  `FORM` satırı kayda bağlanamaz, bağlı kaydın başlığı temizlikte silinmez
+  (DAT-29).
 - Geriye dönük doldurma yok: bu tablodan önceki fiyatlar için satır yazılmaz.
 
 ## Elenen yollar

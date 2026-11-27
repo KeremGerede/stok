@@ -7,7 +7,7 @@ Gerçek iş listesi. **Güncel durum burada değil** (→ `CURRENT_STATE.md`),
 **Kurallar**
 
 - ID `T<n>`. Arşivdeki görevler numaralarını korur. Yeni görev en büyük
-  numaradan devam eder — **sıradaki boş numara: T253**. Numara yeniden
+  numaradan devam eder — **sıradaki boş numara: T255**. Numara yeniden
   kullanılmaz.
 - Biçim: `- [ ] **T<n> (P0–P3)** - <alan> - **Başlık**`. Altında kısa
   **Neden / Kanıt / Bağlı / Doğrula / Kaynak** satırları.
@@ -725,7 +725,7 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     sayfasında geçmiş. Ek güvenlik koşulları: fiyat ve geçmiş aynı transaction'da; önizlemeden
     sonra seçenek değişirse onay geçersiz; onay sunucuda önizleme ve seçeneklerle ilişkili; eski
     aktarım kayıtları uyumlu; eski fiyatlar için geçmiş uydurulmaz.
-  - Durum (2026-11-27): Dilim 1 geliştirildi; CI sonucu bekleniyor. Migration 0017
+  - Durum (2026-11-27): Dilim 1 `94dee2e`, CI #149 yeşil. Migration 0017
     `product_price_changes` (FORCE RLS, `REVOKE UPDATE, DELETE`, değişmeyen fiyat CHECK'i,
     `clock_timestamp()`, ürün ve kullanıcıya kiracıyla birleşik FK; hedef indeksler
     `products_tenant_id_uq`, `users_tenant_id_uq`); `patchProduct` eski fiyatı `FOR UPDATE`
@@ -747,7 +747,67 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     öncesiyle karşılaştırma).
   - Dilim 5 kabul kriterine eklenen: `listProductPriceChanges` kimlik biçimini doğrular ya da
     sayfa doğrular; UUID olmayan kimlik 500 değil anlaşılır hata (REVIEW L3).
-  - Kalan: Dilim 2–5 (her biri ayrı onayla).
+  - Durum Dilim 2 (2026-11-27): geliştirildi, commit bekliyor. Migration 0018; ayrıntı F-16.
+    Ekranda seçenek yok: bugün ürün aktarımı mevcut ürünlerin fiyatını güncellemiyor (önizleme
+    notu söylüyor); Dilim 3 olmadan `main`'e gitmez.
+    - Kanıt: `price-import.test.ts` 28 test; tam `pnpm test` 1.534/1.535 (tek kırmızı
+      `invariant.test.ts` 30 sn zaman aşımı, T207; `94dee2e` kopyasında da kırmızı, 120 sn sınırla
+      yeşil); E2E 52/52 izole DB'de (`E2E_IZOLE_DB=1`, 3100); lint (izlenen dosyalar), typecheck,
+      drift ("No schema changes"), build temiz. Lint izlenmeyen `~/` klasöründe 97 hata buluyor;
+      klasör repoya ait değil, dokunulmadı.
+    - `dogrula` (kaldır → kırmızı → geri koy, dosyalar bayt bayt aynı): token kontrolü 3 test;
+      seçenek eşleşmesi 1; yamadan fiyat çıkarma 2; onaylı kayıt filtresi 1; temizlikte bağlı kayıt
+      dışlama 5 (FK silmeyi reddetti); bağlı kaydın satır temizliği 2; eski PREVIEWED ve RUNNING
+      korumaları 2; birleşik FK, onay CHECK'i ve `FORM` CHECK'i 3; sütunsuz seçenek 1.
+    - Migration 0018 veri içeren kopyada (`stok_test_mig_t224d2`: `stok` dökümü, 0017'ye
+      yükseltildi, 1 RUNNING kayıt ve 3 geçmiş satırı eklendi, `drizzle-kit migrate`): ürün,
+      kullanıcı, aktarım, aktarım satırı, hareket, stok, fiyat toplamı ve geçmiş özetleri (ürün ve
+      aktarım `xmin` dahil) önce ve sonra aynı; mevcut kayıtlar seçenek kapalı, token boş; üç kısıt
+      doğrulanmış; FK, onay CHECK'i ve `FORM` CHECK'i geri alınan transaction'da reddetti.
+    - M1 (2.000 satır, 3 tekrar, medyan, her tekrar taze kiracı ve aynı dosya; Windows + Docker
+      Desktop): güncelleme uygulaması `bc356fd` 57,9 sn; `94dee2e` 73,4 sn; Dilim 2 kapalı 78,0 sn;
+      Dilim 2 açık 94,2 sn. Yeni ürün uygulaması 58,1 / 66,8 / 67,7 / 67,9 sn; önizleme 0,2 sn,
+      fark yok. Ayrıştırma (yalnız ölçüm kopyasında): satır başına `confirmedPriceUpdates`
+      SELECT'i kaldırılınca açık seçenek 73,0 sn (≈ Dilim 1); yani Dilim 2'nin ek maliyetinin
+      tamamı bu SELECT (~21 sn / 2.000 satır, ~10 ms/satır, seçenek kapalıyken de çalışıyor).
+      Parça başına `stopOutdatedRun` UPDATE'i kaldırılınca 94,2 sn: ölçülebilir etkisi yok.
+    - Düzeltme (kullanıcı onayı 2026-11-27): seçenekler artık satırı alan kira yenilemesinin
+      (`renewLease`) RETURNING'inden geliyor ve `applyRow`'a yalnız `run-grant.ts`'in ürettiği
+      onay nesnesiyle geçiyor; `confirmedPriceUpdates` ve ayrı transaction'ı kaldırıldı. Yeniden
+      ölçüm (aynı koşullar): seçenekler açık 73,1 sn (önce 94,2; eşik ≤ 76), kapalı 57,7 sn (önce
+      78,0; Dilim 1 öncesiyle aynı); fiyat toplamları ve geçmiş satırı sayıları önceki ölçümle
+      aynı. Testler: `price-import.test.ts` 31 (taklit ve başka kaydın onayı, kirası başkasında
+      kayıt, RUNNING kaydın seçenek değişmezliği eklendi); tam `pnpm test` 1.537/1.538 (yalnız
+      T207). `dogrula`: üretilmiş-nesne kontrolü ve kayıt eşleşmesi kaldırılınca taklit/başka kayıt
+      testi kırmızı; onay anı şartı DB CHECK'in arkasında ikinci kat: tek başına kaldırılınca 31/31
+      yeşil (beklenen), CHECK de kaldırılınca geçici testte onaysız RUNNING kayıt fiyat yazdı
+      (kırmızı), şart yerindeyken yazmadı.
+    - Commit öncesi doğrulama: `price-import.test.ts` 33 (onay nesnesi değiştirilemiyor, kopyası
+      işe yaramıyor; başka kiracının onayı fiyat yazdırmıyor, birleşik FK `FAILED` ve geri alma);
+      `dogrula`: `Object.freeze` kaldırılınca değiştirme testi kırmızı. E2E 52/52 izole DB'de.
+    - Claim–apply yarışı düzeltmesi (kullanıcı onayı 2026-11-27, D seçeneği): ürün yazımı
+      transaction'ının ilk adımında önce ürün satırı `FOR UPDATE`, sonra kayıt `FOR SHARE` ile
+      `RUNNING` + kira token'ı kontrolü (`leaseGuard`, `IMPORT_RUN_LEASE_LOST`); kira kaybında satır
+      `PENDING`'e dönüyor. İlk sürüm (önce `FOR SHARE`) mevcut kira/iptal testlerini kilitte
+      takıyordu; sıra `products` → `import_runs` yapıldı. Kanıt: `price-import.test.ts` 41,
+      `import-runs.test.ts` 32 (kira devri testinin beklentisi değişti: takılı satır artık yazılmıyor,
+      `PENDING`); tam `pnpm test` 1.547/1.548 (yalnız T207); E2E 52/52 izole DB'de. `dogrula`:
+      kontrol `patchProduct`'tan kaldırılınca 6, `insertProduct`'tan 1, `FOR SHARE` kaldırılınca 2,
+      ürün kilidi kaldırılınca 1 test kırmızı. M1 yeniden ölçüm (aynı koşullar): seçenekler açık
+      83,9 sn (önce 73,1; eşik ≤ 78 TUTMADI), kapalı 70,3 sn (önce 57,7; eşik ≤ 63 TUTMADI), yeni
+      ürün 76,4 / 71,8 sn (önce ~66,8). Sebep doğrulanmadı (olası: satır kilidi satıra yazıyor, satır
+      başına 1–2 ek tur). Kullanıcı kararı 2026-11-27: maliyet kabul edildi (doğruluk önce); advisory
+      kilit varyantı denenmedi.
+    - REVIEW bulgusu (yukarıdaki düzeltmeyle kapandı): onay claim anında üretiliyor; eski kod durumu
+      apply anında okuyordu. Satır alındıktan sonra işleyici kira süresini (30 sn) aşacak kadar
+      durursa ve bu arada iptal kaydı hemen `CANCELLED` yaparsa, yeni kod o satırın onaylı fiyatını
+      yazıyor; eski kod fiyatı yazmıyor ama ad, kategori gibi alanları yine yazıyordu (geçici
+      gözlem testi, iki sürüm; kalıcı test eklenmedi). Kira başka işleyiciye geçtiğinde ve kira
+      doluyken iptal isteğinde iki sürüm aynı: fiyat yazılıyor ("başlamış satır tamamlanır").
+  - Dilim 3 kabul kriterlerine eklenenler: `IMPORT_PREVIEW_OUTDATED` alan kullanıcıya yeniden
+    önizleme yolu; eski sürüm yüzünden iptal edilen aktarımın sebebi (`OUTDATED_RUN_NOTICE`)
+    sonuç ekranında ve raporda gösterilir.
+  - Kalan: Dilim 2 commit ve CI; Dilim 3–5 (her biri ayrı onayla). Bağlı açık: T253.
   - Bağlı: `PRC-16`, `DAT-29`, ADR-009, F-16, F-02, F-15, F-04.
   - Kaynak: depo bazlı envanter PLAN'ı §3.6, 2026-10-27; fiyat güncelleme PLAN'ı, 2026-11-27.
 - [ ] **T225 (P2)** - core - **Çok depo Dilim 9: dosyayla toplu mal kabulü (Stoğa Ekle)**
@@ -822,6 +882,8 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - Yapılacak: bu teste açık bir zaman sınırı mı, hareket başına maliyetin ölçümü mü (ör. T171 ile
     ortak darboğaz) karar. Kararsız test sayıp kapı dışına almak YOK (T109).
   - Doğrula: yerel `pnpm --filter @stok/core run test` yeşil; süre ölçümü kayıtlı.
+  - Yeniden görüldü (2026-11-27, T224 Dilim 2 kapıları): çalışma ağacında ve `94dee2e` kopyasında
+    30,0 sn'de kırmızı; 120 sn sınırla yeşil (invariant tutuyor).
   - Kaynak: T200 Dilim 1a kapıları, 2026-10-19.
 - [ ] **T190 (P2)** - operasyon - **Zamanlanmış yedekten (WS-1.3b) önce: kuşak koruması ve `pg_dump` bekleme sınırı**
   - Neden: WS-1.3a'nın saklaması volume kuşağı ayırmıyor; kazara `db:reset` (ya da Docker Desktop
@@ -1052,6 +1114,41 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - Kaynak: T204 PLAN, 2026-11-26.
 
 ## P3
+
+- [ ] **T254 (P3)** - core - **Envanter aktarımında claim ile apply arasında kira kaybı ya da iptal: geç kalan işleyici yine yazıyor**
+  - Neden: aktarım satırı claim transaction'ında alınıyor, `applyInventoryRow` ayrı transaction'da
+    yazıyor. İşleyici satırı aldıktan sonra kira süresini (30 sn) aşacak kadar durursa ve bu arada
+    iptal kaydı `CANCELLED` yaparsa ya da kira başka işleyiciye geçerse, geç kalan işleyici sayım
+    düzeltmesini (`COUNT_ADJUST`, defter) yine yazıyor. Ürün aktarımında T224 Dilim 2 bunu ürün
+    yazımında kira kontrolüyle (`leaseGuard`, `FOR SHARE`) kapattı; envanter tarafı kapsam dışı.
+  - Kanıt: kod okuması, `packages/core/src/inventory-import.ts` `applyInventoryRow`,
+    `import-runs.ts` `runChunk`. Envanterde test edilmedi. Olası hafifletici (doğrulanmadı):
+    yazım beklenen depo miktarına bağlı (`DAT-24`, `STOCK_CHANGED`), aynı satırın iki kez
+    yazılması bu yüzden zor olabilir; iptal edilmiş kayda yazımı engellemiyor.
+  - Dikkat: düzeltme defterin tek yazma kapısına (`createMovement`, INV-1/2/3, `DAT-26`)
+    dokunacaksa önce kullanıcı kararı gerekir.
+  - Bağlı: T224, T171, `ARC-15`, `DAT-24`, `DAT-26`.
+  - Doğrula: claim sonrası kayıt `CANCELLED` iken envanter satırı uygulanınca hareket yazılmıyor
+    (gerçek PostgreSQL, deterministik kilit sırası; `price-import.test.ts`'teki yarış testleri gibi).
+  - Kaynak: T224 Dilim 2 claim–apply yarışı PLAN'ı, 2026-11-27.
+
+- [ ] **T253 (P3)** - core - **Terk edilmiş (RUNNING kalan) ürün aktarımı fiyat geçmişine bağlıysa ham satırları süresiz saklanıyor**
+  - Neden: aktarımı kullanıcının sekmesi sürüyor (`ARC-15`); sekme kapanırsa kayıt `RUNNING`
+    kalıyor, kayıt durumları arasında FAILED yok. T224 Dilim 2'den önce böyle bir kayıt 30 gün sonra
+    başlığı ve satırlarıyla siliniyordu. Dilim 2'de fiyat geçmişine bağlı kayıt (fiyatlı yeni ürün
+    açan ya da fiyat güncelleyen her aktarım) silinmiyor; ham satırları yalnız `DONE`/`CANCELLED`
+    ise 30 gün sonra siliniyor. Terk edilmiş bağlı kaydın satırları, yani dosyadaki alış fiyatları
+    (S21, INV-10), kiracının yöneticilerine süresiz açık kalıyor. Kiracılar arası sızıntı yok (FORCE RLS).
+  - Kanıt: kod okuması, `packages/core/src/import-runs.ts` `pruneImportRuns` (satır temizliği
+    `inArray(status, ['DONE', 'CANCELLED'])`). Test yok; gerçek ortamda böyle bir kayıt sayılmadı.
+  - Bilerek yapılmayan: otomatik iptal ya da silme mekanizması T224 kapsamında geliştirilmedi
+    (kullanıcı kararı 2026-11-27). Seçenekler: süresi dolmuş `RUNNING` kaydı temizlikte iptal
+    sayıp satırlarını silmek; ya da terk edilmiş kaydı kullanıcıya gösterip kapatmasını istemek.
+    Karar gerekiyor; işlenmiş satırların raporu ve kesinti doğrulaması (`UNCERTAIN`) korunmalı.
+  - Bağlı: T224, T171, `ARC-15`, `DAT-25`, `DAT-29`, S21.
+  - Doğrula: 31 günlük, fiyat geçmişine bağlı `RUNNING` kayıt için temizlikten sonra ham satır
+    sayısı (beklenen davranış kararına göre), başlık ve geçmiş satırı yerinde (gerçek PostgreSQL).
+  - Kaynak: T224 Dilim 2 durum tespiti, 2026-11-27.
 
 - [ ] **T252 (P3)** - altyapı - **`seed.ts` beklenmeyen hatayı ham yazıyor**
   - Neden: `packages/db/src/seed.ts:620` `console.error(err)`. Yalnız geliştirme ve demo verisiyle

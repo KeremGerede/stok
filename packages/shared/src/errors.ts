@@ -316,6 +316,14 @@ export const ERROR_CODES = {
     // Aynı aktarım başka bir sekmede ya da ikinci bir istekle işleniyor (T171, T5).
     tr: () => 'Bu aktarım şu anda işleniyor. Birkaç saniye sonra tekrar deneyin.',
   },
+  IMPORT_RUN_LEASE_LOST: {
+    http: 409,
+    retryable: true,
+    // T224: işleyici satırı aldıktan sonra kirayı kaybetti ya da aktarım
+    // iptal edildi; ürün yazılmadı, satır işlenmemiş sayıldı. Normalde
+    // `runChunk` yakalıyor; kullanıcıya ulaşırsa ilerleme yeniden okunmalı.
+    tr: () => 'Aktarım bu satırdan önce iptal edildi ya da başka bir sekmede sürüyor. Sayfayı yenileyin.',
+  },
   INVENTORY_MISSING_COLUMN: {
     http: 400,
     retryable: false,
@@ -333,6 +341,37 @@ export const ERROR_CODES = {
     // olabilir, bu yüzden engel değil, açık onay.
     tr: (d) =>
       `Bu dosyanın içeriği daha önce uygulandı ("${d.fileName ?? '—'}"). Bu yeni bir sayımsa onaylayarak devam edin.`,
+  },
+  IMPORT_PRICE_COLUMN_MISSING: {
+    http: 400,
+    retryable: false,
+    // T224, PRC-16: seçenek yalnız ilgili sütun dosyada tanındıysa açılabilir.
+    // Sütunsuz açık seçenek "fiyatlar güncellendi" sanısı bırakırdı.
+    tr: (d) => `Dosyada ${d.column ?? 'fiyat'} sütunu yok; bu fiyat güncellenemez.`,
+  },
+  IMPORT_PRICE_OPTIONS_CHANGED: {
+    http: 409,
+    retryable: false,
+    // T224, PRC-16: onaylanan seçenekler önizlemenin seçenekleri değil. Ekranda
+    // başka seçenek görünürken verilen onay başka bir değişiklik kümesini uygulatırdı.
+    tr: () => 'Fiyat seçenekleri önizlemeden sonra değişti. Önizlemeyi yenileyip yeniden onaylayın.',
+  },
+  IMPORT_PRICE_UNCONFIRMED: {
+    http: 409,
+    retryable: false,
+    // T224, PRC-16: fiyat güncellemesi açık; onay bu önizlemeye ait değil ya
+    // da hiç yok. Kontrol sunucuda: ekrandaki onay penceresi atlanabilirdi.
+    tr: () => 'Fiyat değişikliklerini bu önizleme için onaylamanız gerekiyor. Önizlemeyi yenileyip yeniden onaylayın.',
+  },
+  IMPORT_PREVIEW_OUTDATED: {
+    http: 409,
+    retryable: false,
+    // T224 D2: önizleme fiyat seçeneklerinden önceki sürümle hesaplandı. Eski
+    // kurallarla sürmesi, kullanıcının görmediği fiyat davranışını uygulatırdı.
+    // Dosyayı yeniden yüklemek gerekmiyor: ham satırlar kayıtta, PREVIEWED kayıt
+    // yeniden önizlenebiliyor (`finalizeImportPreview`).
+    tr: () =>
+      'Bu önizleme uygulamanın önceki sürümüyle hazırlandı ve fiyat kuralları değişti. Önizlemeyi yenileyip yeniden onaylayın.',
   },
   PRODUCT_CHANGED: {
     http: 409,

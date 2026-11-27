@@ -49,11 +49,12 @@ export async function appendImportRowsAction(
 
 /** Önizleme: ürün ve stok verisine HİÇBİR ŞEY yazılmıyor. */
 export async function previewImportAction(runId: string): Promise<ActionResult<ImportRunPreview>> {
-  return guarded('import preview', (actor, db) => finalizeImportPreview(actor, runId, { db }))
+  // Fiyat seçenekleri (T224) henüz ekranda yok (Dilim 3): ikisi de kapalı.
+  return guarded('import preview', (actor, db) => finalizeImportPreview(actor, runId, {}, { db }))
 }
 
 export async function beginImportAction(runId: string): Promise<ActionResult<ImportRunProgress>> {
-  return guarded('import begin', (actor, db) => beginImportRun(actor, runId, { db }))
+  return guarded('import begin', (actor, db) => beginImportRun(actor, runId, {}, { db }))
 }
 
 /** Birkaç saniyelik satır grubu; istemci aktarım kapanana kadar çağırıyor. */

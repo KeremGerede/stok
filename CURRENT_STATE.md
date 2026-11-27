@@ -4,7 +4,7 @@ Yalnız BUGÜNÜN gerçeği. Her merge'te ya da durum değiştiğinde güncellen
 satırlar silinir (tarihçe git'te). Ayrıntı yazılmaz: işler → `TODOS.md`,
 kararlar → `DECISIONS.md`, model → `PROJECT_BRAIN.md`.
 
-**Tarih:** 2026-11-26 · **Depo:** `KeremGerede/stok` (eski adres `asadexa/stok` GitHub'da
+**Tarih:** 2026-11-27 · **Depo:** `KeremGerede/stok` (eski adres `asadexa/stok` GitHub'da
 yönlendiriliyor) · **Çalışma branch'i:** `development` · **Kararlı dal:** `main` (varsayılan dal).
 `main` = `bf99ae7` (PR #22, T248, merge commit; CI #136 yeşil). `development`, `main`'in önünde:
 T249 Dilim 1–4 (`bfdde11`, `ea568e3`, `5cf4b3f`, `1b70fac`; CI #143 yeşil) ve belge senkronu
@@ -224,8 +224,11 @@ bekleyen yok. Çok depo ve Envanteri Güncelle (F-15) manuel kabul testinde kabu
   bilinmeyen ürünü 0 saymıyor, sayısını gösteriyor. PR #20 ile `main`'de ve Lightsail'deki
   `bf99ae7` imajında: tek ürün sayım düzeltmesi (T232, kabul edildi); depoya atama (T223), depolar
   arası transfer (T233), stok listesinde "Depoya atama bekliyor" rozeti ve süzgeci (T221) (manuel
-  kabul bekliyor). Yok: elle depo açma/arşivleme (T226), fiyat geçmişi ve toplu satış fiyatı (T224),
-  toplu mal kabulü (T225).
+  kabul bekliyor). Yok: elle depo açma/arşivleme (T226), toplu mal kabulü (T225).
+- **Fiyat geçmişi ve dosyadan fiyat güncellemesi (T224, F-16)**: yalnız `development`'ta, ekran
+  yok. Dilim 1 (geçmiş çekirdeği) `94dee2e`, CI #149. Dilim 2 (ürün aktarımı çekirdeği, migration
+  0018) geliştirildi, commit bekliyor. Dilim 2 ile ürün aktarımı mevcut ürünlerin fiyatını artık
+  güncellemiyor; seçenek kutuları Dilim 3'te. Dilim 3 bitmeden `main` PR'ı ve deploy yok.
 - **Ürün görseli**: yalnız URL; yükleme yok (T136).
 - **Kritik stok**: yalnız e-posta, push yok.
 - **Konum yönetimi**: arayüz yok.

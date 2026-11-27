@@ -11,6 +11,7 @@ import {
 } from './import-runs'
 import { checkStockInvariant } from './movements'
 import { TEST_DB_NAME } from './test/db-name'
+import { runImport } from './test/import-run'
 
 /**
  * ============================================================================
@@ -91,23 +92,25 @@ describe('önizleme ve uygulama (tek istek)', () => {
     expect(preview.rows[0]!.data).toMatchObject({ purchasePrice: 9.5, salePrice: 9.5 })
   })
 
-  it('güncellemede: boş hücre fiyatı koruyor, 0 kabul, 4 ondalık yuvarlanıyor', async () => {
-    const preview = await previewImport(
+  it('güncellemede (seçenekler açık): boş hücre fiyatı koruyor, 0 kabul, 4 ondalık yuvarlanıyor', async () => {
+    const { preview } = await runImport(
       boss,
       await file(['YV-KORU;Korunacak;;12,3456', 'YV-SIFIR;Sıfırlanacak;0;0']),
-      opts,
+      app.db,
+      { updatePurchasePrices: true, updateSalePrices: true },
     )
-    expect(preview.rows.map((r) => r.action)).toEqual(['update', 'update'])
-    await commitImport(boss, preview, opts)
+    expect(preview.counts).toMatchObject({ update: 2, error: 0 })
+    expect(preview.roundedPriceCells).toBe(1)
     expect(await prices('YV-KORU')).toEqual({ purchase_price: '7.00', sale_price: '12.35' })
     expect(await prices('YV-SIFIR')).toEqual({ purchase_price: '0.00', sale_price: '0.00' })
   })
 
   it("pozitif olup 0,00'a inen fiyat satır hatası; ürün açılmıyor ve güncellenmiyor", async () => {
+    // Yeni üründe fiyat her zaman kullanılıyor; mevcut üründe seçenek açıkken (K5-a).
     const preview = await previewImport(
       boss,
       await file(['YV-YOK;Yeni;0,0049;5', 'YV-VAR;Var Olan;8;0,0012']),
-      opts,
+      { ...opts, priceUpdates: { updatePurchasePrices: true, updateSalePrices: true } },
     )
     expect(preview.rows.map((r) => r.action)).toEqual(['error', 'error'])
     expect(issues(preview.rows[0]!)).toEqual(['Alış Fiyatı: 0,0049 kuruşa yuvarlanınca 0,00 oluyor; fiyat en az 0,01 olmalı'])
@@ -158,7 +161,7 @@ describe('kayıtlı aktarım (T171 yolu)', () => {
       opts,
     )
     await appendImportRows(boss, runId, { rows: parsed.rows }, opts)
-    const preview = await finalizeImportPreview(boss, runId, opts)
+    const preview = await finalizeImportPreview(boss, runId, {}, opts)
 
     expect(preview).toMatchObject({ roundedPriceCells: 3, roundedPriceRows: 2, counts: { error: 1 } })
     expect(preview.roundings.map((r) => r.message)).toEqual([
@@ -166,7 +169,7 @@ describe('kayıtlı aktarım (T171 yolu)', () => {
       'Satış Fiyatı: 7,125 → 7,13',
     ])
 
-    let progress = await beginImportRun(boss, runId, opts)
+    let progress = await beginImportRun(boss, runId, {}, opts)
     while (progress.status === 'RUNNING') progress = await processImportChunk(boss, runId, opts)
     expect(progress.status).toBe('DONE')
     expect(await prices('YV-K1')).toEqual({ purchase_price: '3.05', sale_price: '2.99' })

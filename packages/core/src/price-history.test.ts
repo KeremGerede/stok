@@ -14,6 +14,7 @@ import {
   updateProduct,
 } from './products'
 import { TEST_DB_NAME } from './test/db-name'
+import { runImport } from './test/import-run'
 
 /**
  * T224 Dilim 1 — ÜRÜN FİYAT GEÇMİŞİ ÇEKİRDEĞİ.
@@ -127,14 +128,18 @@ describe('fiyat geçmişi yazımı (T224 Dilim 1)', () => {
       opts,
     )
     await commitImport(boss, ilk, opts)
-    const ikinci = await previewImport(
+    // Mevcut ürünün fiyatı yalnız kayıtlı aktarımda, seçenek ve onayla (T224 Dilim 2).
+    const { preview: ikinci } = await runImport(
       boss,
       await parseProductFile(Buffer.from(`Stok Kodu,Ürün Adı,Alış Fiyatı\n${sku},Aktarılan,6`), 'a.csv'),
-      opts,
+      app.db,
+      { updatePurchasePrices: true, updateSalePrices: false },
     )
-    await commitImport(boss, ikinci, opts)
 
-    const productId = ikinci.rows[0]?.productId
+    expect(ikinci.priceChanges.purchase.changed).toBe(1)
+    const [{ id: productId } = { id: undefined }] = await admin.client<{ id: string }[]>`
+      SELECT id FROM products WHERE tenant_id = ${tenant.tenantId} AND sku = ${sku}
+    `
     expect(productId).toBeTruthy()
     expect((await history(productId!)).map((r) => [r.field, r.oldPrice, r.newPrice, r.source])).toEqual([
       ['PURCHASE', null, 4, 'PRODUCT_IMPORT'],

@@ -127,6 +127,13 @@
       "when": 1795780074365,
       "tag": "0017_product_price_changes",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1795782614568,
+      "tag": "0018_price_import",
+      "breakpoints": true
     }
   ]
 }

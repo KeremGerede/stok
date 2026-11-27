@@ -658,11 +658,11 @@ describe('ürün sayfası ve ürün aktarımı (T219)', () => {
     )
     await appendImportRows(boss, runId, { rows: file.rows }, opts)
     // Önizleme devri "yazılacak" değil "atlanacak" sayıyor (T234).
-    const preview = await finalizeImportPreview(boss, runId, opts)
+    const preview = await finalizeImportPreview(boss, runId, {}, opts)
     expect(preview).toMatchObject({ openings: 0, skippedOpenings: 1 })
     expect(preview.openingDepot).toBeUndefined()
     expect(preview.warnings[0]!.message).toContain('Devir atlanacak: işletmede birden fazla depo var')
-    let progress = await beginImportRun(boss, runId, opts)
+    let progress = await beginImportRun(boss, runId, {}, opts)
     while (progress.status === 'RUNNING') progress = await processImportChunk(boss, runId, opts)
 
     // Ürün açıldı, devir yazılmadı (önizlemeyle aynı: atlandı); stok sessizce

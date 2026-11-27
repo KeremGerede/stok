@@ -370,6 +370,14 @@ güncellenir. Yeni tehdit yeni ID alır; ID yeniden kullanılmaz.
     aktarım başı). Silme gerçek veriye ulaşamıyor: kayıtlardan gerçek tablolara yabancı anahtar
     yok. Ters yönde defterden `import_runs`'a FK var (0014, `DAT-25`): deftere bağlı kayıt
     silinemez ve temizlik onu atlıyor (`import-runs.test.ts`); bugün kayda bağlanan hareket yok.
+    Fiyat geçmişi de kayda bağlanıyor (0018, `DAT-29`, kiracıyla birleşik FK): bağlı kaydın
+    başlığı kalıcı, `DONE`/`CANCELLED` ise ham satırları 30 gün sonra siliniyor
+    (`price-import.test.ts`, T224).
+  - Dosyadan fiyat güncellemesi (T224, `PRC-16`): açık seçenek sunucuda önizleme token'ı ve
+    seçeneklerle onaylanmadan uygulanmıyor; `applyRow` seçenekleri yalnız kira yenilemesinin
+    ürettiği onay nesnesinden alıyor (`run-grant.ts`; taklit ya da başka kaydın onayı kapalı); DB
+    CHECK onaysız açık seçenekli kaydın işlenmesini reddediyor. Korumalar `dogrula` ile
+    kaldırılınca kırmızı görüldü (2026-11-27).
   - Beklenmeyen hata yalnız sınıf, SQLSTATE ve constraint adıyla loglanıyor (`messageOf`,
     `logUnexpected`).
 - **Katman:** `packages/core/src/sheet.ts`, `product-file.ts`, `import.ts`, `import-runs.ts`;
@@ -384,6 +392,8 @@ güncellenir. Yeni tehdit yeni ID alır; ID yeniden kullanılmaz.
 - **Açık:**
   - Kayıtlar 30 gün boyunca kiracının yöneticilerine açık; aktarımı başlatan kullanıcıyla
     sınırlı değil (rapor bağlantısı paylaşılabilir, yalnız aynı işletmenin yöneticisi açar).
+  - Fiyat geçmişine bağlı ama `RUNNING` kalmış (terk edilmiş) kaydın ham satırları, yani alış
+    fiyatları, süresiz kalıyor (T253).
   - Tarayıcıda 100 MB'lık dosya belleğe okunuyor; çok düşük bellekli cihazda işçi düşerse
     kullanıcı "dosya bu tarayıcıda okunamadı" görür (veri yazılmaz).
 

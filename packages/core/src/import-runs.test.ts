@@ -84,13 +84,13 @@ async function upload(lines: string[], { chunk = 1_000, actor = boss } = {}) {
   for (let i = 0; i < file.rows.length; i += chunk) {
     await appendImportRows(actor, runId, { rows: file.rows.slice(i, i + chunk) }, opts)
   }
-  const preview = await finalizeImportPreview(actor, runId, opts)
+  const preview = await finalizeImportPreview(actor, runId, {}, opts)
   return { runId, preview }
 }
 
 /** Tarayıcının aktarım döngüsü: aktarım kapanana kadar parça iste. */
 async function runToEnd(runId: string, chunk: { maxRows?: number } = {}) {
-  await beginImportRun(boss, runId, opts)
+  await beginImportRun(boss, runId, {}, opts)
   for (let i = 0; i < 1_000; i += 1) {
     const progress = await processImportChunk(boss, runId, { ...opts, ...chunk })
     if (progress.status !== 'RUNNING') return progress
@@ -229,9 +229,9 @@ describe('yükleme ve önizleme', () => {
     expect(await code(appendImportRows(boss, dup.runId, { rows: [r1] }, opts))).toBe('IMPORT_RUN_STATE')
 
     // Eksik satırla önizleme yok; tamamlanınca önizleme, sonra ekleme yok.
-    expect(await code(finalizeImportPreview(boss, dup.runId, opts))).toBe('IMPORT_RUN_STATE')
+    expect(await code(finalizeImportPreview(boss, dup.runId, {}, opts))).toBe('IMPORT_RUN_STATE')
     await appendImportRows(boss, dup.runId, { rows: [r2] }, opts)
-    await finalizeImportPreview(boss, dup.runId, opts)
+    await finalizeImportPreview(boss, dup.runId, {}, opts)
     expect(await code(appendImportRows(boss, dup.runId, { rows: [{ ...r2, rowNumber: 9 }] }, opts))).toBe(
       'IMPORT_RUN_STATE',
     )
@@ -291,7 +291,7 @@ describe('aktarım', () => {
 
   it('aktarım parça parça ilerliyor; ilerleme her parçada artıyor', async () => {
     const { runId } = await upload([HEADER, newRow(), newRow(), newRow(), newRow(), newRow()])
-    await beginImportRun(boss, runId, opts)
+    await beginImportRun(boss, runId, {}, opts)
 
     const seen: number[] = []
     for (;;) {
@@ -340,12 +340,12 @@ describe('aktarım', () => {
     const { runId } = await upload([HEADER, newRow()])
 
     expect(await code(processImportChunk(boss, runId, opts))).toBe('IMPORT_RUN_STATE')
-    await beginImportRun(boss, runId, opts)
+    await beginImportRun(boss, runId, {}, opts)
     // İlk onayın yanıtı kaybolduysa kullanıcı yeniden basıyor: hata değil.
-    expect((await beginImportRun(boss, runId, opts)).status).toBe('RUNNING')
+    expect((await beginImportRun(boss, runId, {}, opts)).status).toBe('RUNNING')
     const done = await processImportChunk(boss, runId, opts)
     expect(done.status).toBe('DONE')
-    expect(await code(beginImportRun(boss, runId, opts))).toBe('IMPORT_RUN_STATE')
+    expect(await code(beginImportRun(boss, runId, {}, opts))).toBe('IMPORT_RUN_STATE')
     expect((await processImportChunk(boss, runId, opts)).status).toBe('DONE')
   })
 })
@@ -429,7 +429,7 @@ describe('iptal', () => {
   it('işleyici çalışırken iptal: başlamış satır tamamlanıyor, yeni satır başlamıyor, yapılanlar kalıyor', async () => {
     const id = tenant.products['VAR-1']!.id
     const { runId } = await upload([HEADER, newRow(), newRow(), 'VAR-1;Var Olan Bir;;5;;', newRow(), newRow()])
-    await beginImportRun(boss, runId, opts)
+    await beginImportRun(boss, runId, {}, opts)
 
     const closed = await whileRowBlocked(runId, id, async () => {
       // Kira dolu: ikinci işleyici başlamıyor, iptal kilit beklemeden dönüyor.
@@ -453,7 +453,7 @@ describe('iptal', () => {
 
   it('parçalar arasında iptal: aktarım hemen kapanıyor, sıradaki parça satır işlemiyor', async () => {
     const { runId } = await upload([HEADER, newRow(), newRow(), newRow()])
-    await beginImportRun(boss, runId, opts)
+    await beginImportRun(boss, runId, {}, opts)
     await processImportChunk(boss, runId, { ...opts, maxRows: 1 })
 
     expect((await cancelImportRun(boss, runId, opts)).status).toBe('CANCELLED')
@@ -466,7 +466,7 @@ describe('iptal', () => {
     const { runId } = await upload([HEADER, newRow('3')])
 
     expect((await cancelImportRun(boss, runId, opts)).status).toBe('CANCELLED')
-    expect(await code(beginImportRun(boss, runId, opts))).toBe('IMPORT_RUN_STATE')
+    expect(await code(beginImportRun(boss, runId, {}, opts))).toBe('IMPORT_RUN_STATE')
     expect(await counts(tenant.tenantId)).toEqual(before)
   })
 })
@@ -474,7 +474,7 @@ describe('iptal', () => {
 describe('kesinti doğrulaması (güvence 5)', () => {
   it('yarım kalmış "yeni" satır: ürün yoksa yeniden deneniyor', async () => {
     const { runId } = await upload([HEADER, newRow('4'), newRow()])
-    await beginImportRun(boss, runId, opts)
+    await beginImportRun(boss, runId, {}, opts)
     await setRow(runId, 2, 'IN_PROGRESS', '10 minutes')
 
     const done = await processImportChunk(boss, runId, opts)
@@ -484,7 +484,7 @@ describe('kesinti doğrulaması (güvence 5)', () => {
   it('yarım kalmış "yeni" satır: ürün varsa BELİRSİZ, gerçek durum mesajda', async () => {
     const sku = uniq('BL-')
     const { runId } = await upload([HEADER, `${sku};Belirsiz;Adet;3;${uniq('bc')};5`])
-    await beginImportRun(boss, runId, opts)
+    await beginImportRun(boss, runId, {}, opts)
     // İşleyici ürünü ve devri yazmış, sonucu yazamadan düşmüş gibi.
     await processImportChunk(boss, runId, opts)
     await setRow(runId, 2, 'IN_PROGRESS', '10 minutes')
@@ -500,7 +500,7 @@ describe('kesinti doğrulaması (güvence 5)', () => {
 
   it('yarım kalmış güncelleme: sürüm değişmediyse yeniden deneniyor', async () => {
     const { runId } = await upload([HEADER, 'VAR-1;Var Olan Bir (kesinti);;5;;'])
-    await beginImportRun(boss, runId, opts)
+    await beginImportRun(boss, runId, {}, opts)
     await setRow(runId, 2, 'IN_PROGRESS', '10 minutes')
 
     const done = await processImportChunk(boss, runId, opts)
@@ -509,7 +509,7 @@ describe('kesinti doğrulaması (güvence 5)', () => {
 
   it('henüz eskimemiş IN_PROGRESS satır: aktarım "bitti" demiyor, eskiyince çözülüyor', async () => {
     const { runId } = await upload([HEADER, newRow(), newRow()])
-    await beginImportRun(boss, runId, opts)
+    await beginImportRun(boss, runId, {}, opts)
     await setRow(runId, 3, 'IN_PROGRESS', '1 second')
 
     const waiting = await processImportChunk(boss, runId, opts)
@@ -526,7 +526,7 @@ describe('kira ve satır sahipliği (T5)', () => {
   it('kirası elinden alınan işleyici o satırdan sonra DURUYOR ve yeni sahibin kirasını silmiyor', async () => {
     const id = tenant.products['VAR-2']!.id
     const { runId } = await upload([HEADER, newRow(), newRow(), 'VAR-2;Var Olan İki;;6;;', newRow(), newRow()])
-    await beginImportRun(boss, runId, opts)
+    await beginImportRun(boss, runId, {}, opts)
     const newOwner = randomUUID()
 
     const stopped = await whileRowBlocked(runId, id, async () => {
@@ -537,7 +537,10 @@ describe('kira ve satır sahipliği (T5)', () => {
     })
 
     expect(stopped.status).toBe('RUNNING')
-    expect(await rowStatuses(runId)).toEqual(['DONE', 'DONE', 'DONE', 'PENDING', 'PENDING'])
+    // Takılı satır artık YAZILMIYOR (T224, kira kontrolü): ürün yazımı aynı
+    // transaction'da kiranın hâlâ bu işleyicide olmasını şart koşuyor. Satır
+    // işlenmemiş olarak geri konuyor; yeni sahip onu işleyecek.
+    expect(await rowStatuses(runId)).toEqual(['DONE', 'DONE', 'PENDING', 'PENDING', 'PENDING'])
     const [run] = await admin.client<{ lease_token: string }[]>`SELECT lease_token FROM import_runs WHERE id = ${runId}`
     expect(run!.lease_token).toBe(newOwner)
   })
@@ -545,7 +548,7 @@ describe('kira ve satır sahipliği (T5)', () => {
   it('satırı başka işleyiciye geçmiş işleyicinin geç sonucu YAZILMIYOR', async () => {
     const id = tenant.products['VAR-2']!.id
     const { runId } = await upload([HEADER, newRow(), newRow(), 'VAR-2;Var Olan İki;;6;;', newRow()])
-    await beginImportRun(boss, runId, opts)
+    await beginImportRun(boss, runId, {}, opts)
     const newOwner = randomUUID()
 
     const progress = await whileRowBlocked(runId, id, async () => {
@@ -574,13 +577,13 @@ describe('yetki ve kiracı izolasyonu', () => {
 
   it('başka işletmenin aktarımı görünmüyor, ilerletilemiyor, iptal edilemiyor', async () => {
     const { runId } = await upload([HEADER, newRow()])
-    await beginImportRun(boss, runId, opts)
+    await beginImportRun(boss, runId, {}, opts)
 
     for (const call of [
       () => getImportRunProgress(otherBoss, runId, opts),
       () => processImportChunk(otherBoss, runId, opts),
       () => cancelImportRun(otherBoss, runId, opts),
-      () => beginImportRun(otherBoss, runId, opts),
+      () => beginImportRun(otherBoss, runId, {}, opts),
       () => importRunReport(otherBoss, runId, opts),
       () => appendImportRows(otherBoss, runId, { rows: [{ rowNumber: 3, cells: { sku: 'X', name: 'Y' } }] }, opts),
     ]) {
@@ -615,12 +618,17 @@ describe('temizlik (K4)', () => {
     await admin.client`UPDATE import_runs SET created_at = now() - interval '25 hours' WHERE id IN (${abandoned.runId}, ${oldPreview.runId})`
     const before = await counts(tenant.tenantId)
 
-    expect(await pruneTenantImportRuns(tenant.tenantId, opts)).toBe(2)
+    // `old` fiyatlı yeni ürün açtı: başlangıç fiyatı geçmişe bu aktarıma bağlı
+    // yazıldı (T224). Bitmiş ve süresi dolmuş: BAŞLIĞI kalıyor, ham satırları
+    // siliniyor (D3). Silinen tek kayıt yarım kalmış yükleme.
+    expect(await pruneTenantImportRuns(tenant.tenantId, opts)).toBe(1)
 
     const left = await admin.client<{ id: string }[]>`
       SELECT id FROM import_runs WHERE id IN (${old.runId}, ${abandoned.runId}, ${recentUpload.runId}, ${oldPreview.runId}, ${otherOld.runId})
     `
-    expect(left.map((r) => r.id).sort()).toEqual([recentUpload.runId, oldPreview.runId, otherOld.runId].sort())
+    expect(left.map((r) => r.id).sort()).toEqual(
+      [old.runId, recentUpload.runId, oldPreview.runId, otherOld.runId].sort(),
+    )
     const [orphans] = await admin.client<{ n: number }[]>`
       SELECT count(*)::int AS n FROM import_run_rows WHERE run_id = ${old.runId}
     `

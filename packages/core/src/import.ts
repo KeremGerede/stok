@@ -3,6 +3,7 @@ import {
   AppError,
   type BarcodeKind,
   type ImportOpeningOutcome,
+  type ProductPriceField,
   type Unit,
   BARCODE_KINDS,
   UNITS,
@@ -28,6 +29,7 @@ import {
 import { and, eq, inArray, isNull } from 'drizzle-orm'
 import { type Actor, requirePermission } from './authz'
 import { type ImplicitDepot, createMovement, implicitDepot } from './movements'
+import { type RunPriceGrant, grantedPrices, leaseGuard } from './run-grant'
 import {
   COLUMN_LABELS,
   IMPORT_CELL_LIMIT,
@@ -146,6 +148,53 @@ export interface PreviewRow {
    * yuvarlanan fiyat ise devri engellemiyor.
    */
   roundedPrices?: { column: string; from: string; to: string }[]
+  /**
+   * Mevcut ürünün UYGULANACAK fiyat değişiklikleri (T224, PRC-16): seçenek açık,
+   * hücre dolu ve değer kayıtlıdan farklı. `from` boş = üründe fiyat yoktu.
+   * Değerler kuruş metni ("12,50"); yeni üründe yok (fiyatları seçenekten bağımsız).
+   */
+  priceChanges?: PriceChange[]
+  /**
+   * Seçeneği KAPALI olduğu için uygulanmayacak, dosyada geçerli ve kayıtlıdan
+   * farklı fiyatlar. Yalnız sayım ve uyarı için: kullanıcı fiyatların
+   * güncellenmediğini önizlemede görsün (T224 D4).
+   */
+  unappliedPriceFields?: ProductPriceField[]
+}
+
+export interface PriceChange {
+  field: ProductPriceField
+  from: string | null
+  to: string
+}
+
+/**
+ * Mevcut ürünlerin fiyatını güncelleme seçenekleri (T224, PRC-16). Önizlemede
+ * veriliyor ve aktarım kaydında saklanıyor; ikisi de varsayılan kapalı (K1).
+ */
+export interface PriceUpdateOptions {
+  updatePurchasePrices: boolean
+  updateSalePrices: boolean
+}
+
+export const NO_PRICE_UPDATES: PriceUpdateOptions = { updatePurchasePrices: false, updateSalePrices: false }
+
+const PRICE_FIELDS = [
+  { key: 'purchasePrice', field: 'PURCHASE', option: 'updatePurchasePrices' },
+  { key: 'salePrice', field: 'SALE', option: 'updateSalePrices' },
+] as const
+
+/**
+ * Kuruş (`bigint`) karşılaştırması için. `value` önizlemede kuruşa indirilmiş
+ * fiyat (en çok 2 ondalık); `toFixed(2)` onu kesin metne çeviriyor. Hesap değil,
+ * yalnız "aynı mı" sorusu; asıl karşılaştırma yazımda veritabanının `numeric`'inde.
+ */
+function centsOf(value: number): bigint {
+  return BigInt(value.toFixed(2).replace('.', ''))
+}
+
+function centsText(cents: bigint | null): string | null {
+  return cents === null ? null : centsToTurkish(cents)
 }
 
 export interface OpeningPlan {
@@ -194,6 +243,8 @@ export const rawRowSchema = z.object({
 export interface ImportOptions {
   db?: Db
   rowLimit?: number
+  /** Önizlemenin fiyat seçenekleri; yoksa ikisi de kapalı. Yazmayı AÇMIYOR: bkz. `applyRow`. */
+  priceUpdates?: PriceUpdateOptions
 }
 
 // ---------------------------------------------------------------------------
@@ -259,6 +310,17 @@ export async function previewImport(
 ): Promise<ImportPreview> {
   requirePermission(actor, 'product:create')
 
+  // Sütunu olmayan fiyat güncellenemez (PRC-16). Açık seçenek sessizce yok
+  // sayılsaydı ekran ve onay "fiyatlar güncellenecek" der, hiçbir şey olmazdı.
+  const prices = options.priceUpdates ?? NO_PRICE_UPDATES
+  for (const p of PRICE_FIELDS) {
+    if (prices[p.option] && !file.columns.includes(p.key)) {
+      throw new AppError('IMPORT_PRICE_COLUMN_MISSING', `price column ${p.key} missing`, {
+        column: COLUMN_LABELS[p.key],
+      })
+    }
+  }
+
   const skus = [...new Set(file.rows.map((r) => r.cells.sku?.trim()).filter(Boolean))] as string[]
   const barcodes = [...new Set(file.rows.map((r) => r.cells.barcode?.trim()).filter(Boolean))] as string[]
   const { products: existing, barcodeOwners } = await findExistingProducts(actor, skus, barcodes, options)
@@ -274,6 +336,7 @@ export async function previewImport(
     sharedBarcodes: barcodesOnSeveralSkus(file.rows),
     seen: new Map(),
     depot,
+    prices,
   }
   const rows: PreviewRow[] = file.rows.map((raw) => evaluateRow(raw, file, ctx))
 
@@ -304,6 +367,7 @@ interface RowContext {
   /** Dosya içi mükerrer stok kodu: kod → ilk satır numarası. */
   seen: Map<string, number>
   depot: ImplicitDepot
+  prices: PriceUpdateOptions
 }
 
 /**
@@ -435,8 +499,24 @@ function evaluateRow(raw: RawRow, file: ParsedFile, ctx: RowContext): PreviewRow
     }
   }
 
+  const existingProduct = existing.get(sku)
+  const productId = existingProduct?.id
+  const isUpdate = productId !== undefined
+  const unappliedPriceFields: ProductPriceField[] = []
+
   for (const field of ['purchasePrice', 'salePrice', 'minStock'] as const) {
     if (!file.columns.includes(field)) continue
+    // SEÇİLMEYEN FİYAT (PRC-16, K1): mevcut ürünün fiyat hücresi değerlendirilmiyor,
+    // hatalı olsa da satırı reddetmiyor; kullanılmayacak bir değer satırı
+    // düşürmemeli. Geçerli ve kayıtlıdan farklıysa yalnız sayılıyor (uyarı).
+    // Yeni üründe fiyat her zaman kullanılıyor, bu yoldan geçmiyor.
+    const priceField = PRICE_FIELDS.find((p) => p.key === field)
+    if (priceField && isUpdate && !ctx.prices[priceField.option]) {
+      const cell = roundTurkishPriceToCents(raw.cells[field] ?? '')
+      const current = priceField.field === 'PURCHASE' ? existingProduct!.purchaseCents : existingProduct!.saleCents
+      if (cell && cell.cents !== current) unappliedPriceFields.push(priceField.field)
+      continue
+    }
     const parsed = parseTurkishNumber(raw.cells[field] ?? '')
     // Boş hücre her alanda "dokunma" (PRC-14). ERP çıktılarında fiyat sütunu
     // çoğu satırda boş geliyor; "temizle" sayılsaydı dosyanın yeniden
@@ -497,10 +577,6 @@ function evaluateRow(raw: RawRow, file: ParsedFile, ctx: RowContext): PreviewRow
     }
   }
 
-  const existingProduct = existing.get(sku)
-  const productId = existingProduct?.id
-  const isUpdate = productId !== undefined
-
   // BARKOD ÇAKIŞMASI ÖNİZLEMEDE (T247). Eskiden önizleme bu satırları
   // "eklenecek" diye gösteriyor, kayıt anında barkodun başka ürüne ait olduğu
   // ortaya çıkıyordu. Ürünün kendi barkodu çakışma değil. Arşivli barkod
@@ -555,12 +631,22 @@ function evaluateRow(raw: RawRow, file: ParsedFile, ctx: RowContext): PreviewRow
       push('openingQty', 'Bu ürün adetle sayılıyor; açılış stoğu tam sayı olmalı')
     }
 
-    // PRC-05: devir fiyatsız yazılamaz. Satırda Alış Fiyatı doluysa o; sütun
-    // yoksa ya da hücre boşsa (PRC-14, fiyata dokunulmaz) üründe kayıtlı fiyat.
+    // PRC-05: devir fiyatsız yazılamaz. Satırda KULLANILACAK Alış Fiyatı varsa
+    // o; sütun yoksa, hücre boşsa (PRC-14) ya da mevcut üründe alış fiyatı
+    // güncellemesi kapalıysa (PRC-16) üründe kayıtlı fiyat. Seçilmemiş dosya
+    // fiyatı devre de girmiyor: girseydi ürünün liste fiyatından saparak sebep
+    // isteyecek (PRC-03) ve kullanıcının seçmediği bir fiyat deftere yazılacaktı.
     const unitPrice =
       data.purchasePrice !== undefined ? data.purchasePrice : (existingProduct?.purchasePrice ?? null)
-    if (unitPrice === null) {
-      push('openingQty', 'Açılış stoğu için alış fiyatı gerekli (Alış Fiyatı sütunu ya da üründe kayıtlı)')
+    const skipped = Boolean(existingProduct?.hasMovements) || depot.kind === 'multi'
+    const unselectedPurchase = isUpdate && !ctx.prices.updatePurchasePrices && file.columns.includes('purchasePrice')
+    if (unitPrice === null && !(unselectedPurchase && skipped)) {
+      push(
+        'openingQty',
+        unselectedPurchase
+          ? 'Açılış stoğu için üründe kayıtlı alış fiyatı yok; dosyadaki alış fiyatını kullanmak için alış fiyatı güncellemesini açın'
+          : 'Açılış stoğu için alış fiyatı gerekli (Alış Fiyatı sütunu ya da üründe kayıtlı)',
+      )
     }
 
     // Tekli barkod varsa devir onunla (bugünkü yol, hareket barkodu kayda
@@ -593,6 +679,20 @@ function evaluateRow(raw: RawRow, file: ParsedFile, ctx: RowContext): PreviewRow
   if (issues.length > 0) {
     return { rowNumber: raw.rowNumber, action: 'error', sku, name, issues }
   }
+
+  // Değişecek fiyatlar yalnız UYGULANABİLİR satırda: hatalı satır yukarıda
+  // döndü, sayılara girmiyor. Seçeneği kapalı fiyat `data`'da yok.
+  const priceChanges: PriceChange[] = []
+  if (isUpdate) {
+    for (const p of PRICE_FIELDS) {
+      const value = data[p.key]
+      if (value === undefined || value === null) continue
+      const to = centsOf(value)
+      const from = p.field === 'PURCHASE' ? existingProduct!.purchaseCents : existingProduct!.saleCents
+      if (to !== from) priceChanges.push({ field: p.field, from: centsText(from), to: centsToTurkish(to) })
+    }
+  }
+
   return {
     rowNumber: raw.rowNumber,
     action: isUpdate ? 'update' : 'create',
@@ -604,6 +704,8 @@ function evaluateRow(raw: RawRow, file: ParsedFile, ctx: RowContext): PreviewRow
     ...(opening ? { opening } : {}),
     ...(warnings.length > 0 ? { warnings } : {}),
     ...(roundedPrices.length > 0 ? { roundedPrices } : {}),
+    ...(priceChanges.length > 0 ? { priceChanges } : {}),
+    ...(unappliedPriceFields.length > 0 ? { unappliedPriceFields } : {}),
   }
 }
 
@@ -641,19 +743,26 @@ function barcodesOf(data: ParsedRow) {
 }
 
 function checkUpdate(data: ParsedRow) {
-  const parsed = updateProductSchema.safeParse(updatePatch(data))
+  // Önizlemede `data` yalnız KULLANILACAK fiyatları taşıyor (seçilmeyen hiç
+  // okunmadı); hepsi şemadan geçmeli: eksi ya da üst sınırı aşan fiyat satır hatası (K5-a).
+  const parsed = updateProductSchema.safeParse(
+    updatePatch(data, { updatePurchasePrices: true, updateSalePrices: true }),
+  )
   return parsed.success ? [] : issuesOf(parsed.error)
 }
 
-/** Güncelleme yamasını üretir. Dosyada olmayan alan yamada da yok. */
-function updatePatch(data: ParsedRow): Record<string, unknown> {
+/**
+ * Güncelleme yamasını üretir. Dosyada olmayan alan yamada da yok. Fiyat yalnız
+ * seçeneği açıksa (PRC-16); varsayılan kapalı: çağıran unutursa fiyat yazılmıyor.
+ */
+function updatePatch(data: ParsedRow, prices: PriceUpdateOptions = NO_PRICE_UPDATES): Record<string, unknown> {
   const patch: Record<string, unknown> = { name: data.name }
   if (data.unit !== undefined) patch.unit = data.unit
   if (data.category !== undefined) patch.category = data.category
   if (data.brand !== undefined) patch.brand = data.brand
   if (data.imageUrl !== undefined) patch.imageUrl = data.imageUrl
-  if (data.purchasePrice !== undefined) patch.purchasePrice = data.purchasePrice
-  if (data.salePrice !== undefined) patch.salePrice = data.salePrice
+  if (prices.updatePurchasePrices && data.purchasePrice !== undefined) patch.purchasePrice = data.purchasePrice
+  if (prices.updateSalePrices && data.salePrice !== undefined) patch.salePrice = data.salePrice
   if (data.minStock !== undefined) patch.minStock = data.minStock
   return patch
 }
@@ -671,12 +780,23 @@ interface ExistingProduct {
   id: string
   unit: Unit
   purchasePrice: number | null
+  /**
+   * Kayıtlı fiyatlar kuruş olarak (T224): "değişecek mi" kesin tamsayıyla
+   * karşılaştırılıyor; veritabanının `numeric` metninden, kayan noktadan değil (INV-8).
+   */
+  purchaseCents: bigint | null
+  saleCents: bigint | null
   /** Aktif, çarpanı 1 olan bir barkod; yoksa null. */
   unitBarcode: string | null
   /** Önizleme için danışma bilgisi; yazma anındaki karar kilit altında. */
   hasMovements: boolean
   /** Satırın PostgreSQL sürümü (`xmin`), önizleme anında (T171, K3; `PRODUCT_VERSION`). */
   version: string
+}
+
+/** `numeric(12,2)` metni ("12.50") → kuruş. Sütunun ölçeği sabit: her zaman iki ondalık. */
+function numericCents(text: string | null): bigint | null {
+  return text === null ? null : BigInt(text.replace('.', ''))
 }
 
 /**
@@ -726,6 +846,7 @@ async function findExistingProducts(
           sku: products.sku,
           unit: products.unit,
           purchasePrice: products.purchasePrice,
+          salePrice: products.salePrice,
           version: PRODUCT_VERSION,
         })
         .from(products)
@@ -770,6 +891,8 @@ async function findExistingProducts(
         id: r.id,
         unit: r.unit as Unit,
         purchasePrice: r.purchasePrice === null ? null : Number(r.purchasePrice),
+        purchaseCents: numericCents(r.purchasePrice),
+        saleCents: numericCents(r.salePrice),
         unitBarcode: firstUnitBarcode.get(r.id) ?? null,
         hasMovements: hasMovements.has(r.id),
         version: r.version,
@@ -903,13 +1026,22 @@ export interface RowOutcome {
   opening?: { outcome: ImportOpeningOutcome; message?: string }
 }
 
-export interface ApplyRowOptions extends ImportOptions {
+export interface ApplyRowOptions extends Omit<ImportOptions, 'priceUpdates'> {
   /**
    * Güncellemede önizleme anındaki sürümü şart koş (K3). Aktarım kaydı (T171)
    * veriyor; eski tek istekli `commitImport` vermiyor, çünkü o önizlemeyi
    * yazımdan hemen önce yeniden hesaplıyordu.
    */
   checkVersion?: boolean
+  /** Satırın ait olduğu aktarım kaydı (T224): fiyat geçmişi satırı ona bağlanıyor. */
+  importRunId?: string
+  /**
+   * Mevcut ürünün fiyatını yazma izni (T224, PRC-16): yalnız aktarım işleyicisinin
+   * kira yenilemesi üretiyor (`run-grant.ts`). Seçenek düz parametre olarak
+   * alınmıyor: alınsaydı çağıran onayı hiç görmeden fiyat yazdırabilirdi. Taklit
+   * nesne ya da başka kaydın onayı fiyatı kapalı bırakıyor.
+   */
+  priceGrant?: RunPriceGrant
 }
 
 /**
@@ -927,18 +1059,31 @@ export async function applyRow(
   options: ApplyRowOptions = {},
 ): Promise<RowOutcome> {
   const data = row.data!
+  // Fiyat geçmişinde kaynak "ürün aktarımı" ve aktarım kaydı (T224); fiyat ve
+  // geçmiş satırı `insertProduct`/`patchProduct`'ın tek transaction'ında.
+  // Kayıtlı aktarımda ürün yazımı kiraya bağlı (`leaseGuard`): iptal edilmiş
+  // kayıt ya da kirayı kaybetmiş işleyici ürünü yazamıyor.
+  const guard = leaseGuard(
+    options.priceGrant,
+    options.importRunId,
+    row.action === 'create' ? undefined : row.productId,
+  )
+  const history = {
+    db: options.db,
+    priceChangeSource: 'PRODUCT_IMPORT' as const,
+    ...(options.importRunId ? { priceChangeImportRunId: options.importRunId } : {}),
+    ...(guard ? { guard } : {}),
+  }
   let productId: string
   try {
-    // Fiyat geçmişinde kaynak "ürün aktarımı" (T224); davranış değişmiyor.
     if (row.action === 'create') {
-      productId = await insertProduct(actor, createPayload(data), {
-        db: options.db,
-        priceChangeSource: 'PRODUCT_IMPORT',
-      })
+      // Yeni ürün dosyadaki geçerli fiyatlarıyla açılıyor; seçeneklerden bağımsız (PRC-16).
+      productId = await insertProduct(actor, createPayload(data), history)
     } else {
-      await patchProduct(actor, row.productId!, updatePatch(data), {
-        db: options.db,
-        priceChangeSource: 'PRODUCT_IMPORT',
+      // Mevcut üründe fiyat yalnız bu kaydın onayıyla; onaysız çağrıda (`commitImport`) hiç.
+      const prices = grantedPrices(options.priceGrant, options.importRunId)
+      await patchProduct(actor, row.productId!, updatePatch(data, prices), {
+        ...history,
         ...(options.checkVersion && row.productVersion ? { expectedVersion: row.productVersion } : {}),
       })
       productId = row.productId!
@@ -951,6 +1096,9 @@ export async function applyRow(
       }
     }
   } catch (err) {
+    // Kira kaybı satırın sonucu değil: satır hiç başlamadı. `runChunk` onu
+    // işlenmemiş olarak geri koyuyor; `FAILED` yazılsaydı rapor yanlış olurdu.
+    if (err instanceof AppError && err.code === 'IMPORT_RUN_LEASE_LOST') throw err
     // Çakışma ayrı: dosyada hata yok, başkası önizlemeden sonra davrandı.
     // "Yeni" satırda aynı stok kodu arada açıldıysa da çakışma; sessizce
     // güncellemeye dönüşmüyor.

@@ -22,6 +22,7 @@ import {
 import { archiveBarcode, getProductDetail, listBarcodes } from './products'
 import { listStock } from './stock'
 import { TEST_DB_NAME } from './test/db-name'
+import { runImport } from './test/import-run'
 
 /**
  * ============================================================================
@@ -627,7 +628,7 @@ describe('uygulama', () => {
     expect(reuse.rows[0]!.action).toBe('create')
   })
 
-  it('güncellemede 0 fiyat boş sayılmıyor: mevcut fiyat sıfıra iniyor', async () => {
+  it('güncellemede 0 fiyat boş sayılmıyor: seçenekler açıksa mevcut fiyat sıfıra iniyor (K6)', async () => {
     const sku = uniq('SIF-')
     await commitImport(
       boss,
@@ -637,13 +638,27 @@ describe('uygulama', () => {
       ]),
       opts,
     )
+    // Kayıtsız tek istekli yol mevcut fiyata hiç dokunmuyor (T224, K1).
     await commitImport(
       boss,
       await preview(['Stok Kodu,Ürün Adı,Alış Fiyatı,Satış Fiyatı', `${sku},Ürün,0,0`]),
       opts,
     )
+    let row = (await listStock(boss, { search: sku }, opts)).rows[0]!
+    expect([row.purchasePrice, row.salePrice]).toEqual([50, 80])
 
-    const row = (await listStock(boss, { search: sku }, opts)).rows[0]!
+    const { preview: run } = await runImport(
+      boss,
+      await parse(['Stok Kodu,Ürün Adı,Alış Fiyatı,Satış Fiyatı', `${sku},Ürün,0,0`]),
+      app.db,
+      { updatePurchasePrices: true, updateSalePrices: true },
+    )
+    expect(run.priceChanges).toEqual({
+      purchase: { changed: 1, zeroed: 1 },
+      sale: { changed: 1, zeroed: 1 },
+      products: 1,
+    })
+    row = (await listStock(boss, { search: sku }, opts)).rows[0]!
     expect(row.purchasePrice).toBe(0)
     expect(row.salePrice).toBe(0)
   })
@@ -750,7 +765,9 @@ describe('uygulama', () => {
 
   it('güncellemede ürün yazılıp barkod eklenemezse rapor bunu SÖYLÜYOR, devir denenmiyor (T247)', async () => {
     const sku = uniq('KY-')
-    await commitImport(boss, await preview(['Stok Kodu,Ürün Adı', `${sku},Eski Ad`]), opts)
+    // Ürün alış fiyatıyla açılıyor: mevcut üründe dosyanın alış fiyatı seçeneksiz
+    // kullanılmıyor (T224, PRC-16); devrin fiyatı üründe kayıtlı olan.
+    await commitImport(boss, await preview(['Stok Kodu,Ürün Adı,Alış Fiyatı', `${sku},Eski Ad,5`]), opts)
     const taken = uniq('bc')
     const plan = await preview([
       'Stok Kodu,Ürün Adı,Barkod,Alış Fiyatı,Açılış Stoğu',

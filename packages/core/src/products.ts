@@ -61,6 +61,19 @@ export interface ProductOptions {
    * her zaman `actor.userId`.
    */
   priceChangeSource?: ProductPriceChangeSource
+  /**
+   * Değişikliği yazan toplu aktarım kaydı (T224 Dilim 2). Geçmiş satırına fiyatla
+   * aynı transaction'da yazılıyor; kiracıyla birleşik FK başka kiracının kaydını
+   * reddediyor ve o zaman fiyat da geri alınıyor.
+   */
+  priceChangeImportRunId?: string
+  /**
+   * Yazımdan ÖNCE, aynı transaction'ın ilk adımı olarak çalışan kontrol (T224):
+   * toplu aktarım burada kirasını kilit altında doğruluyor. Ayrı transaction'da
+   * yapılsaydı kontrol ile yazım arasında iptal ya da kira devri araya girebilirdi.
+   * Atarsa transaction geri alınıyor: ad, fiyat ve geçmiş dahil hiçbir şey yazılmıyor.
+   */
+  guard?: (tx: Tx) => Promise<void>
 }
 
 interface PriceChange {
@@ -82,8 +95,10 @@ async function recordPriceChanges(
   actor: Actor,
   productId: string,
   changes: PriceChange[],
-  source: ProductPriceChangeSource,
+  options: ProductOptions,
 ): Promise<void> {
+  const source = options.priceChangeSource ?? 'FORM'
+  const importRunId = options.priceChangeImportRunId ?? null
   const rows = changes
     .filter((c) => c.oldPrice !== c.newPrice)
     .map((c) => ({
@@ -94,6 +109,7 @@ async function recordPriceChanges(
       newPrice: c.newPrice,
       source,
       changedBy: actor.userId,
+      importRunId,
     }))
   if (rows.length > 0) await tx.insert(productPriceChanges).values(rows)
 }
@@ -265,6 +281,8 @@ export async function insertProduct(
   const productId = await withTenant(
     actor.tenantId,
     async (tx) => {
+      // İlk adım: kilit sırası her yerde önce aktarım kaydı, sonra ürün.
+      if (options.guard) await options.guard(tx)
       if (input.locationId) await assertLocation(tx, actor.tenantId, input.locationId)
 
       const [inserted] = await tx
@@ -304,7 +322,7 @@ export async function insertProduct(
           { field: 'PURCHASE', oldPrice: null, newPrice: inserted!.purchasePrice },
           { field: 'SALE', oldPrice: null, newPrice: inserted!.salePrice },
         ],
-        options.priceChangeSource ?? 'FORM',
+        options,
       )
 
       // Boş listeyle INSERT çağrılamaz (drizzle `values([])` hata verir).
@@ -376,6 +394,8 @@ export async function patchProduct(
   await withTenant(
     actor.tenantId,
     async (tx) => {
+      // İlk adım: kilit sırası her yerde önce aktarım kaydı, sonra ürün.
+      if (options.guard) await options.guard(tx)
       if (typeof patch.locationId === 'string') {
         await assertLocation(tx, actor.tenantId, patch.locationId)
       }
@@ -425,7 +445,7 @@ export async function patchProduct(
         if ('salePrice' in patch) {
           changes.push({ field: 'SALE', oldPrice: before.salePrice, newPrice: after.salePrice })
         }
-        await recordPriceChanges(tx, actor, productId, changes, options.priceChangeSource ?? 'FORM')
+        await recordPriceChanges(tx, actor, productId, changes, options)
       }
 
       if (updated.length === 0) {

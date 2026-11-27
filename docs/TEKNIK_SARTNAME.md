@@ -50,7 +50,7 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
 | F-12 | B2B tedarikçi verisi V1 | **Geliştiriliyor** (Dilim 1 bitti, UAT kabul 2026-10-22; Dilim 2 T201'den sonra) |
 | F-13 | İnternetten erişilebilir test ortamı | **Geliştiriliyor** (S1 imajı ve compose kodda; Lightsail staging/demo'da çalışıyor (kullanıcı bildirimi, `OPS-14`); sunucu `development` dalında, Git HEAD `f64e716`; çalışan imajın commit'i ve otomatik dağıtım yokluğu kanıtlanmadı) |
 | F-15 | Envanteri Güncelle: depo bazlı envanter dosyası ve tek dosyayla ilk kurulum | **Geliştiriliyor** (Dilim 1–4 kabul edildi 2026-11-03; T232 kabul edildi 2026-11-05; T223 ve T233 geliştirildi, manuel kabul bekliyor; kalan T221 rozeti) |
-| F-16 | Excel ile kontrollü alış ve satış fiyatı güncellemesi ve fiyat geçmişi | **Geliştiriliyor** (Dilim 1 fiyat geçmişi çekirdeği geliştirildi; Dilim 2–5 planlandı) |
+| F-16 | Excel ile kontrollü alış ve satış fiyatı güncellemesi ve fiyat geçmişi | **Geliştiriliyor** (Dilim 1 fiyat geçmişi çekirdeği, CI #149; Dilim 2 ürün aktarımı çekirdeği geliştirildi, commit bekliyor; Dilim 3–5 planlandı) |
 
 ---
 
@@ -117,11 +117,19 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
   - Önizlemeden sonra başkası ürünü değiştirdiyse ya da "yeni" satırın stok kodu açıldıysa satır
     `Çakışma` olur; dosyadaki değer yazılmaz.
   - İptal: yeni satır başlamaz, işlenenler geri alınmaz. Aynı sekmeden iptal en geç bir parça sonra.
+    Satırın başlangıcı ürün yazımının commit'idir; ürün yazımı aynı transaction'da kayıt `RUNNING`
+    ve kira bu işleyicideyken (`FOR SHARE`) yapılır (T224). İptal isteği alınmış satırı
+    tamamlatır; tamamlanmış iptal (`CANCELLED`) ya da kira devrinden sonra geç kalan işleyici
+    ürünü yazmaz, satır "işlenmedi" olarak geri konur. Envanter aktarımında aynı kontrol yok (T254).
   - Kesinti: sonucu yazılamamış satır 2 dakika sonra veritabanına bakılarak çözülür; uygulanmadığı
     kanıtlanırsa yeniden denenir, kanıtlanamazsa `Belirsiz`. Aynı dosyayı yeniden yüklemek güvenli
     (`DAT-18`).
   - Aynı aktarımı aynı anda tek işleyici işler; ikinci sekme "işleniyor" yanıtı alır.
-  - Aktarım kayıtları 30 gün, yarıda kalmış yüklemeler 24 saat sonra silinir.
+  - Aktarım kayıtları 30 gün, yarıda kalmış yüklemeler 24 saat sonra silinir. Fiyat geçmişine
+    bağlı kaydın başlığı silinmez (F-16, `DAT-29`).
+  - Mevcut ürünün alış ve satış fiyatı yalnız açık ve sunucuda onaylanmış seçenekle değişir
+    (F-16, `PRC-16`; T224 Dilim 2). Tek istekli eski yol `commitImport` mevcut fiyata hiç
+    dokunmaz; ekran bu yolu kullanmıyor.
 - **Teknoloji:** ExcelJS ve JSZip (tarayıcıda; değerler-yalnız çalışma kitabı), kendi CSV
   ayrıştırıcısı, Web Worker; sütun eş adları `COLUMN_ALIASES`. ExcelJS önekli SpreadsheetML'i
   (`<x:workbook>`, .NET Open XML SDK ve ChatGPT çıktısı) okuyamıyor; bu parçaların öneki ExcelJS'ten
@@ -473,7 +481,7 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
   manuel kabulleri birlikte yapılacak. Kalan: T224–T225.
   Tehdit ve korumalar `SECURITY_MODEL` S22.
 
-### F-16 — Excel ile kontrollü alış ve satış fiyatı güncellemesi ve fiyat geçmişi (Geliştiriliyor: Dilim 1)
+### F-16 — Excel ile kontrollü alış ve satış fiyatı güncellemesi ve fiyat geçmişi (Geliştiriliyor: Dilim 1–2)
 - **İhtiyaç:** fiyatları dosyayla toplu ve bilerek güncellemek; yanlış bir dosyanın eski fiyatları
   geri dönülmez biçimde silmesini önlemek; kimin, ne zaman, neyi neye değiştirdiğini görmek.
 - **Onaylı ürün kararları:** `PRC-16` (seçenekler, ikinci onay, K1–K6), `DAT-29` ve ADR-009 (geçmiş
@@ -481,7 +489,7 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
 - **Dilimler:** 1 geçmiş çekirdeği; 2 ürün aktarımı çekirdeği (seçenekler ve onay sunucuda, aktarım
   kaydında); 3 ürün aktarımı arayüzü (iki kutu, mevcut → yeni, ikinci onay penceresi); 4 Envanteri
   Güncelle (açık fiyat sütunları); 5 ürün sayfasında geçmiş (yönetici).
-- **Uygulanan (Dilim 1, 2026-11-27; CI sonucu bekleniyor):** migration 0017 `product_price_changes`
+- **Uygulanan (Dilim 1, 2026-11-27; CI #149 yeşil):** migration 0017 `product_price_changes`
   (ürün ve kullanıcıya kiracıyla birleşik FK);
   `patchProduct` eski fiyatı satır kilidi altında okuyup yalnız değişen alanı aynı transaction'da
   yazıyor, `insertProduct` başlangıç fiyatını (eski değer boş) yazıyor; kaynak `FORM` (form),
@@ -489,8 +497,43 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
   satır üretmiyor). Okuma `listProductPriceChanges` (`price:read`). Kullanıcı davranışı değişmedi:
   ürün aktarımı mevcut fiyatları bugünkü gibi güncelliyor; otomatik güncellemenin kaldırılması
   Dilim 2–3'te.
-- **Katman:** `packages/db/src/schema.ts`, migration 0017; `packages/core/src/products.ts`;
-  sözlükler `packages/shared/src/prices.ts`.
+- **Uygulanan (Dilim 2, 2026-11-27; commit bekliyor):** migration 0018 (yalnız ekleme).
+  - Seçenekler `updatePurchasePrices`, `updateSalePrices` önizlemede verilir ve aktarım kaydında
+    saklanır; ikisi de varsayılan kapalı. Sütunu olmayan fiyat için açık seçenek
+    `IMPORT_PRICE_COLUMN_MISSING`.
+  - Her önizleme yeni bir `previewToken` üretir; PREVIEWED kayıt yeniden önizlenebilir.
+    `beginImportRun` kilit altında seçeneklerin önizlemeyle aynı olmasını
+    (`IMPORT_PRICE_OPTIONS_CHANGED`) ve açık seçenekte onayın bu token olmasını
+    (`IMPORT_PRICE_UNCONFIRMED`) ister; onay anı `prices_confirmed_at`. DB CHECK
+    `import_runs_price_confirmed_ck` onaysız açık seçenekli kaydın işlenmesini reddeder.
+  - `applyRow` mevcut ürünün seçeneklerini düz parametreden almaz. Seçenekler satırı alan kira
+    yenilemesinin (`renewLease`, kiracı + `RUNNING` + kira token'ı) ürettiği onay nesnesinden
+    (`RunPriceGrant`, `run-grant.ts`, paket dışına açık değil) gelir. Onay anı yoksa ikisi de
+    kapalı. Taklit nesne ya da başka kaydın onayı fiyatı kapalı bırakır. Aynı nesne kira
+    token'ını taşır: ürün yazımı (`insertProduct`/`patchProduct` `guard`) transaction'ın ilk
+    adımında önce ürün satırını `FOR UPDATE`, sonra kaydı `FOR SHARE` ile kilitleyip `RUNNING` ve
+    token'ı doğrular (`leaseGuard`, `IMPORT_RUN_LEASE_LOST`); F-02 iptal kuralı. Bedeli 2.000
+    satırda ~11 sn (M1, T224; kullanıcı kabulü).
+    Seçilmeyen fiyat hücresi değerlendirilmez, hatalıysa satırı reddetmez; yalnız sayılır.
+    Kullanılacak fiyat hatalıysa satır hatası (K5-a). Yeni ürün geçerli fiyatlarıyla açılır.
+  - Devir: mevcut üründe alış seçeneği kapalıysa üründe kayıtlı alış fiyatıyla; dosyadaki
+    seçilmemiş fiyat deftere girmez.
+  - Önizleme fiyat türüne göre değişecek ürün sayısını, 0,00'a inenleri, seçeneği kapalı olduğu
+    için uygulanmayan farkları ve örnek satırları (`priceSamples`) döndürür; notlar da bunu söyler.
+  - Geçmiş satırı `import_run_id` ile aktarım kaydına bağlı (kiracıyla birleşik FK, kısmi indeks);
+    `FORM` kaynaklı satır kayda bağlanamaz (CHECK). Fiyat geçmişine bağlı kaydın başlığı kalıcı
+    saklanır; `DONE`/`CANCELLED` ise ham satırları 30 gün sonra silinir. Fiyatlı yeni ürün açan her
+    aktarım da bu yüzden kalıcı başlık bırakır. `RUNNING` kalan bağlı kaydın satırları silinmez (T253).
+  - Eski sürümün kaydı (`preview_token` boş): PREVIEWED kayıt başlamaz
+    (`IMPORT_PREVIEW_OUTDATED`, yeniden önizleme ister); RUNNING kayıt bir sonraki parçada iptal
+    edilir, işlenmiş satırlar korunur, sebep kayıt notlarına yazılır (`OUTDATED_RUN_NOTICE`).
+  - Tek istekli `commitImport` mevcut ürünün fiyatına hiçbir seçenekle dokunmaz (onaylı kayıt
+    yok); ekran bu yolu kullanmıyor.
+  - Ekranda seçenek yok (Dilim 3): ekran ikisini de kapalı gönderir; bu yüzden **bugün ürün
+    aktarımı mevcut ürünlerin fiyatını güncellemiyor**, önizleme notu bunu söylüyor.
+- **Katman:** `packages/db/src/schema.ts`, migration 0017 ve 0018; `packages/core/src/products.ts`,
+  `import.ts`, `import-runs.ts`, `run-grant.ts`; hata kodları `packages/shared/src/errors.ts`; sözlükler
+  `packages/shared/src/prices.ts`.
 - **Kabul kriterleri (Dilim 1):** değişmeyen fiyat satır üretmez; form, aktarım ve yeni ürün doğru
   kaynakla yazılır; düşen işlem (barkod çakışması, sürüm çakışması) ne fiyatı ne geçmişi değiştirir;
   eşzamanlı güncellemeler kopmayan bir zincir bırakır; UPDATE/DELETE reddedilir; kiracılar arası
@@ -498,5 +541,14 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
   okuyamaz; eski fiyatlar için satır yok. Dilim 2'nin ek kriterleri (aktarım bağlantısı, temizlik,
   süre ölçümü) TODOS T224'te. Kanıt `price-history.test.ts`
   (gerçek PostgreSQL, `dogrula`).
+- **Kabul kriterleri (Dilim 2):** seçenekler bağımsız ve varsayılan kapalı; seçilmeyen fiyat ve boş
+  hücre değişmez, `0` sıfıra indirir; açık seçenek onaysız, başka token'la ya da değişmiş
+  seçenekle başlamaz; onayı atlayan yol yok (DB CHECK, `applyRow`, `commitImport`); geçmiş satırı
+  başka kiracının kaydına ve `FORM` kaynağıyla kayda bağlanamaz; bağlı kayıt temizlikte silinmez;
+  eski sürümün kayıtları yeni kurallarla sessizce sürmez. Kanıt `price-import.test.ts` (gerçek
+  PostgreSQL, `dogrula`); migration 0018 veri içeren kopyada; süre ölçümü (M1) TODOS T224'te.
+- **Dilim 3 kabul kriterlerine eklenen:** `IMPORT_PREVIEW_OUTDATED` alan kullanıcıya yeniden
+  önizleme yolu sunulur; eski sürüm yüzünden iptal edilen aktarımın sebebi (`OUTDATED_RUN_NOTICE`)
+  sonuç ekranında ve raporda kullanıcıya gösterilir.
 - **Sınırlar:** eski fiyata dönüş ve saklama süresi yok; işletmeye özel şablon yok.
-  Tehdit ve korumalar `SECURITY_MODEL` S7.
+  Tehdit ve korumalar `SECURITY_MODEL` S7 ve S21.

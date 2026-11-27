@@ -287,9 +287,31 @@ export const productPriceChanges = pgTable(
     changedAt: timestamp('changed_at', { withTimezone: true })
       .notNull()
       .default(sql`clock_timestamp()`),
+    /**
+     * Değişikliği yazan toplu aktarım kaydı (T224 Dilim 2, migration 0018); formda
+     * ve eski tek istekli aktarımda boş. Bağlı kayıt 30 günlük temizlikte
+     * silinmiyor (DAT-25 deseni): "bu fiyat hangi dosyadan geldi" sorusunun cevabı.
+     */
+    importRunId: uuid('import_run_id'),
   },
   (t) => [
     index('product_price_changes_product_idx').on(t.tenantId, t.productId, t.changedAt.desc()),
+    // Kiracıyla BİRLEŞİK: basit FK, kendi kiracısı adına yazılan satırı başka
+    // kiracının aktarım kaydına bağlayabilirdi (FK denetimi RLS'i atlıyor).
+    foreignKey({
+      name: 'product_price_changes_import_run_fk',
+      columns: [t.tenantId, t.importRunId],
+      foreignColumns: [importRuns.tenantId, importRuns.id],
+    }),
+    // Temizliğin `NOT EXISTS`'i ve FK'nin silme denetimi bu indeksi kullanıyor;
+    // olmasaydı her silinen aktarım için bütün geçmiş taranırdı. Kısmi: form
+    // değişiklikleri aktarıma bağlı değil.
+    index('product_price_changes_import_run_idx')
+      .on(t.tenantId, t.importRunId)
+      .where(sql`import_run_id IS NOT NULL`),
+    // Formdan gelen değişiklik bir dosyaya bağlanamaz: bağlansaydı rapor onu
+    // dosyanın değişikliği gibi gösterirdi.
+    check('product_price_changes_import_run_ck', sql`import_run_id IS NULL OR source <> 'FORM'`),
     foreignKey({
       name: 'product_price_changes_product_fk',
       columns: [t.tenantId, t.productId],
@@ -896,6 +918,21 @@ export const importRuns = pgTable(
     leaseToken: uuid('lease_token'),
     /** İptal isteği. İşleyici her satırdan ÖNCE bakıyor; başlamış satır tamamlanıyor. */
     cancelRequestedAt: timestamp('cancel_requested_at', { withTimezone: true }),
+    /**
+     * Mevcut ürünlerin fiyatını güncelleme seçenekleri (T224, PRC-16): ÖNİZLEMEDE
+     * veriliyor, çünkü hangi fiyat hücresinin değerlendirileceği ve hangi satırın
+     * hatalı sayılacağı seçeneğe bağlı. Varsayılan kapalı (K1).
+     */
+    updatePurchasePrices: boolean('update_purchase_prices').notNull().default(false),
+    updateSalePrices: boolean('update_sale_prices').notNull().default(false),
+    /**
+     * Önizlemenin kimliği: her önizlemede (seçenek değişince de) yenisi. Fiyat
+     * onayı bu kimliğe bağlı; seçenek değişince eski onay geçersiz. Boşsa kayıt
+     * 0018'den önceki sürümün önizlemesi: yeni fiyat kurallarıyla hesaplanmadı.
+     */
+    previewToken: uuid('preview_token'),
+    /** Fiyat onayının sunucuda kabul edildiği an (`beginImportRun`). */
+    pricesConfirmedAt: timestamp('prices_confirmed_at', { withTimezone: true }),
     createdAt: createdAt(),
     previewedAt: timestamp('previewed_at', { withTimezone: true }),
     startedAt: timestamp('started_at', { withTimezone: true }),
@@ -910,6 +947,13 @@ export const importRuns = pgTable(
     check('import_runs_kind_ck', sql.raw(importRunKindCheckConstraint('kind'))),
     check('import_runs_status_ck', sql.raw(importRunStatusCheckConstraint('status'))),
     check('import_runs_total_rows_ck', sql`total_rows >= 0`),
+    // FİYAT SEÇENEĞİ AÇIK KAYIT ONAYSIZ İŞLENEMEZ (§12.1): onay kontrolü
+    // `beginImportRun`'da, ama kaydı RUNNING'e geçiren başka bir yol onu
+    // unutursa veritabanı reddediyor.
+    check(
+      'import_runs_price_confirmed_ck',
+      sql`NOT (update_purchase_prices OR update_sale_prices) OR status IN ('UPLOADING', 'PREVIEWED', 'CANCELLED') OR prices_confirmed_at IS NOT NULL`,
+    ),
   ],
 )
 

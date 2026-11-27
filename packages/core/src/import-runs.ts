@@ -14,6 +14,7 @@ import {
   importRunRows,
   importRuns,
   isUniqueViolation,
+  productPriceChanges,
   products,
   stockMovements,
   withTenant,
@@ -22,9 +23,12 @@ import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, ne, not, or, sql } 
 import { z } from 'zod'
 import { type Actor, requirePermission } from './authz'
 import type { SheetColumn } from './excel'
+import { type RunPriceGrant, issueRunPriceGrant } from './run-grant'
 import {
   type OpeningPlan,
   type PreviewRow,
+  type PriceChange,
+  type PriceUpdateOptions,
   type RowAction,
   type RowOutcome,
   type RowVerdict,
@@ -181,10 +185,21 @@ const wrongState = (runId: string, status: string) =>
  * Silinseydi aylar önceki dosya yeniden yüklendiğinde uyarı çıkmaz, arada
  * girilen satışlar sessizce geri alınırdı. Ham satırları 30 gün sonra
  * siliniyor: başlık küçük, satırlar binlerce.
+ *
+ * FİYAT GEÇMİŞİNE BAĞLI AKTARIM DA SİLİNMİYOR (T224, D3): geçmiş satırı
+ * `import_run_id` ile dosyasını gösteriyor; yabancı anahtar silmeyi de
+ * reddederdi. Yalnız BAŞLIK kalıyor: bitmiş (DONE/CANCELLED) böyle bir aktarımın
+ * ham satırları 30 gün sonra siliniyor. Satırlar alış fiyatı taşıyor (S21) ve her
+ * aktarımda 20.000'e kadar; değişikliğin kendisi zaten geçmişte duruyor.
  */
 export async function pruneImportRuns(tx: Tx, tenantId: string): Promise<number> {
   const expired = lt(importRuns.createdAt, sql`now() - make_interval(days => ${IMPORT_RUN_RETENTION_DAYS})`)
   const keptInventory = and(eq(importRuns.kind, 'INVENTORY'), isNotNull(importRuns.startedAt))
+  const priceLinked = sql`EXISTS (
+        SELECT 1 FROM ${productPriceChanges}
+         WHERE ${productPriceChanges.tenantId} = ${importRuns.tenantId}
+           AND ${productPriceChanges.importRunId} = ${importRuns.id}
+      )`
   const deleted = await tx
     .delete(importRuns)
     .where(
@@ -195,6 +210,7 @@ export async function pruneImportRuns(tx: Tx, tenantId: string): Promise<number>
                WHERE ${stockMovements.tenantId} = ${importRuns.tenantId}
                  AND ${stockMovements.importRunId} = ${importRuns.id}
             )`,
+        sql`NOT ${priceLinked}`,
         not(keptInventory!),
         or(
           expired,
@@ -214,7 +230,13 @@ export async function pruneImportRuns(tx: Tx, tenantId: string): Promise<number>
         tx
           .select({ id: importRuns.id })
           .from(importRuns)
-          .where(and(eq(importRuns.tenantId, tenantId), keptInventory, expired)),
+          .where(
+            and(
+              eq(importRuns.tenantId, tenantId),
+              expired,
+              or(keptInventory, and(inArray(importRuns.status, ['DONE', 'CANCELLED']), priceLinked)),
+            ),
+          ),
       ),
     ),
   )
@@ -386,6 +408,67 @@ export interface ImportRunPreview {
   errors: { rowNumber: number; sku: string; name: string; issues: { column: string; message: string }[] }[]
   /** Hata olmayan ama söylenmesi gereken satırlar ("devir atlanacak"). */
   warnings: { rowNumber: number; sku: string; name: string; message: string }[]
+  /**
+   * Bu önizlemenin kimliği (T224, PRC-16). Fiyat seçeneği açıksa `beginImportRun`
+   * onay olarak bunu ister; her önizlemede (seçenek değişince de) yenisi üretiliyor.
+   */
+  previewToken: string
+  /** Önizlemenin hesaplandığı seçenekler; onay bunlarla birlikte gönderiliyor. */
+  priceOptions: PriceUpdateOptions
+  /** Fiyat sütunları dosyada tanındı mı: seçenek yalnız o zaman açılabilir. */
+  priceColumns: { purchase: boolean; sale: boolean }
+  /**
+   * Seçeneği AÇIK fiyatlarda değişecek MEVCUT ürün sayıları; yalnız uygulanabilir
+   * (hatasız) satırlar. `zeroed`: yeni değeri 0,00. `products`: en az bir fiyatı
+   * değişen ürün (iki fiyatı değişen bir kez). Örnek listeden bağımsız TOPLAMLAR.
+   */
+  priceChanges: {
+    purchase: { changed: number; zeroed: number }
+    sale: { changed: number; zeroed: number }
+    products: number
+  }
+  /** Seçeneği KAPALI olduğu için güncellenmeyecek farklı fiyat sayısı (ürün, türe göre). */
+  unappliedPriceChanges: { purchase: number; sale: number }
+  /** İlk `IMPORT_SAMPLE_SIZE` değişecek ürün; toplamlar `priceChanges`'ta. */
+  priceSamples: { rowNumber: number; sku: string; name: string; changes: PriceChange[] }[]
+}
+
+const previewInputSchema = z
+  .object({
+    updatePurchasePrices: z.boolean().default(false),
+    updateSalePrices: z.boolean().default(false),
+  })
+  .strict()
+
+/**
+ * Fiyat seçeneklerinin önizleme notları (T224 D4). Bugünkü ekran `notices`'i
+ * olduğu gibi gösteriyor: seçenek kutuları gelmeden (Dilim 3) de kullanıcı
+ * mevcut fiyatların artık güncellenmediğini önizlemede görüyor.
+ */
+function priceNotices(
+  columns: string[],
+  prices: PriceUpdateOptions,
+  summary: ImportRunPreview['priceChanges'],
+  unapplied: ImportRunPreview['unappliedPriceChanges'],
+): string[] {
+  const kinds = [
+    { key: 'purchasePrice', on: prices.updatePurchasePrices, label: 'Alış Fiyatı', noun: 'alış', s: summary.purchase, off: unapplied.purchase },
+    { key: 'salePrice', on: prices.updateSalePrices, label: 'Satış Fiyatı', noun: 'satış', s: summary.sale, off: unapplied.sale },
+  ] as const
+  const notes: string[] = []
+  for (const k of kinds) {
+    if (!columns.includes(k.key)) continue
+    if (k.on) {
+      const zero = k.s.zeroed > 0 ? ` (${k.s.zeroed} tanesi 0,00 olacak)` : ''
+      notes.push(`${k.label} güncellemesi açık: ${k.s.changed} mevcut ürünün ${k.noun} fiyatı değişecek${zero}.`)
+    } else {
+      const diff = k.off > 0 ? ` (${k.off} üründe dosyadaki değer farklı)` : ''
+      notes.push(
+        `Dosyada ${k.label} sütunu var, ama ${k.noun} fiyatı güncellemesi kapalı: mevcut ürünlerin ${k.noun} fiyatı değişmeyecek${diff}. Yeni ürünler dosyadaki fiyatla açılır.`,
+      )
+    }
+  }
+  return notes
 }
 
 /**
@@ -400,11 +483,16 @@ export interface ImportRunPreview {
 export async function finalizeImportPreview(
   actor: Actor,
   runIdRaw: string,
+  raw: unknown = {},
   options: ImportRunOptions = {},
 ): Promise<ImportRunPreview> {
   requireImport(actor)
   const runId = runIdOf(runIdRaw)
+  const prices: PriceUpdateOptions = parseOrThrow(previewInputSchema, raw)
   const db = options.db
+  // Önizlemenin kimliği: onay buna bağlanıyor. Seçenek değişince önizleme
+  // yeniden hesaplanıyor ve kimlik de değişiyor; eski onay geçersiz kalıyor.
+  const previewToken = randomUUID()
 
   const { run, rows } = await withTenant(
     actor.tenantId,
@@ -414,7 +502,9 @@ export async function finalizeImportPreview(
         .from(importRuns)
         .where(and(eq(importRuns.tenantId, actor.tenantId), eq(importRuns.id, runId), eq(importRuns.kind, 'PRODUCT')))
       if (!run) throw notFound(runId)
-      if (run.status !== 'UPLOADING') throw wrongState(runId, run.status)
+      // PREVIEWED: seçenek değişti ya da önizleme yenileniyor (T224). Satırlar
+      // ham hücrelerden baştan hesaplanıyor; aktarım başladıysa artık değil.
+      if (run.status !== 'UPLOADING' && run.status !== 'PREVIEWED') throw wrongState(runId, run.status)
       const rows = await tx
         .select({ rowNumber: importRunRows.rowNumber, cells: importRunRows.cells })
         .from(importRunRows)
@@ -429,7 +519,7 @@ export async function finalizeImportPreview(
   const preview = await previewImport(
     actor,
     { rows: rows as unknown as RawRow[], columns: run.columns as ImportField[], ignoredQtyColumns: [] },
-    { db },
+    { db, priceUpdates: prices },
   )
 
   await withTenant(
@@ -441,7 +531,12 @@ export async function finalizeImportPreview(
         .from(importRuns)
         .where(and(eq(importRuns.tenantId, actor.tenantId), eq(importRuns.id, runId)))
         .for('update')
-      if (locked?.status !== 'UPLOADING') throw wrongState(runId, locked?.status ?? 'GONE')
+      // İki önizleme yarışırsa sonra yazan kazanıyor ve yalnız onun kimliği
+      // geçerli; ötekinin elindeki kimlikle onay reddediliyor. Onay (begin) bu
+      // kilidi önce aldıysa durum RUNNING: önizleme artık yazılmıyor.
+      if (locked?.status !== 'UPLOADING' && locked?.status !== 'PREVIEWED') {
+        throw wrongState(runId, locked?.status ?? 'GONE')
+      }
 
       for (let i = 0; i < preview.rows.length; i += 1_000) {
         const batch = preview.rows.slice(i, i + 1_000).map((r) => ({
@@ -471,11 +566,35 @@ export async function finalizeImportPreview(
       }
       await tx
         .update(importRuns)
-        .set({ status: 'PREVIEWED', previewedAt: sql`now()` })
+        .set({
+          status: 'PREVIEWED',
+          previewedAt: sql`now()`,
+          previewToken,
+          updatePurchasePrices: prices.updatePurchasePrices,
+          updateSalePrices: prices.updateSalePrices,
+        })
         .where(and(eq(importRuns.tenantId, actor.tenantId), eq(importRuns.id, runId)))
     },
     db,
   )
+
+  // Fiyat sayıları yalnız uygulanabilir satırlardan: hatalı satırın
+  // `priceChanges`'ı yok (`evaluateRow` hatada erken dönüyor).
+  const changedRows = preview.rows.filter((r) => r.action === 'update' && r.priceChanges?.length)
+  const countOf = (field: 'PURCHASE' | 'SALE', zeroOnly: boolean) =>
+    changedRows.filter((r) => r.priceChanges!.some((c) => c.field === field && (!zeroOnly || c.to === '0,00')))
+      .length
+  const priceChanges = {
+    purchase: { changed: countOf('PURCHASE', false), zeroed: countOf('PURCHASE', true) },
+    sale: { changed: countOf('SALE', false), zeroed: countOf('SALE', true) },
+    products: changedRows.length,
+  }
+  const unappliedRows = preview.rows.filter((r) => r.action === 'update' && r.unappliedPriceFields?.length)
+  const unappliedPriceChanges = {
+    purchase: unappliedRows.filter((r) => r.unappliedPriceFields!.includes('PURCHASE')).length,
+    sale: unappliedRows.filter((r) => r.unappliedPriceFields!.includes('SALE')).length,
+  }
+  const columns = run.columns as string[]
 
   const errorRows = preview.rows.filter((r) => r.action === 'error')
   const warned = preview.rows.filter((r) => r.warnings?.length)
@@ -485,7 +604,7 @@ export async function finalizeImportPreview(
     counts: preview.counts,
     openings: preview.rows.filter((r) => r.opening && !r.warnings?.length).length,
     skippedOpenings: warned.length,
-    notices: run.notices,
+    notices: [...run.notices, ...priceNotices(columns, prices, priceChanges, unappliedPriceChanges)],
     ...(preview.openingDepot ? { openingDepot: preview.openingDepot } : {}),
     roundedPriceCells: rounded.reduce((n, r) => n + r.roundedPrices!.length, 0),
     roundedPriceRows: rounded.length,
@@ -504,6 +623,14 @@ export async function finalizeImportPreview(
     warnings: warned
       .slice(0, IMPORT_SAMPLE_SIZE)
       .map((r) => ({ rowNumber: r.rowNumber, sku: r.sku, name: r.name, message: r.warnings!.join('; ') })),
+    previewToken,
+    priceOptions: prices,
+    priceColumns: { purchase: columns.includes('purchasePrice'), sale: columns.includes('salePrice') },
+    priceChanges,
+    unappliedPriceChanges,
+    priceSamples: changedRows
+      .slice(0, IMPORT_SAMPLE_SIZE)
+      .map((r) => ({ rowNumber: r.rowNumber, sku: r.sku, name: r.name, changes: r.priceChanges! })),
   }
 }
 
@@ -519,31 +646,71 @@ export async function finalizeImportPreview(
 export async function beginImportRun(
   actor: Actor,
   runIdRaw: string,
+  raw: unknown = {},
   options: ImportRunOptions = {},
 ): Promise<ImportRunProgress> {
   requireImport(actor)
   const runId = runIdOf(runIdRaw)
+  const input = parseOrThrow(beginInputSchema, raw)
   const begun = await withTenant(
     actor.tenantId,
-    (tx) =>
-      tx
+    async (tx) => {
+      // Kilit: aynı anda gelen yeni önizleme (seçenek değişikliği) ile onay
+      // sıraya giriyor. Önizleme önce yazdıysa kimlik değişmiş ve onay
+      // reddediliyor; onay önce aldıysa önizleme RUNNING kaydı yazamıyor.
+      const [run] = await tx
+        .select({
+          status: importRuns.status,
+          previewToken: importRuns.previewToken,
+          updatePurchasePrices: importRuns.updatePurchasePrices,
+          updateSalePrices: importRuns.updateSalePrices,
+        })
+        .from(importRuns)
+        .where(and(eq(importRuns.tenantId, actor.tenantId), eq(importRuns.id, runId), eq(importRuns.kind, 'PRODUCT')))
+        .for('update')
+      if (!run) throw notFound(runId)
+      if (run.status !== 'PREVIEWED') return false
+
+      // ESKİ SÜRÜMÜN ÖNİZLEMESİ (T224 D2): fiyat kuralları değişmeden önce
+      // hesaplandı; kullanıcının görmediği kurallarla sessizce başlamıyor.
+      if (run.previewToken === null) {
+        throw new AppError('IMPORT_PREVIEW_OUTDATED', `import run ${runId} previewed before price options`, { runId })
+      }
+      // Onay önizlemenin SEÇENEKLERİYLE birlikte: ekranda başka seçenek
+      // görünürken verilen onay, kayıttaki (başka) değişiklikleri uygulatırdı.
+      if (
+        input.updatePurchasePrices !== run.updatePurchasePrices ||
+        input.updateSalePrices !== run.updateSalePrices
+      ) {
+        throw new AppError('IMPORT_PRICE_OPTIONS_CHANGED', `import run ${runId} price options differ`, { runId })
+      }
+      // Fiyat seçeneği açıksa onay BU önizlemenin kimliği olmalı (PRC-16). Kontrol
+      // sunucuda: ekrandaki ikinci onay penceresi istek doğrudan gönderilerek atlanabilirdi.
+      const pricesOn = run.updatePurchasePrices || run.updateSalePrices
+      if (pricesOn && input.priceConfirmation !== run.previewToken) {
+        throw new AppError('IMPORT_PRICE_UNCONFIRMED', `import run ${runId} price update not confirmed`, { runId })
+      }
+      await tx
         .update(importRuns)
-        .set({ status: 'RUNNING', startedAt: sql`now()` })
-        .where(
-          and(
-            eq(importRuns.tenantId, actor.tenantId),
-            eq(importRuns.id, runId),
-            eq(importRuns.kind, 'PRODUCT'),
-            eq(importRuns.status, 'PREVIEWED'),
-          ),
-        )
-        .returning({ id: importRuns.id }),
+        .set({ status: 'RUNNING', startedAt: sql`now()`, ...(pricesOn ? { pricesConfirmedAt: sql`now()` } : {}) })
+        .where(and(eq(importRuns.tenantId, actor.tenantId), eq(importRuns.id, runId)))
+      return true
+    },
     options.db,
   )
   const progress = await getImportRunProgress(actor, runId, options)
-  if (begun.length === 0 && progress.status !== 'RUNNING') throw wrongState(runId, progress.status)
+  if (!begun && progress.status !== 'RUNNING') throw wrongState(runId, progress.status)
   return progress
 }
+
+const beginInputSchema = z
+  .object({
+    updatePurchasePrices: z.boolean().default(false),
+    updateSalePrices: z.boolean().default(false),
+    /** Önizlemenin `previewToken`'ı; yalnız bir fiyat seçeneği açıksa gerekli. */
+    priceConfirmation: z.string().uuid().optional(),
+  })
+  .strict()
 
 export interface ImportRunProgress {
   runId: string
@@ -654,15 +821,61 @@ export async function processImportChunk(
 ): Promise<ImportRunProgress> {
   requireImport(actor)
   const runId = runIdOf(runIdRaw)
+  await stopOutdatedRun(actor, runId, options.db)
   return runChunk(
     actor,
     runId,
     'PRODUCT',
     {
-      apply: (row) => applyRow(actor, previewRowOf(row), { db: options.db, checkVersion: true }),
+      // Fiyat seçenekleri düz parametre değil: satırı alan kira yenilemesinin
+      // ürettiği onay (`RunPriceGrant`); `applyRow` yalnız onu kabul ediyor (T224).
+      apply: (row, lease) =>
+        applyRow(actor, previewRowOf(row), {
+          db: options.db,
+          checkVersion: true,
+          importRunId: runId,
+          priceGrant: lease.priceGrant,
+        }),
       verify: verifyRow,
     },
     options,
+  )
+}
+
+export const OUTDATED_RUN_NOTICE =
+  'Aktarım uygulama güncellemesi nedeniyle durduruldu: önizleme fiyat kuralları değişmeden önce hazırlanmıştı. İşlenmiş satırlar korundu; kalanlar işlenmedi. Dosyayı yeniden yükleyin: aynı dosya güvenle yeniden aktarılabilir.'
+
+/**
+ * ESKİ SÜRÜMDE BAŞLAMIŞ AKTARIM (T224 D2). `preview_token` boş RUNNING kayıt,
+ * fiyat seçenekleri olmadan hesaplanmış ve onaylanmış bir önizleme. Yeni
+ * kurallarla sürmesi (mevcut fiyatlar artık yazılmıyor) dosyanın ilk yarısında
+ * fiyatı güncellenmiş, ikinci yarısında güncellenmemiş ürünler bırakırdı; eski
+ * kurallarla sürmesi ise onaysız fiyat yazımı olurdu. İkisi de sessiz kural
+ * değişikliği: kayıt iptal ediliyor, işlenmiş satırlar korunuyor (geri alma
+ * yok), kalanlar PENDING kalıyor ve sebep kayıt notlarına yazılıyor. Kesinti
+ * doğrulaması ve kapanış `runChunk`'ın iptal yolundan geçiyor.
+ */
+async function stopOutdatedRun(actor: Actor, runId: string, db?: Db): Promise<void> {
+  await withTenant(
+    actor.tenantId,
+    (tx) =>
+      tx
+        .update(importRuns)
+        .set({
+          cancelRequestedAt: sql`coalesce(${importRuns.cancelRequestedAt}, now())`,
+          notices: sql`${importRuns.notices} || ${JSON.stringify([OUTDATED_RUN_NOTICE])}::jsonb`,
+        })
+        .where(
+          and(
+            eq(importRuns.tenantId, actor.tenantId),
+            eq(importRuns.id, runId),
+            eq(importRuns.kind, 'PRODUCT'),
+            eq(importRuns.status, 'RUNNING'),
+            isNull(importRuns.previewToken),
+            isNull(importRuns.cancelRequestedAt),
+          ),
+        ),
+    db,
   )
 }
 
@@ -670,7 +883,7 @@ type RunRow = typeof importRunRows.$inferSelect
 
 /** Bir aktarım türünün satır işi: uygula ve kesintide doğrula. Kira, iptal ve sonuç yazımı ortak. */
 interface RowEngine {
-  apply(row: RunRow): Promise<RowOutcome>
+  apply(row: RunRow, lease: LeaseState): Promise<RowOutcome>
   verify(tx: Tx, tenantId: string, row: RunRow): Promise<RowVerdict>
 }
 
@@ -766,7 +979,7 @@ async function runChunk(
                 ),
               )
               .returning({ rowNumber: importRunRows.rowNumber })
-            return taken.length > 0 ? ('taken' as const) : ('skip' as const)
+            return taken.length > 0 ? renewed : ('skip' as const)
           },
           db,
         )
@@ -779,7 +992,35 @@ async function runChunk(
         }
         if (claim === 'skip') continue
 
-        unwritten = { rowNumber: row.rowNumber, outcome: await engine.apply(row) }
+        // Satır, onu alan transaction'ın kira durumuyla uygulanıyor (fiyat onayı dahil).
+        let outcome: RowOutcome
+        try {
+          outcome = await engine.apply(row, claim)
+        } catch (err) {
+          if (!(err instanceof AppError && err.code === 'IMPORT_RUN_LEASE_LOST')) throw err
+          // KİRA YAZIMDAN ÖNCE KAYBEDİLDİ (T224): aktarım iptal edildi ya da kira
+          // başka işleyicide. Ürün yazılmadı; satır işlenmemiş olarak geri
+          // konuyor. Yalnız bizim aldığımız satır: başkası almışsa dokunulmuyor.
+          await withTenant(
+            actor.tenantId,
+            (tx) =>
+              tx
+                .update(importRunRows)
+                .set({ status: 'PENDING', claimedAt: null, claimToken: null })
+                .where(
+                  and(
+                    eq(importRunRows.tenantId, actor.tenantId),
+                    eq(importRunRows.runId, runId),
+                    eq(importRunRows.rowNumber, row.rowNumber),
+                    eq(importRunRows.status, 'IN_PROGRESS'),
+                    eq(importRunRows.claimToken, token),
+                  ),
+                ),
+            db,
+          )
+          break outer
+        }
+        unwritten = { rowNumber: row.rowNumber, outcome }
         done += 1
       }
     }
@@ -874,7 +1115,7 @@ async function renewLease(
   tenantId: string,
   runId: string,
   token: string,
-): Promise<{ cancelRequested: boolean } | null> {
+): Promise<LeaseState | null> {
   const [row] = await tx
     .update(importRuns)
     .set({ leaseUntil: sql`now() + make_interval(secs => ${IMPORT_LEASE_SECONDS})` })
@@ -886,8 +1127,32 @@ async function renewLease(
         eq(importRuns.leaseToken, token),
       ),
     )
-    .returning({ cancelRequestedAt: importRuns.cancelRequestedAt })
-  return row ? { cancelRequested: row.cancelRequestedAt !== null } : null
+    .returning({
+      cancelRequestedAt: importRuns.cancelRequestedAt,
+      updatePurchasePrices: importRuns.updatePurchasePrices,
+      updateSalePrices: importRuns.updateSalePrices,
+      pricesConfirmedAt: importRuns.pricesConfirmedAt,
+    })
+  if (!row) return null
+  // FİYAT ONAYI KİRAYLA BİRLİKTE (T224): bu satır kirayı tutan işleyicinin,
+  // RUNNING kaydın ve bu transaction'ın gördüğü seçenekler. Onay anı yoksa
+  // ikisi de kapalı; DB CHECK zaten onaysız açık seçenekli RUNNING kaydı
+  // reddediyor, bu ikinci kat. RUNNING kayıtta seçenekleri değiştiren yol yok
+  // (`finalizeImportPreview` yalnız UPLOADING/PREVIEWED).
+  const confirmed = row.pricesConfirmedAt !== null
+  return {
+    cancelRequested: row.cancelRequestedAt !== null,
+    priceGrant: issueRunPriceGrant(tenantId, runId, token, {
+      updatePurchasePrices: confirmed && row.updatePurchasePrices,
+      updateSalePrices: confirmed && row.updateSalePrices,
+    }),
+  }
+}
+
+/** Satırı alan işleyicinin kira durumu: iptal isteği ve kaydın fiyat onayı. */
+interface LeaseState {
+  cancelRequested: boolean
+  priceGrant: RunPriceGrant
 }
 
 async function finishRun(
