@@ -120,6 +120,13 @@
       "when": 1793890231932,
       "tag": "0016_transfers",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1795780074365,
+      "tag": "0017_product_price_changes",
+      "breakpoints": true
     }
   ]
 }

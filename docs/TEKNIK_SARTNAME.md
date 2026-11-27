@@ -50,6 +50,7 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
 | F-12 | B2B tedarikçi verisi V1 | **Geliştiriliyor** (Dilim 1 bitti, UAT kabul 2026-10-22; Dilim 2 T201'den sonra) |
 | F-13 | İnternetten erişilebilir test ortamı | **Geliştiriliyor** (S1 imajı ve compose kodda; Lightsail staging/demo'da çalışıyor (kullanıcı bildirimi, `OPS-14`); sunucu `development` dalında, Git HEAD `f64e716`; çalışan imajın commit'i ve otomatik dağıtım yokluğu kanıtlanmadı) |
 | F-15 | Envanteri Güncelle: depo bazlı envanter dosyası ve tek dosyayla ilk kurulum | **Geliştiriliyor** (Dilim 1–4 kabul edildi 2026-11-03; T232 kabul edildi 2026-11-05; T223 ve T233 geliştirildi, manuel kabul bekliyor; kalan T221 rozeti) |
+| F-16 | Excel ile kontrollü alış ve satış fiyatı güncellemesi ve fiyat geçmişi | **Geliştiriliyor** (Dilim 1 fiyat geçmişi çekirdeği geliştirildi; Dilim 2–5 planlandı) |
 
 ---
 
@@ -471,3 +472,31 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
   rozeti ve süzgeci (T221), aktarım önizlemesinde devrin deposu (T234) ve T236/T237 geliştirildi;
   manuel kabulleri birlikte yapılacak. Kalan: T224–T225.
   Tehdit ve korumalar `SECURITY_MODEL` S22.
+
+### F-16 — Excel ile kontrollü alış ve satış fiyatı güncellemesi ve fiyat geçmişi (Geliştiriliyor: Dilim 1)
+- **İhtiyaç:** fiyatları dosyayla toplu ve bilerek güncellemek; yanlış bir dosyanın eski fiyatları
+  geri dönülmez biçimde silmesini önlemek; kimin, ne zaman, neyi neye değiştirdiğini görmek.
+- **Onaylı ürün kararları:** `PRC-16` (seçenekler, ikinci onay, K1–K6), `DAT-29` ve ADR-009 (geçmiş
+  modeli). `PRC-14` (boş hücre) ve `PRC-15` (kuruşa yuvarlama) aynen geçerli.
+- **Dilimler:** 1 geçmiş çekirdeği; 2 ürün aktarımı çekirdeği (seçenekler ve onay sunucuda, aktarım
+  kaydında); 3 ürün aktarımı arayüzü (iki kutu, mevcut → yeni, ikinci onay penceresi); 4 Envanteri
+  Güncelle (açık fiyat sütunları); 5 ürün sayfasında geçmiş (yönetici).
+- **Uygulanan (Dilim 1, 2026-11-27; CI sonucu bekleniyor):** migration 0017 `product_price_changes`
+  (ürün ve kullanıcıya kiracıyla birleşik FK);
+  `patchProduct` eski fiyatı satır kilidi altında okuyup yalnız değişen alanı aynı transaction'da
+  yazıyor, `insertProduct` başlangıç fiyatını (eski değer boş) yazıyor; kaynak `FORM` (form),
+  `PRODUCT_IMPORT` (ürün aktarımı), `INVENTORY_IMPORT` (envanter; bugün fiyatsız ürün açtığı için
+  satır üretmiyor). Okuma `listProductPriceChanges` (`price:read`). Kullanıcı davranışı değişmedi:
+  ürün aktarımı mevcut fiyatları bugünkü gibi güncelliyor; otomatik güncellemenin kaldırılması
+  Dilim 2–3'te.
+- **Katman:** `packages/db/src/schema.ts`, migration 0017; `packages/core/src/products.ts`;
+  sözlükler `packages/shared/src/prices.ts`.
+- **Kabul kriterleri (Dilim 1):** değişmeyen fiyat satır üretmez; form, aktarım ve yeni ürün doğru
+  kaynakla yazılır; düşen işlem (barkod çakışması, sürüm çakışması) ne fiyatı ne geçmişi değiştirir;
+  eşzamanlı güncellemeler kopmayan bir zincir bırakır; UPDATE/DELETE reddedilir; kiracılar arası
+  okuma ve yazma yok, başka kiracının ürün ya da kullanıcı kimliği DB'de reddedilir; çalışan
+  okuyamaz; eski fiyatlar için satır yok. Dilim 2'nin ek kriterleri (aktarım bağlantısı, temizlik,
+  süre ölçümü) TODOS T224'te. Kanıt `price-history.test.ts`
+  (gerçek PostgreSQL, `dogrula`).
+- **Sınırlar:** eski fiyata dönüş ve saklama süresi yok; işletmeye özel şablon yok.
+  Tehdit ve korumalar `SECURITY_MODEL` S7.

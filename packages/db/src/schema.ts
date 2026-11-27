@@ -11,6 +11,8 @@ import {
   multiplierCheckConstraint,
   priceOverrideReasonsCheckConstraint,
   priceSourcesCheckConstraint,
+  productPriceChangeSourceCheckConstraint,
+  productPriceFieldCheckConstraint,
   reasonsCheckConstraint,
   transferIdCheckConstraint,
   rolesCheckConstraint,
@@ -113,6 +115,10 @@ export const users = pgTable(
   },
   (t) => [
     uniqueIndex('users_tenant_email_uq').on(t.tenantId, t.email),
+    // Kiracıyla birleşik FK hedefi (T224, `DAT-29`): `id` zaten tekil; bu indeks
+    // `product_price_changes.changed_by`'ın aynı kiracının kullanıcısı olmasını
+    // veritabanında zorlayabilmek için. FK denetimi RLS'i atlıyor.
+    uniqueIndex('users_tenant_id_uq').on(t.tenantId, t.id),
     index('users_tenant_idx').on(t.tenantId),
     check('users_role_ck', sql.raw(rolesCheckConstraint('role'))),
   ],
@@ -228,9 +234,79 @@ export const products = pgTable(
   },
   (t) => [
     uniqueIndex('products_tenant_sku_uq').on(t.tenantId, t.sku),
+    // Kiracıyla birleşik FK hedefi (T224, `DAT-29`); `users_tenant_id_uq` ile aynı gerekçe.
+    uniqueIndex('products_tenant_id_uq').on(t.tenantId, t.id),
     index('products_tenant_idx').on(t.tenantId),
     check('products_unit_ck', sql.raw(unitsCheckConstraint('unit'))),
     check('products_min_stock_ck', sql`min_stock >= 0`),
+  ],
+)
+
+/**
+ * ÜRÜN FİYAT GEÇMİŞİ (T224 Dilim 1, `PRC-16`, `DAT-29`). Ürün kartındaki alış ya da satış
+ * fiyatının HER değişimi bir satır: alan, eski, yeni, kim, ne zaman, hangi akış.
+ *
+ * NEDEN AYRI TABLO, `products` ÜZERİNDE SÜTUN DEĞİL: fiyat yerinde
+ * güncelleniyor; geçmiş olmadan toplu bir dosya eski fiyatları geri dönülmez
+ * biçimde silerdi (T224'ün sebebi). Yazan tek yer `patchProduct` /
+ * `insertProduct`, fiyat değişikliğiyle AYNI transaction'da: biri yazılıp öteki
+ * düşerse geçmiş yalan söylerdi.
+ *
+ * APPEND-ONLY: `stok_app`'ten UPDATE/DELETE geri alınmış (migration 0017),
+ * `supplier_price_changes` ile aynı gerekçe. Geçmiş geriye dönük DOLDURULMAZ:
+ * bu tablodan önceki fiyatların ne zaman, kimce girildiği bilinmiyor; uydurulan
+ * satır kanıt değil, yanıltma olurdu.
+ *
+ * `old_price` boş = önceki değer yoktu (yeni ürün ya da boş fiyat); `new_price`
+ * boş = fiyat formdan temizlendi. Alış fiyatı satırı INV-10 kapsamında:
+ * okuma `price:read` ister.
+ */
+export const productPriceChanges = pgTable(
+  'product_price_changes',
+  {
+    id: pk(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    // Ürün ve kullanıcı FK'leri kiracıyla BİRLEŞİK (aşağıda): basit FK başka
+    // kiracının kimliğini kabul ediyordu, çünkü FK denetimi RLS'i atlıyor ve
+    // politika yalnız `tenant_id`'ye bakıyor (ölçüldü, 2026-11-27).
+    productId: uuid('product_id').notNull(),
+    field: text('field').notNull(),
+    oldPrice: moneyCol('old_price'),
+    newPrice: moneyCol('new_price'),
+    source: text('source').notNull(),
+    changedBy: uuid('changed_by').notNull(),
+    /**
+     * `clock_timestamp()`, `now()` DEĞİL: `now()` transaction'ın BAŞLANGIÇ
+     * anı. Aynı ürüne eşzamanlı iki güncellemede kilidi bekleyen ikinci
+     * transaction daha erken bir zaman alır ve geçmişin sırası uygulama
+     * sırasına ters düşerdi (eşzamanlılık testinde görüldü). Satır kilit
+     * altında yazıldığı için bu an uygulama sırasıyla aynı.
+     */
+    changedAt: timestamp('changed_at', { withTimezone: true })
+      .notNull()
+      .default(sql`clock_timestamp()`),
+  },
+  (t) => [
+    index('product_price_changes_product_idx').on(t.tenantId, t.productId, t.changedAt.desc()),
+    foreignKey({
+      name: 'product_price_changes_product_fk',
+      columns: [t.tenantId, t.productId],
+      foreignColumns: [products.tenantId, products.id],
+    }),
+    foreignKey({
+      name: 'product_price_changes_changed_by_fk',
+      columns: [t.tenantId, t.changedBy],
+      foreignColumns: [users.tenantId, users.id],
+    }),
+    check('product_price_changes_field_ck', sql.raw(productPriceFieldCheckConstraint('field'))),
+    check('product_price_changes_source_ck', sql.raw(productPriceChangeSourceCheckConstraint('source'))),
+    // DEĞİŞMEYEN FİYAT SATIR ÜRETMEZ. Uygulama farkı zaten süzüyor; kural
+    // burada da duruyor ki satırı kim yazarsa yazsın korunsun (§12.1).
+    check('product_price_changes_distinct_ck', sql`old_price IS DISTINCT FROM new_price`),
+    check('product_price_changes_old_price_ck', sql`old_price IS NULL OR old_price >= 0`),
+    check('product_price_changes_new_price_ck', sql`new_price IS NULL OR new_price >= 0`),
   ],
 )
 

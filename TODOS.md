@@ -719,8 +719,37 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     kullanıcı, zaman, kaynak), `patchProduct` içinde yazılır; sonra toplu satış fiyatı (`PRC-13`).
     Boş fiyat hücresi kararı verildi ve ayrı uygulandı (2026-11-05, `PRC-14`): boş hücre mevcut
     fiyatı silmiyor. Bu iş açık: fiyat geçmişi ve toplu satış fiyatı kalıyor.
-  - Bağlı: `PRC-13`, F-02, F-04. Cuma için zorunlu değil.
-  - Kaynak: depo bazlı envanter PLAN'ı §3.6, 2026-10-27.
+  - Kapsam güncellemesi (2026-11-27, kullanıcı onayı): `PRC-13` yerine `PRC-16` (alış ve satış,
+    iki ekran, K1–K6); geçmiş modeli `DAT-29`, ADR-009; özellik kaydı F-16. Beş dilim: 1 geçmiş
+    çekirdeği, 2 ürün aktarımı çekirdeği, 3 ürün aktarımı arayüzü, 4 Envanteri Güncelle, 5 ürün
+    sayfasında geçmiş. Ek güvenlik koşulları: fiyat ve geçmiş aynı transaction'da; önizlemeden
+    sonra seçenek değişirse onay geçersiz; onay sunucuda önizleme ve seçeneklerle ilişkili; eski
+    aktarım kayıtları uyumlu; eski fiyatlar için geçmiş uydurulmaz.
+  - Durum (2026-11-27): Dilim 1 geliştirildi; CI sonucu bekleniyor. Migration 0017
+    `product_price_changes` (FORCE RLS, `REVOKE UPDATE, DELETE`, değişmeyen fiyat CHECK'i,
+    `clock_timestamp()`, ürün ve kullanıcıya kiracıyla birleşik FK; hedef indeksler
+    `products_tenant_id_uq`, `users_tenant_id_uq`); `patchProduct` eski fiyatı `FOR UPDATE`
+    altında okuyup aynı transaction'da yazıyor, `insertProduct` başlangıç fiyatını yazıyor; ürün
+    aktarımı kaynağı `PRODUCT_IMPORT`; `listProductPriceChanges` (`price:read`). Kullanıcı
+    davranışı değişmedi. Kanıt: `price-history.test.ts` 19 test (gerçek PostgreSQL). `dogrula`:
+    kilit kaldırılınca zincir testi 3/3 koşuda kırmızı; geçmiş yazımı kaldırılınca 6 test kırmızı;
+    RLS ve `REVOKE` kaldırılınca 3 test kırmızı; birleşik FK'ler kaldırılınca 2 test kırmızı;
+    `now()` ile zincir testi kırmızıydı (bu yüzden `clock_timestamp()`). Veri içeren kopyada
+    (`stok_test_mig_t224b`, 0016'dan) migration: ürün, kullanıcı, aktarım, aktarım satırı, alış ve
+    satış toplamı, hareket ve stok toplamı önce ve sonra aynı; 0 geçmiş satırı; başka kiracının
+    ürünü ve kullanıcısıyla doğrudan INSERT `23503`.
+  - PLAN'dan bilinçli sapmalar (kullanıcı onayı 2026-11-27): `import_run_id` Dilim 1'de yok
+    (aşağıda Dilim 2); birleşik FK ilk BUILD'de atlanmıştı, REVIEW'da eklendi.
+  - Dilim 2 kabul kriterlerine eklenenler: geçmiş satırı aktarım kaydına bağlı (`import_run_id`,
+    kiracıyla birleşik FK, kısmi indeks); fiyat geçmişine bağlı aktarım kaydı 30 günlük temizlikte
+    silinmiyor (`DAT-25` deseni, test); M1: fiyat sütunlu ürün aktarımında ek kilitli okuma ve
+    geçmiş yazımının süreye etkisi ölçülür (en az 2.000 satır, seçenek kapalı ve açık, Dilim 1
+    öncesiyle karşılaştırma).
+  - Dilim 5 kabul kriterine eklenen: `listProductPriceChanges` kimlik biçimini doğrular ya da
+    sayfa doğrular; UUID olmayan kimlik 500 değil anlaşılır hata (REVIEW L3).
+  - Kalan: Dilim 2–5 (her biri ayrı onayla).
+  - Bağlı: `PRC-16`, `DAT-29`, ADR-009, F-16, F-02, F-15, F-04.
+  - Kaynak: depo bazlı envanter PLAN'ı §3.6, 2026-10-27; fiyat güncelleme PLAN'ı, 2026-11-27.
 - [ ] **T225 (P2)** - core - **Çok depo Dilim 9: dosyayla toplu mal kabulü (Stoğa Ekle)**
   - Neden: `PRD-18`'in Stoğa Ekle tarafı yalnız manuel; dosyayla toplu giriş yok.
   - Kapsam: aynı aktarım hattı, ayrı tür; miktar topladığı için aynı içerik açık onay olmadan
@@ -1195,6 +1224,19 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
 - [ ] **T151 (P3)** - test - `pnpm test` `stok_test_*` veritabanlarını silmeden bırakıyor (zararsız).
 - [ ] **T152 (P3)** - repo - `.claude/gstack-main/bin/gstack-global-discover.ts` lisanssız artık üçüncü taraf dosyası; 32 MB'lık vendor kopyası git geçmişinde.
 - [ ] **T153 (P3)** - db - FK'lar kiracı-bileşik değil (RI kontrolü RLS'i atlıyor); bugün uygulama kontrolleriyle kapalı, savunma derinliği yok.
+  - Ölçüm (2026-11-27, T224 REVIEW): basit FK'li `product_price_changes`'a, kendi kiracısının
+    bağlamında başka kiracının ürün ve kullanıcı kimliğiyle doğrudan INSERT kabul edildi
+    (`INSERT 0 1`, geri alınan transaction). Bu tablo 0017'de birleşik FK'ye geçti; hedef indeksler
+    `products_tenant_id_uq` ve `users_tenant_id_uq` artık var.
+  - Kalan, öncelikli: `stock_movements` (`product_id`, `user_id`, `barcode_id`, `location_id`,
+    `depot_id` basit FK; migration 0001 ve 0014). Defter append-only (INV-1): yanlış bağlanan satır
+    düzeltilemez. Bugünkü güvence tek yazma kapısı (`DAT-26`) ve depo kontrolü (`DAT-23`).
+    `stock_movements` için ayrıca denenmedi; öteki tablolar incelenmedi.
+  - Yapılacak: hedef tablolarda `(tenant_id, id)` tekil indeksleri ve birleşik FK; canlı veride
+    önce tutarsız satır taraması (varsa migration düşer). T224 kapsamında düzeltilmedi
+    (kullanıcı kararı 2026-11-27).
+  - Doğrula: başka kiracının ürün, kullanıcı, barkod ve depo kimliğiyle hareket INSERT'i `23503`;
+    `dogrula`.
 - [ ] **T154 (P3)** - bakım - Satır içi action'lı çok büyük sayfa dosyaları (ör. `hareket/page.tsx` 549 satır). Yalnız ilgili işe dokunulurken ele alınır.
 - [ ] **T78 (P3)** - performans - Aylık stok değeri özet tablosu. BLOKE: `DAT-15`.
 - [ ] **T166 (P3)** - operasyon - Kalan `openssl` önerileri: `CRON_SECRET` uyarısı (`apps/web/src/server/config.ts:173`, `.env.example:72`) ve runbook'taki `stok_app` parolası (`docs/uretim-runbook.md:47`). openssl Windows'ta varsayılan olarak yok; `AUTH_SECRET` için node komutuna geçildi (T133), bunlar WS-A kapsamı dışında kaldı.

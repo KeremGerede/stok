@@ -929,11 +929,16 @@ export async function applyRow(
   const data = row.data!
   let productId: string
   try {
+    // Fiyat geçmişinde kaynak "ürün aktarımı" (T224); davranış değişmiyor.
     if (row.action === 'create') {
-      productId = await insertProduct(actor, createPayload(data), options)
+      productId = await insertProduct(actor, createPayload(data), {
+        db: options.db,
+        priceChangeSource: 'PRODUCT_IMPORT',
+      })
     } else {
       await patchProduct(actor, row.productId!, updatePatch(data), {
         db: options.db,
+        priceChangeSource: 'PRODUCT_IMPORT',
         ...(options.checkVersion && row.productVersion ? { expectedVersion: row.productVersion } : {}),
       })
       productId = row.productId!

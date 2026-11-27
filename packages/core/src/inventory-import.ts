@@ -643,7 +643,12 @@ export async function applyInventoryRow(
   if (row.action === 'create') {
     if (data.creatorRow === row.rowNumber) {
       try {
-        productId = await insertProduct(actor, { sku: data.sku, name: data.name, unit: data.unit, barcodes: [] }, options)
+        // Fiyatsız açılıyor, geçmiş satırı üretmez; kaynak yine doğru yazılsın (T224).
+        productId = await insertProduct(
+          actor,
+          { sku: data.sku, name: data.name, unit: data.unit, barcodes: [] },
+          { db: options.db, priceChangeSource: 'INVENTORY_IMPORT' },
+        )
         created = true
       } catch (err) {
         // Önizlemeden sonra aynı kodla ürün açıldı: o ürüne yazmak başkasının

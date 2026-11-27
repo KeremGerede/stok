@@ -200,6 +200,7 @@ const WIPED_TABLES = [
   'suppliers',
   'current_stock',
   'stock_movements',
+  'product_price_changes',
   'product_barcodes',
   'products',
   'locations',

@@ -20,7 +20,9 @@ güncellenir. Yeni tehdit yeni ID alır; ID yeniden kullanılmaz.
   bağlam yalnız `withTenant()` (`SET LOCAL`); ayarsız sorgu boş döner.
 - **Katman:** PostgreSQL (migration 0002), `packages/db/src/client.ts`.
 - **Test:** `packages/db/src/rls.test.ts` (okuma/yazma reddi, SET LOCAL sızıntısı, FORCE ve politika taraması).
-- **Açık:** FK'lar kiracı-bileşik değil, RI kontrolü RLS'i atlar (T153). Supabase'e özgü rol yetkileri doğrulanmadı (S15).
+- **Açık:** FK'lar kiracı-bileşik değil, RI kontrolü RLS'i atlar (T153; ölçüldü 2026-11-27).
+  İstisnalar: `stock_movements.import_run_id` (DAT-25) ve `product_price_changes` (0017, DAT-29)
+  birleşik FK. Supabase'e özgü rol yetkileri doğrulanmadı (S15).
 
 ### S2 — IDOR: kimliği değiştirerek başkasının kaydına erişmek
 - **Koruma:** RLS başka kiracının satırını görünmez yapar; işlemler core'da
@@ -95,14 +97,19 @@ güncellenir. Yeni tehdit yeni ID alır; ID yeniden kullanılmaz.
   ve içe aktarma (`guarded`) yalnız sınıf, SQLSTATE ve constraint yazar (`logUnexpected`). Cron
   ucunun yanıtındaki kiracı hatası da aynı özet. `MAIL_DELIVERY_FAILED` alıcı adresi taşımaz
   (yalnız SMTP kodu ve sayı). Yeni ham `console.error` çağrısını kaynak taraması yakalar.
+- **Ürün fiyat geçmişi (T224, `DAT-29`):** `product_price_changes` alış fiyatı taşıyor. Okuma
+  `listProductPriceChanges` → `price:read` (yalnız yönetici); FORCE RLS ve `tenant_isolation`;
+  `stok_app` satırı güncelleyemez ve silemez (append-only); ürün ve kullanıcıya kiracıyla birleşik
+  FK, başka kiracının kimliği `23503`.
 - **Katman:** `packages/core/src/authz.ts`, `movements.ts`, `excel.ts`, `observability.ts`,
-  `suppliers.ts`, `cron.ts`, `mail.ts`; `apps/web/src/server/safe-log.ts`, `server/form.ts`,
-  `server/http.ts`.
+  `suppliers.ts`, `cron.ts`, `mail.ts`, `products.ts`; `apps/web/src/server/safe-log.ts`,
+  `server/form.ts`, `server/http.ts`; migration 0017.
 - **Test:** `role-matrix.test.ts`, `prices.test.ts`, `observability.test.ts`, `suppliers.test.ts`
   (çalışan on fonksiyonun hepsinde FORBIDDEN; `dogrula` ile kanıtlı),
   `tedarikciler/[id]/actions.test.ts` (çalışan önizleyemez), `safe-log.test.ts` (gerçek PostgreSQL
   hatası, 22P02; kaynak taraması; `dogrula` ile kanıtlı), `cron.test.ts` ve `mail.test.ts` (T204,
-  `dogrula` ile kanıtlı), `e2e/demo-yolu.spec.ts`, `e2e/faz10-fiyat.spec.ts`, `e2e/b2b-tedarikci.spec.ts`
+  `dogrula` ile kanıtlı), `price-history.test.ts` (çalışan FORBIDDEN, kiracılar arası 0 satır,
+  UPDATE/DELETE 42501, başka kiracının ürün ve kullanıcı kimliği 23503; `dogrula` ile kanıtlı), `e2e/demo-yolu.spec.ts`, `e2e/faz10-fiyat.spec.ts`, `e2e/b2b-tedarikci.spec.ts`
   (çalışanın sayfa içeriğinde tedarikçi fiyatı ve adı yok).
 - **Açık:** "alan yok = yetki yok, `null` = girilmemiş" sözleşmesi `/api/v1` yazılırken
   açıkça belgelenmeli (T53). Hata yolunda yöneticinin girdiği fiyatlar URL'de taşınıyor (T147).

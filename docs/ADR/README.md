@@ -29,7 +29,7 @@ gerekiyorsa `DECISIONS.md`'de tek satır olur.
   satır da `Superseded` olur.
 - **Elenen yol yazılır.** Bir ADR'nin en değerli kısmı seçilmeyenlerin neyi
   bozacağıdır. Onu yazmayan ADR, kodun kendisinin söylemediği hiçbir şeyi söylemez.
-- **Sıradaki numara: ADR-009.**
+- **Sıradaki numara: ADR-010.**
 
 ## Durum etiketleri
 

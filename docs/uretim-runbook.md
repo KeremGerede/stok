@@ -137,6 +137,11 @@ gunzip -c stok-<etiket>.tar.gz | docker load    # .env.production'da STOK_IMAGE_
   sonra 0016 öncesi web imajı panelde, hareketler ekranında ve hareket Excel'inde hata veriyor
   (izole ölçüm 2026-11-05: "Bu ekran yüklenemedi", Excel HTTP 500). Bu noktadan sonra web'i geri
   almak yerine ileri düzeltme yapılır. Migration geri alınmaz, transfer satırları silinmez (INV-2).
+- **0017 (ürün fiyat geçmişi, T224):** yeni tablo ekliyor; mevcut tablolara yalnız iki tekil indeks
+  (`products_tenant_id_uq`, `users_tenant_id_uq`) ekliyor, satırlara dokunmuyor, eski fiyatlar için
+  satır üretmiyor. İndeks oluşturma kısa bir yazma kilidi alır; tablolar küçük. Eski web imajı tabloyu kullanmıyor; geri dönüşte
+  o süredeki fiyat değişiklikleri geçmişe girmez. Eski imajın 0017 şemasıyla açıldığı ayrıca
+  ölçülmedi (beklenen: açılır, çünkü kod yeni tabloya hiç dokunmuyor). Geçmiş satırları silinmez.
 
 ```bash
 cd /opt/citech/stok

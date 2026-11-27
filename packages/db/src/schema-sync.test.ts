@@ -11,6 +11,8 @@ import {
   JOB_KIND_VALUES,
   JOB_STATUS_VALUES,
   MOVEMENT_REASON_VALUES,
+  PRODUCT_PRICE_CHANGE_SOURCE_VALUES,
+  PRODUCT_PRICE_FIELD_VALUES,
   ROLE_VALUES,
   SUPPLIER_MATCH_STATE_VALUES,
   SUPPLIER_PRICE_TYPE_VALUES,
@@ -136,6 +138,10 @@ describe('DB CHECK constraint kod ile senkron', () => {
       ['supplier_price_changes_new_tax_mode_ck', TAX_MODE_VALUES],
       ['supplier_price_changes_old_price_type_ck', SUPPLIER_PRICE_TYPE_VALUES],
       ['supplier_price_changes_new_price_type_ck', SUPPLIER_PRICE_TYPE_VALUES],
+      // Ürün fiyat geçmişi (T224): yeni bir alan ya da kaynak koda eklenip
+      // migration üretilmezse fiyat değişikliği kayıtta 23514 ile düşer.
+      ['product_price_changes_field_ck', PRODUCT_PRICE_FIELD_VALUES],
+      ['product_price_changes_source_ck', PRODUCT_PRICE_CHANGE_SOURCE_VALUES],
     ]
     for (const [name, values] of expected) {
       const def = await constraintDefinition(name)
@@ -249,6 +255,12 @@ describe('şemanın taşıdığı diğer garantiler', () => {
       'purchase_price',
       'sale_price',
     ])
+    // Ürün fiyat geçmişi ürün kartıyla aynı ölçekte (T224); tablo adıyla
+    // sayılıyor: `old_price` adı tedarikçi geçmişinde 4 ondalıklı.
+    const PRODUCT_PRICE_HISTORY_COLUMNS = new Set([
+      'product_price_changes.old_price',
+      'product_price_changes.new_price',
+    ])
 
     // Tedarikçi fiyatı ayrı ölçekte (T200, B3) ve tablo adıyla sayılıyor:
     // `price` adı tek başına bir ürün sütununu da kapsayabilirdi.
@@ -267,7 +279,7 @@ describe('şemanın taşıdığı diğer garantiler', () => {
         ? { p: null, s: null }
         : SUPPLIER_PRICE_COLUMNS.has(key)
           ? { p: 14, s: 4 }
-          : MONEY_COLUMNS.has(c.column_name)
+          : MONEY_COLUMNS.has(c.column_name) || PRODUCT_PRICE_HISTORY_COLUMNS.has(key)
             ? { p: 12, s: 2 }
             : { p: 14, s: 3 }
       expect(

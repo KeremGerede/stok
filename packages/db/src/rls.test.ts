@@ -292,6 +292,7 @@ describe('T46.4 - uygulama rolü RLS atlayamaz', () => {
       'locations',
       'products',
       'product_barcodes',
+      'product_price_changes',
       'stock_movements',
       'current_stock',
       'background_jobs',
