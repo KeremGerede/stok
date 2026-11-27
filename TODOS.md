@@ -808,7 +808,8 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - Dilim 3 kabul kriterlerine eklenenler: `IMPORT_PREVIEW_OUTDATED` alan kullanıcıya yeniden
     önizleme yolu; eski sürüm yüzünden iptal edilen aktarımın sebebi (`OUTDATED_RUN_NOTICE`)
     sonuç ekranında ve raporda gösterilir.
-  - Durum Dilim 3 (2026-11-27): geliştirildi, commit bekliyor; ayrıntı F-16. Kullanıcı kararları:
+  - Durum Dilim 3 (2026-11-27): `39b0391`, CI #152 yeşil (1.552/1.552 test, E2E 57/57, üç iş;
+    üretim denetiminde high/critical yok, 1 moderate `uuid` `SEC-15` kabulünde); ayrıntı F-16. Kullanıcı kararları:
     K1 modal onay, K2 bir seçenek açıksa her zaman onay, K3 sonuçta gerçekleşen sayılar (fiyat
     geçmişinden), K4 eski sürüm iptali core testi ve elle arayüz doğrulamasıyla. Core'a
     `ImportRunProgress.priceOptions`, `priceUpdated`, `stopReason` ve raporda iptal sebebi eklendi.

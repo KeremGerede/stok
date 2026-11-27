@@ -50,7 +50,7 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
 | F-12 | B2B tedarikçi verisi V1 | **Geliştiriliyor** (Dilim 1 bitti, UAT kabul 2026-10-22; Dilim 2 T201'den sonra) |
 | F-13 | İnternetten erişilebilir test ortamı | **Geliştiriliyor** (S1 imajı ve compose kodda; Lightsail staging/demo'da çalışıyor (kullanıcı bildirimi, `OPS-14`); sunucu `development` dalında, Git HEAD `f64e716`; çalışan imajın commit'i ve otomatik dağıtım yokluğu kanıtlanmadı) |
 | F-15 | Envanteri Güncelle: depo bazlı envanter dosyası ve tek dosyayla ilk kurulum | **Geliştiriliyor** (Dilim 1–4 kabul edildi 2026-11-03; T232 kabul edildi 2026-11-05; T223 ve T233 geliştirildi, manuel kabul bekliyor; kalan T221 rozeti) |
-| F-16 | Excel ile kontrollü alış ve satış fiyatı güncellemesi ve fiyat geçmişi | **Geliştiriliyor** (Dilim 1 fiyat geçmişi çekirdeği, CI #149; Dilim 2 ürün aktarımı çekirdeği, CI #150; Dilim 3 ürün aktarımı arayüzü geliştirildi, commit bekliyor; Dilim 4–5 planlandı) |
+| F-16 | Excel ile kontrollü alış ve satış fiyatı güncellemesi ve fiyat geçmişi | **Geliştiriliyor** (Dilim 1 fiyat geçmişi çekirdeği, CI #149; Dilim 2 ürün aktarımı çekirdeği, CI #150; Dilim 3 ürün aktarımı arayüzü, CI #152; Dilim 4–5 planlandı) |
 
 ---
 
@@ -529,7 +529,7 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
     edilir, işlenmiş satırlar korunur, sebep kayıt notlarına yazılır (`OUTDATED_RUN_NOTICE`).
   - Tek istekli `commitImport` mevcut ürünün fiyatına hiçbir seçenekle dokunmaz (onaylı kayıt
     yok); ekran bu yolu kullanmıyor.
-- **Uygulanan (Dilim 3, 2026-11-27; commit bekliyor):** Ürün Toplu Aktarma ekranı.
+- **Uygulanan (Dilim 3, 2026-11-27; `39b0391`, CI #152 yeşil):** Ürün Toplu Aktarma ekranı.
   - Önizlemede "Alış fiyatlarını güncelle" ve "Satış fiyatlarını güncelle" kutuları; ikisi de
     varsayılan kapalı. Sütunu dosyada olmayan kutu devre dışı ve sebebi yazıyor. Kutu değişince
     önizleme sunucuda yeniden hesaplanıyor; bu sırada kutular ve "Aktar" kapalı (`aria-busy`).

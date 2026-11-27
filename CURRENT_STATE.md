@@ -7,8 +7,9 @@ kararlar → `DECISIONS.md`, model → `PROJECT_BRAIN.md`.
 **Tarih:** 2026-11-27 · **Depo:** `KeremGerede/stok` (eski adres `asadexa/stok` GitHub'da
 yönlendiriliyor) · **Çalışma branch'i:** `development` · **Kararlı dal:** `main` (varsayılan dal).
 `main` = `bf99ae7` (PR #22, T248, merge commit; CI #136 yeşil). `development`, `main`'in önünde:
-T249 Dilim 1–4 (`bfdde11`, `ea568e3`, `5cf4b3f`, `1b70fac`; CI #143 yeşil) ve belge senkronu
-commit'leri; `main` PR'ı ertelendi. Dal modeli `OPS-13`: `master` fast-forward ile ilerletilip `main` olarak yeniden
+T249 Dilim 1–4 (`bfdde11`, `ea568e3`, `5cf4b3f`, `1b70fac`; CI #143 yeşil), T204 (`5d64af7`),
+T224 Dilim 1–3 (`94dee2e`, `839d680`, `39b0391`; son CI #152 yeşil) ve belge senkronu
+commit'leri; `main` PR'ı ayrı onay bekliyor. Dal modeli `OPS-13`: `master` fast-forward ile ilerletilip `main` olarak yeniden
 adlandırıldı; `development` → `main` PR'ları merge commit ile birleşir. Ruleset'ler: `main` PR, üç zorunlu CI işi, silme ve force-push yasağı; `development`
 silme ve force-push yasağı; `backup/*` silme ve force-push yasağı. Yedek dallar
 `backup/master-pre-migration` (`dac05ff`) ve `backup/development-pre-migration` (`5199069`).
@@ -228,7 +229,7 @@ bekleyen yok. Çok depo ve Envanteri Güncelle (F-15) manuel kabul testinde kabu
 - **Fiyat geçmişi ve dosyadan fiyat güncellemesi (T224, F-16)**: yalnız `development`'ta.
   Dilim 1 (geçmiş çekirdeği) `94dee2e`, CI #149. Dilim 2 (ürün aktarımı çekirdeği, migration
   0018) `839d680`, CI #150. Dilim 3 (Ürün Toplu Aktarma ekranında fiyat kutuları, önizleme, modal
-  onay, sonuç sayıları) geliştirildi, commit bekliyor. Envanteri Güncelle'de fiyat (Dilim 4) ve
+  onay, sonuç sayıları) `39b0391`, CI #152 (1.552/1.552 test, E2E 57/57). Envanteri Güncelle'de fiyat (Dilim 4) ve
   geçmiş ekranı (Dilim 5) yok. `main` PR'ı ve deploy ayrı onayla.
 - **Ürün görseli**: yalnız URL; yükleme yok (T136).
 - **Kritik stok**: yalnız e-posta, push yok.
