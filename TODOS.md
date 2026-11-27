@@ -770,44 +770,6 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     yeniden ölçülmesi (benchmark araçları repo dışında, T144'teki kanıt klasörü).
   - Kaynak: ortak benchmark D1, D1 4 vCPU, E4a, E4c, 2026-10-27. Yerel kayıtta numarası T218'di;
     çakışma yüzünden T231 oldu (Faz 0.2, 2026-11-02).
-- [ ] **T204 (P2)** - güvenlik - **Web eylemleri ham hatayı logluyor; Drizzle hata mesajı sorgu parametrelerini (fiyat, barkod) taşıyor**
-  - Neden: beklenmeyen bir veritabanı hatasında Drizzle'ın hata mesajı `Failed query: …` ile
-    birlikte `params: [...]` satırını da içeriyor. `console.error('[import action]', err)` gibi
-    ham hata loglayan bir eylem, içe aktarılan alış/satış fiyatlarını ve barkodları stdout'a, oradan
-    log toplayıcıya yazar. `PROJECT_BRAIN` §12.7 ve `observability.ts` "fiyat ve barkod loglanmaz"
-    diyor; INV-10'un log yolu bu durumda açık.
-  - Kanıt: T200 1a'da `dogrula` sırasında fark filtresi kaldırılınca `suppliers.test.ts` hata
-    çıktısında `params: [{"supplier_code":"A","barcode":"sup-P-1-U",…,"price":"9.0000",…}]`
-    görüldü (2026-10-19). Ham hata loglayan yerler: `apps/web/src/app/(panel)/urunler/aktar/actions.ts:45`,
-    `hareket/phone-scan-actions.ts:35`, `server/export.ts:26`, `server/form.ts` (`errorQuery`), `server/http.ts:35`.
-    Hangisinin fiyat taşıyan sorguya ulaştığı tek tek doğrulanmadı.
-  - Yapılacak: beklenmeyen hatada yalnız SQLSTATE/constraint ve hata sınıfı loglanır
-    (`pgErrorCode`, `pgConstraint`).
-  - İlerleme (T200 1b, 2026-10-20): tedarikçi eylemleri bu kuralla yazıldı
-    (`server/safe-log.ts` `logUnexpected`, `server/form.ts` `safeErrorQuery`; `safe-log.test.ts`,
-    `dogrula` ile kırmızısı görüldü). PostgreSQL'in "Failing row contains (…)" ayrıntısı da satır
-    değerlerini taşıyor; testte o da var. Kalan ham yerler yukarıdakiler; `errorQuery` öteki
-    sayfaların formlarında hâlâ ham yazıyor.
-  - Durum (2026-11-27): geliştirildi; CI sonucu bekleniyor. `urunler/aktar` zaten `guarded` →
-    `logUnexpected` kullanıyordu. Kalan dört yol `logUnexpected`'e bağlandı: `errorQuery`
-    (18 form çağrısı), `errorResponse` (API uçları), `exportPlanFor`, telefon tarama `fail`.
-    Kullanıcı çıktıları aynı (`hata=SERVER_ERROR`, 500 gövdesi, Türkçe metinler). Cron yanıtındaki
-    kiracı hatası artık `AppError` kodu ya da sınıf + SQLSTATE + constraint (`cron.ts`
-    `tenantErrorSummary`). `mail.ts`: `MAIL_DELIVERY_FAILED` mesajı ve ayrıntısı alıcı adresi
-    taşımıyor (yalnız SMTP kodu, yanıt kodu, reddedilen sayısı); `logServerFault` ve `failJob` bu
-    hatayı yazıyordu. Özet yığın ve ham mesaj içermiyor (K2-A).
-  - Kanıt: `safe-log.test.ts` gerçek PostgreSQL hatası (`stok_test_web`, 22P02 önkoşulu, ham hatada
-    işaretleyiciler var) `errorQuery` ve `errorResponse`'tan geçince logda değer ve `Failed query`
-    yok; kaynak taraması (`console.error` yalnız `safe-log.ts`, `logServerFault`, `instrumentation.ts`);
-    `cron.test.ts` gerçek parametreli 22P02 hatasında yanıt gövdesinde değer yok; `mail.test.ts`
-    süreç içi SMTP sunucusuyla iki red yolunda adres yok. `dogrula`: `errorQuery`, `errorResponse`,
-    `cron.ts` ve `mail.ts` eski hale döndürülünce 6 test kırmızı; hepsi geri kondu.
-  - Kapsam dışı (K1-A, K3-A): T250 (Next.js'in yakalanmamış hata logu), T251 (`failJob` DB
-    sütunu), T252 (`seed.ts` CLI).
-  - Bağlı: S7, INV-10, T200, T250, T251, T252.
-  - Doğrula: kayıtta DB hatası üreten bir test, log yazıcısında fiyat ve barkod geçmediğini sınar
-    (karşılandı, yukarıdaki kanıt); CI yeşil.
-  - Kaynak: T200 Dilim 1a, `dogrula`, 2026-10-19.
 - [ ] **T205 (P2)** - core - **Virgülsüz noktalı sayı ("1.234") ondalık okunuyor; Türkçe binlik ayırıcı olabilir**
   - Neden: `parseTurkishNumber` virgül yoksa noktayı ondalık sayıyor. Türkçe hazırlanmış bir CSV'de
     "1.234" bin iki yüz otuz dört demek olabilir; fiyat bin kat düşük, sessizce kaydedilir. xlsx'in
@@ -1435,6 +1397,46 @@ FIFO maliyet.
 ## Kapananlar
 
 _(Bu dosyada açılıp kapanan görevler buraya iner. T1–T119'un kapanış kayıtları arşivde.)_
+
+- [x] **T204 (P2)** - güvenlik - **Web eylemleri ham hatayı logluyor; Drizzle hata mesajı sorgu parametrelerini (fiyat, barkod) taşıyor**
+  - Neden: beklenmeyen bir veritabanı hatasında Drizzle'ın hata mesajı `Failed query: …` ile
+    birlikte `params: [...]` satırını da içeriyor. `console.error('[import action]', err)` gibi
+    ham hata loglayan bir eylem, içe aktarılan alış/satış fiyatlarını ve barkodları stdout'a, oradan
+    log toplayıcıya yazar. `PROJECT_BRAIN` §12.7 ve `observability.ts` "fiyat ve barkod loglanmaz"
+    diyor; INV-10'un log yolu bu durumda açık.
+  - Kanıt: T200 1a'da `dogrula` sırasında fark filtresi kaldırılınca `suppliers.test.ts` hata
+    çıktısında `params: [{"supplier_code":"A","barcode":"sup-P-1-U",…,"price":"9.0000",…}]`
+    görüldü (2026-10-19). Ham hata loglayan yerler: `apps/web/src/app/(panel)/urunler/aktar/actions.ts:45`,
+    `hareket/phone-scan-actions.ts:35`, `server/export.ts:26`, `server/form.ts` (`errorQuery`), `server/http.ts:35`.
+    Hangisinin fiyat taşıyan sorguya ulaştığı tek tek doğrulanmadı.
+  - Yapılacak: beklenmeyen hatada yalnız SQLSTATE/constraint ve hata sınıfı loglanır
+    (`pgErrorCode`, `pgConstraint`).
+  - İlerleme (T200 1b, 2026-10-20): tedarikçi eylemleri bu kuralla yazıldı
+    (`server/safe-log.ts` `logUnexpected`, `server/form.ts` `safeErrorQuery`; `safe-log.test.ts`,
+    `dogrula` ile kırmızısı görüldü). PostgreSQL'in "Failing row contains (…)" ayrıntısı da satır
+    değerlerini taşıyor; testte o da var. Kalan ham yerler yukarıdakiler; `errorQuery` öteki
+    sayfaların formlarında hâlâ ham yazıyor.
+  - Kapandı (2026-11-27): `5d64af7`, CI #147 yeşil (üç iş; shared 109, db 327, core 858, web 194).
+    `main`'de ve Lightsail'de yok. `urunler/aktar` zaten `guarded` →
+    `logUnexpected` kullanıyordu. Kalan dört yol `logUnexpected`'e bağlandı: `errorQuery`
+    (18 form çağrısı), `errorResponse` (API uçları), `exportPlanFor`, telefon tarama `fail`.
+    Kullanıcı çıktıları aynı (`hata=SERVER_ERROR`, 500 gövdesi, Türkçe metinler). Cron yanıtındaki
+    kiracı hatası artık `AppError` kodu ya da sınıf + SQLSTATE + constraint (`cron.ts`
+    `tenantErrorSummary`). `mail.ts`: `MAIL_DELIVERY_FAILED` mesajı ve ayrıntısı alıcı adresi
+    taşımıyor (yalnız SMTP kodu, yanıt kodu, reddedilen sayısı); `logServerFault` ve `failJob` bu
+    hatayı yazıyordu. Özet yığın ve ham mesaj içermiyor (K2-A).
+  - Kanıt: `safe-log.test.ts` gerçek PostgreSQL hatası (`stok_test_web`, 22P02 önkoşulu, ham hatada
+    işaretleyiciler var) `errorQuery` ve `errorResponse`'tan geçince logda değer ve `Failed query`
+    yok; kaynak taraması (`console.error` yalnız `safe-log.ts`, `logServerFault`, `instrumentation.ts`);
+    `cron.test.ts` gerçek parametreli 22P02 hatasında yanıt gövdesinde değer yok; `mail.test.ts`
+    süreç içi SMTP sunucusuyla iki red yolunda adres yok. `dogrula`: `errorQuery`, `errorResponse`,
+    `cron.ts` ve `mail.ts` eski hale döndürülünce 6 test kırmızı; hepsi geri kondu.
+  - Kapsam dışı (K1-A, K3-A): T250 (Next.js'in yakalanmamış hata logu), T251 (`failJob` DB
+    sütunu), T252 (`seed.ts` CLI).
+  - Bağlı: S7, INV-10, T200, T250, T251, T252.
+  - Doğrula: kayıtta DB hatası üreten bir test, log yazıcısında fiyat ve barkod geçmediğini sınar
+    (karşılandı, yukarıdaki kanıt); CI yeşil (karşılandı, CI #147).
+  - Kaynak: T200 Dilim 1a, `dogrula`, 2026-10-19.
 
 - [x] **T232 (P1)** - web - **Ürün detayından manuel stok/sayım düzeltmesi yok; tek ürünün miktarı yalnız dosyayla düzeltilebiliyor**
   - Neden: sayılan miktarı tek ürün için girmenin yolu yoktu; `COUNT_ADJUST` yalnız envanter
