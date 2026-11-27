@@ -808,7 +808,19 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - Dilim 3 kabul kriterlerine eklenenler: `IMPORT_PREVIEW_OUTDATED` alan kullanıcıya yeniden
     önizleme yolu; eski sürüm yüzünden iptal edilen aktarımın sebebi (`OUTDATED_RUN_NOTICE`)
     sonuç ekranında ve raporda gösterilir.
-  - Kalan: Dilim 3–5 (her biri ayrı onayla). Bağlı açık: T253, T254.
+  - Durum Dilim 3 (2026-11-27): geliştirildi, commit bekliyor; ayrıntı F-16. Kullanıcı kararları:
+    K1 modal onay, K2 bir seçenek açıksa her zaman onay, K3 sonuçta gerçekleşen sayılar (fiyat
+    geçmişinden), K4 eski sürüm iptali core testi ve elle arayüz doğrulamasıyla. Core'a
+    `ImportRunProgress.priceOptions`, `priceUpdated`, `stopReason` ve raporda iptal sebebi eklendi.
+    Kanıt: E2E 57/57 izole DB'de (yeni `t224-fiyat-aktarim.spec.ts` 5 test: varsayılan kapalı,
+    yalnız satış + Vazgeç/Escape/Tab, sütunsuz fiyat, 0,00 + 375 px modal, aç-kapat); core
+    `price-import.test.ts` 44 (gerçekleşen sayılar: çakışan satır ve yeni ürün sayılmıyor; iptal
+    sebebi ve rapor metni); `actions.test.ts` 6; tam `pnpm test` 1.551/1.552 (yalnız T207).
+    `dogrula`: sayımdaki "yalnız güncellenen ürün" süzgeci kaldırılınca 2 test kırmızı. K4 elle:
+    800 satırlık aktarım sürerken izole DB'de kayıt eski sürüm yapıldı; sonuç ekranı "uygulama
+    güncellendiği için durduruldu… 754 satır işlenmedi" ve rapor satırları sebebi gösterdi
+    (ekran görüntüsüyle, 2026-11-27).
+  - Kalan: Dilim 4–5 (her biri ayrı onayla). Bağlı açık: T253, T254.
   - Bağlı: `PRC-16`, `DAT-29`, ADR-009, F-16, F-02, F-15, F-04.
   - Kaynak: depo bazlı envanter PLAN'ı §3.6, 2026-10-27; fiyat güncelleme PLAN'ı, 2026-11-27.
 - [ ] **T225 (P2)** - core - **Çok depo Dilim 9: dosyayla toplu mal kabulü (Stoğa Ekle)**

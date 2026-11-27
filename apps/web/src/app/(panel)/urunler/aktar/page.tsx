@@ -64,7 +64,9 @@ export default async function ImportPage() {
             {/* Noktalama açık bir ifade içinde: JSX artığı bir noktalı virgülle
                 karışmasın, hem okuyan hem linter niyeti görsün. */}
             Stok kodu sistemde varsa o ürün <span className="font-medium">güncellenir</span>{";"}
-            dosyada olmayan sütunlara dokunulmaz.
+            dosyada olmayan sütunlara dokunulmaz. Mevcut ürünlerin{' '}
+            <span className="font-medium">fiyatları yalnız siz seçerseniz</span> güncellenir; önizlemede
+            hangi fiyatın neye döneceği gösterilir ve ayrıca onay istenir.
           </li>
           <li>
             Fiyatlar Türkçe biçimde yazılabilir: 1.234,56. Binlik noktasını kuruşla birlikte yazın:

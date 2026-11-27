@@ -734,6 +734,15 @@ export interface ImportRunProgress {
   }
   openings: Record<'written' | 'skipped' | 'failed', number>
   cancelRequested: boolean
+  /** Kayıttaki (onaylı) fiyat seçenekleri (T224). Envanterde ikisi de kapalı. */
+  priceOptions: PriceUpdateOptions
+  /**
+   * Gerçekleşen fiyat güncellemeleri, ürün sayısı (T224 Dilim 3): yalnız bitmiş
+   * ürün aktarımında; geçmiş satırlarından sayılıyor, önizlemeden değil.
+   */
+  priceUpdated?: { purchase: number; sale: number; products: number }
+  /** Aktarım uygulama güncellemesi yüzünden durduruldu (`OUTDATED_RUN_NOTICE`). */
+  stopReason?: 'OUTDATED_VERSION'
 }
 
 /** Aktarımın durumu ve sayıları; sayılar satır durumlarından SAYILIYOR, ayrı sayaç yok. */
@@ -758,10 +767,14 @@ async function progressOf(tx: Tx, tenantId: string, runId: string, kind: ImportR
       fileName: importRuns.fileName,
       totalRows: importRuns.totalRows,
       cancelRequestedAt: importRuns.cancelRequestedAt,
+      notices: importRuns.notices,
+      updatePurchasePrices: importRuns.updatePurchasePrices,
+      updateSalePrices: importRuns.updateSalePrices,
     })
     .from(importRuns)
     .where(and(eq(importRuns.tenantId, tenantId), eq(importRuns.id, runId), eq(importRuns.kind, kind)))
   if (!run) throw notFound(runId)
+  const finished = run.status === 'DONE' || run.status === 'CANCELLED'
 
   const groups = await tx
     .select({
@@ -789,6 +802,7 @@ async function progressOf(tx: Tx, tenantId: string, runId: string, kind: ImportR
     if (opening) openings[opening === 'WRITTEN' ? 'written' : opening === 'SKIPPED' ? 'skipped' : 'failed'] += g.n
   }
   const toProcess = run.totalRows - rows.invalid - rows.skipped
+  const notices = (run.notices as string[] | null) ?? []
   return {
     runId,
     status: run.status as ImportRunStatus,
@@ -799,7 +813,42 @@ async function progressOf(tx: Tx, tenantId: string, runId: string, kind: ImportR
     rows,
     openings,
     cancelRequested: run.cancelRequestedAt !== null,
+    priceOptions: { updatePurchasePrices: run.updatePurchasePrices, updateSalePrices: run.updateSalePrices },
+    // Sonuç ekranı için; aktarım sürerken her parçada sayılmasın.
+    ...(kind === 'PRODUCT' && finished ? { priceUpdated: await priceUpdatedIn(tx, tenantId, runId) } : {}),
+    ...(notices.includes(OUTDATED_RUN_NOTICE) ? { stopReason: 'OUTDATED_VERSION' as const } : {}),
   }
+}
+
+/**
+ * GERÇEKLEŞEN fiyat güncellemeleri (T224 Dilim 3, K3): bu aktarıma bağlı geçmiş
+ * satırlarından, yalnız güncellenen (mevcut) ürünler. Önizlemedeki sayı tahmin;
+ * çakışan, yazılamayan ya da iptalle işlenmeyen satırlar onu değiştirir. Yeni
+ * ürünün başlangıç fiyatı da geçmişe bu kayıtla yazılıyor; o "güncelleme" değil,
+ * bu yüzden satırın eylemiyle (`update`) süzülüyor.
+ */
+async function priceUpdatedIn(tx: Tx, tenantId: string, runId: string) {
+  const [counts] = await tx
+    .select({
+      purchase: sql<number>`count(DISTINCT ${productPriceChanges.productId}) FILTER (WHERE ${productPriceChanges.field} = 'PURCHASE')::int`,
+      sale: sql<number>`count(DISTINCT ${productPriceChanges.productId}) FILTER (WHERE ${productPriceChanges.field} = 'SALE')::int`,
+      products: sql<number>`count(DISTINCT ${productPriceChanges.productId})::int`,
+    })
+    .from(productPriceChanges)
+    .where(
+      and(
+        eq(productPriceChanges.tenantId, tenantId),
+        eq(productPriceChanges.importRunId, runId),
+        sql`EXISTS (
+              SELECT 1 FROM ${importRunRows}
+               WHERE ${importRunRows.tenantId} = ${productPriceChanges.tenantId}
+                 AND ${importRunRows.runId} = ${productPriceChanges.importRunId}
+                 AND ${importRunRows.productId} = ${productPriceChanges.productId}
+                 AND ${importRunRows.action} = 'update'
+            )`,
+      ),
+    )
+  return counts ?? { purchase: 0, sale: 0, products: 0 }
 }
 
 /**
@@ -1434,12 +1483,17 @@ async function reportOf(
     actor.tenantId,
     async (tx) => {
       const [run] = await tx
-        .select({ status: importRuns.status })
+        .select({ status: importRuns.status, notices: importRuns.notices })
         .from(importRuns)
         .where(and(eq(importRuns.tenantId, actor.tenantId), eq(importRuns.id, runId), eq(importRuns.kind, kind)))
       if (!run) throw notFound(runId)
       // Aktarım sürerken bekleyen satır "işlenmedi" değil; yalnız kapanmış aktarımda.
       const closed = run.status === 'DONE' || run.status === 'CANCELLED'
+      // Eski sürüm yüzünden durdurulan aktarımda sebep raporda da yazıyor (T224 D3):
+      // kullanıcı "iptal etmedim" diye kalan satırları kaybolmuş sanmasın.
+      const notProcessed = ((run.notices as string[] | null) ?? []).includes(OUTDATED_RUN_NOTICE)
+        ? 'Uygulama güncellendiği için durduruldu; işlenmedi. Dosyayı yeniden yükleyin.'
+        : 'İptal edildiği için işlenmedi'
 
       const rows = await tx
         .select({
@@ -1477,7 +1531,7 @@ async function reportOf(
           return (r.issues ?? []).map((i) => ({ ...base, column: i.column, message: i.message }))
         }
         if (status === 'PENDING') {
-          return [{ ...base, column: '', message: 'İptal edildiği için işlenmedi' }]
+          return [{ ...base, column: '', message: notProcessed }]
         }
         if (status === 'IN_PROGRESS') {
           return [{ ...base, status: IMPORT_ROW_STATUSES.UNCERTAIN.tr, column: '', message: 'Kesinti: sonucu doğrulanamadı. Ürünü kontrol edin.' }]

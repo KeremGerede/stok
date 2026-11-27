@@ -50,7 +50,7 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
 | F-12 | B2B tedarikçi verisi V1 | **Geliştiriliyor** (Dilim 1 bitti, UAT kabul 2026-10-22; Dilim 2 T201'den sonra) |
 | F-13 | İnternetten erişilebilir test ortamı | **Geliştiriliyor** (S1 imajı ve compose kodda; Lightsail staging/demo'da çalışıyor (kullanıcı bildirimi, `OPS-14`); sunucu `development` dalında, Git HEAD `f64e716`; çalışan imajın commit'i ve otomatik dağıtım yokluğu kanıtlanmadı) |
 | F-15 | Envanteri Güncelle: depo bazlı envanter dosyası ve tek dosyayla ilk kurulum | **Geliştiriliyor** (Dilim 1–4 kabul edildi 2026-11-03; T232 kabul edildi 2026-11-05; T223 ve T233 geliştirildi, manuel kabul bekliyor; kalan T221 rozeti) |
-| F-16 | Excel ile kontrollü alış ve satış fiyatı güncellemesi ve fiyat geçmişi | **Geliştiriliyor** (Dilim 1 fiyat geçmişi çekirdeği, CI #149; Dilim 2 ürün aktarımı çekirdeği, CI #150; Dilim 3–5 planlandı) |
+| F-16 | Excel ile kontrollü alış ve satış fiyatı güncellemesi ve fiyat geçmişi | **Geliştiriliyor** (Dilim 1 fiyat geçmişi çekirdeği, CI #149; Dilim 2 ürün aktarımı çekirdeği, CI #150; Dilim 3 ürün aktarımı arayüzü geliştirildi, commit bekliyor; Dilim 4–5 planlandı) |
 
 ---
 
@@ -481,7 +481,7 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
   manuel kabulleri birlikte yapılacak. Kalan: T224–T225.
   Tehdit ve korumalar `SECURITY_MODEL` S22.
 
-### F-16 — Excel ile kontrollü alış ve satış fiyatı güncellemesi ve fiyat geçmişi (Geliştiriliyor: Dilim 1–2)
+### F-16 — Excel ile kontrollü alış ve satış fiyatı güncellemesi ve fiyat geçmişi (Geliştiriliyor: Dilim 1–3)
 - **İhtiyaç:** fiyatları dosyayla toplu ve bilerek güncellemek; yanlış bir dosyanın eski fiyatları
   geri dönülmez biçimde silmesini önlemek; kimin, ne zaman, neyi neye değiştirdiğini görmek.
 - **Onaylı ürün kararları:** `PRC-16` (seçenekler, ikinci onay, K1–K6), `DAT-29` ve ADR-009 (geçmiş
@@ -529,11 +529,25 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
     edilir, işlenmiş satırlar korunur, sebep kayıt notlarına yazılır (`OUTDATED_RUN_NOTICE`).
   - Tek istekli `commitImport` mevcut ürünün fiyatına hiçbir seçenekle dokunmaz (onaylı kayıt
     yok); ekran bu yolu kullanmıyor.
-  - Ekranda seçenek yok (Dilim 3): ekran ikisini de kapalı gönderir; bu yüzden **bugün ürün
-    aktarımı mevcut ürünlerin fiyatını güncellemiyor**, önizleme notu bunu söylüyor.
+- **Uygulanan (Dilim 3, 2026-11-27; commit bekliyor):** Ürün Toplu Aktarma ekranı.
+  - Önizlemede "Alış fiyatlarını güncelle" ve "Satış fiyatlarını güncelle" kutuları; ikisi de
+    varsayılan kapalı. Sütunu dosyada olmayan kutu devre dışı ve sebebi yazıyor. Kutu değişince
+    önizleme sunucuda yeniden hesaplanıyor; bu sırada kutular ve "Aktar" kapalı (`aria-busy`).
+  - Açık seçenekte fiyat türüne göre değişecek ürün sayısı, 0,00'a inenler (vurgulu) ve ilk 50
+    ürünün eski → yeni tablosu.
+  - İkinci onay (K1: modal, K2: bir seçenek açıksa her zaman): sayılar, 0,00 uyarısı, "eski fiyatlar
+    geçmişte kalır, toplu geri alma yok". Odak "Vazgeç"te, Tab pencere içinde, Escape ve arka plan
+    kapatıyor, odak tetikleyen düğmeye dönüyor; dar ekranda alttan tam genişlik, düğmeler ≥ 48 px.
+    Onay, gösterilen önizlemenin seçenekleri ve kimliğiyle gidiyor.
+  - Onay reddedilirse (seçenek değişti, önizleme eski) "Önizlemeyi yenile" düğmesi; dosya yeniden
+    yüklenmiyor.
+  - Sonuç: uygulanan seçenekler ve GERÇEKLEŞEN fiyat güncellemesi (K3; `ImportRunProgress.priceUpdated`,
+    aktarıma bağlı geçmişten, yalnız güncellenen ürünler, bitmiş aktarımda). Eski sürüm yüzünden
+    durdurulan aktarımda sebep sonuç ekranında ve raporda (`stopReason`, K4).
 - **Katman:** `packages/db/src/schema.ts`, migration 0017 ve 0018; `packages/core/src/products.ts`,
   `import.ts`, `import-runs.ts`, `run-grant.ts`; hata kodları `packages/shared/src/errors.ts`; sözlükler
-  `packages/shared/src/prices.ts`.
+  `packages/shared/src/prices.ts`; ekran `apps/web/src/app/(panel)/urunler/aktar/` (`wizard.tsx`,
+  `actions.ts`, `page.tsx`).
 - **Kabul kriterleri (Dilim 1):** değişmeyen fiyat satır üretmez; form, aktarım ve yeni ürün doğru
   kaynakla yazılır; düşen işlem (barkod çakışması, sürüm çakışması) ne fiyatı ne geçmişi değiştirir;
   eşzamanlı güncellemeler kopmayan bir zincir bırakır; UPDATE/DELETE reddedilir; kiracılar arası
@@ -547,8 +561,11 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
   başka kiracının kaydına ve `FORM` kaynağıyla kayda bağlanamaz; bağlı kayıt temizlikte silinmez;
   eski sürümün kayıtları yeni kurallarla sessizce sürmez. Kanıt `price-import.test.ts` (gerçek
   PostgreSQL, `dogrula`); migration 0018 veri içeren kopyada; süre ölçümü (M1) TODOS T224'te.
-- **Dilim 3 kabul kriterlerine eklenen:** `IMPORT_PREVIEW_OUTDATED` alan kullanıcıya yeniden
-  önizleme yolu sunulur; eski sürüm yüzünden iptal edilen aktarımın sebebi (`OUTDATED_RUN_NOTICE`)
-  sonuç ekranında ve raporda kullanıcıya gösterilir.
+- **Kabul kriterleri (Dilim 3):** kutular varsayılan kapalı ve sütunsuz fiyatta devre dışı;
+  yeniden hesaplama sırasında kutular ve "Aktar" kapalı; açık seçenekte eski → yeni ve 0,00 uyarısı;
+  her açık seçenekte modal onay, Vazgeç/Escape hiçbir şey yazmıyor; klavye ve dar ekranda
+  kullanılabilir; sonuç gerçekleşen sayıları gösteriyor; reddedilen onayda yeniden önizleme yolu;
+  eski sürüm iptalinin sebebi ekranda ve raporda. Kanıt E2E `t224-fiyat-aktarim.spec.ts`, core
+  `price-import.test.ts`, eylemler `actions.test.ts`.
 - **Sınırlar:** eski fiyata dönüş ve saklama süresi yok; işletmeye özel şablon yok.
   Tehdit ve korumalar `SECURITY_MODEL` S7 ve S21.

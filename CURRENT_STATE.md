@@ -225,10 +225,11 @@ bekleyen yok. Çok depo ve Envanteri Güncelle (F-15) manuel kabul testinde kabu
   `bf99ae7` imajında: tek ürün sayım düzeltmesi (T232, kabul edildi); depoya atama (T223), depolar
   arası transfer (T233), stok listesinde "Depoya atama bekliyor" rozeti ve süzgeci (T221) (manuel
   kabul bekliyor). Yok: elle depo açma/arşivleme (T226), toplu mal kabulü (T225).
-- **Fiyat geçmişi ve dosyadan fiyat güncellemesi (T224, F-16)**: yalnız `development`'ta, ekran
-  yok. Dilim 1 (geçmiş çekirdeği) `94dee2e`, CI #149. Dilim 2 (ürün aktarımı çekirdeği, migration
-  0018) `839d680`, CI #150. Dilim 2 ile ürün aktarımı mevcut ürünlerin fiyatını artık
-  güncellemiyor; seçenek kutuları Dilim 3'te. Dilim 3 bitmeden `main` PR'ı ve deploy yok.
+- **Fiyat geçmişi ve dosyadan fiyat güncellemesi (T224, F-16)**: yalnız `development`'ta.
+  Dilim 1 (geçmiş çekirdeği) `94dee2e`, CI #149. Dilim 2 (ürün aktarımı çekirdeği, migration
+  0018) `839d680`, CI #150. Dilim 3 (Ürün Toplu Aktarma ekranında fiyat kutuları, önizleme, modal
+  onay, sonuç sayıları) geliştirildi, commit bekliyor. Envanteri Güncelle'de fiyat (Dilim 4) ve
+  geçmiş ekranı (Dilim 5) yok. `main` PR'ı ve deploy ayrı onayla.
 - **Ürün görseli**: yalnız URL; yükleme yok (T136).
 - **Kritik stok**: yalnız e-posta, push yok.
 - **Konum yönetimi**: arayüz yok.

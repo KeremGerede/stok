@@ -86,6 +86,45 @@ describe('aktarım eylemleri', () => {
     expect(report.every((r) => r.rowNumber === 3)).toBe(true)
   })
 
+  it('fiyat seçenekleri ve ikinci onay eylemlerden geçiyor; onaysız başlamıyor (T224 Dilim 3)', async () => {
+    await login(tenant.adminEmail)
+    const sku = `EYF-${randomUUID().slice(0, 8)}`
+    const header = 'Stok Kodu;Ürün Adı;Alış Fiyatı;Satış Fiyatı'
+    const upload = async (line: string) => {
+      const file = await parsed([header, line])
+      const { runId } = unwrap(
+        await startImportAction({ fileName: 'f.csv', fileBytes: 10, totalRows: 1, columns: file.columns }),
+      )
+      unwrap(await appendImportRowsAction(runId, file.rows))
+      return runId
+    }
+    // Ürün açılıyor, sonra satış fiyatı seçenekle güncelleniyor.
+    const first = await upload(`${sku};Fiyat Kalemi;10;20`)
+    unwrap(await previewImportAction(first))
+    let progress = unwrap(await beginImportAction(first, { updatePurchasePrices: false, updateSalePrices: false }))
+    while (progress.status === 'RUNNING') progress = unwrap(await processImportChunkAction(first))
+
+    const runId = await upload(`${sku};Fiyat Kalemi;11;25`)
+    const off = unwrap(await previewImportAction(runId))
+    expect(off.priceOptions).toEqual({ updatePurchasePrices: false, updateSalePrices: false })
+    const on = unwrap(await previewImportAction(runId, { updatePurchasePrices: false, updateSalePrices: true }))
+    expect(on.priceChanges.sale.changed).toBe(1)
+    expect(on.previewToken).not.toBe(off.previewToken)
+
+    // Onaysız ya da eski kimlikle başlamıyor; hata metni Türkçe.
+    const options = { updatePurchasePrices: false, updateSalePrices: true }
+    const unconfirmed = await beginImportAction(runId, options)
+    expect(unconfirmed.ok).toBe(false)
+    const stale = await beginImportAction(runId, { ...options, priceConfirmation: off.previewToken })
+    expect(stale.ok).toBe(false)
+    // Bilinmeyen alan katı şemada reddediliyor.
+    expect((await previewImportAction(runId, { hepsi: true })).ok).toBe(false)
+
+    progress = unwrap(await beginImportAction(runId, { ...options, priceConfirmation: on.previewToken }))
+    while (progress.status === 'RUNNING') progress = unwrap(await processImportChunkAction(runId))
+    expect(progress).toMatchObject({ status: 'DONE', priceUpdated: { purchase: 0, sale: 1, products: 1 } })
+  })
+
   it('oturumsuz çağrı fırlatmıyor, Türkçe hata dönüyor', async () => {
     resetCookieJar()
     const result = await startImportAction({ fileName: 'a.csv', fileBytes: 1, totalRows: 1, columns: ['sku', 'name'] })

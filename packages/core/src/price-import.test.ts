@@ -12,6 +12,7 @@ import {
   cancelImportRun,
   finalizeImportPreview,
   getImportRunProgress,
+  importRunReport,
   processImportChunk,
   pruneTenantImportRuns,
 } from './import-runs'
@@ -184,6 +185,48 @@ describe('seçenekler kapalı (varsayılan, K1)', () => {
       ['PURCHASE', null, '3.50', 'PRODUCT_IMPORT', runId],
       ['SALE', null, '5.00', 'PRODUCT_IMPORT', runId],
     ])
+  })
+})
+
+describe('sonuçtaki fiyat sayıları (Dilim 3, K3)', () => {
+  it('gerçekleşen güncellemeler: çakışan satır ve yeni ürün sayılmıyor', async () => {
+    const both = await product(10, 20) // iki fiyatı da değişecek
+    const saleOnly = await product(10, 20) // yalnız satış değişecek
+    const conflicted = await product(10, 20) // önizlemeden sonra formdan değişecek: Çakışma
+    const newSku = uniq('PI-YENI-')
+    const { runId, preview } = await previewRun(
+      boss,
+      await file([
+        `${both.sku};Ad;11;21`,
+        `${saleOnly.sku};Ad;10;25`,
+        `${conflicted.sku};Ad;11;21`,
+        `${newSku};Yeni;3;5`,
+      ]),
+      db,
+      BOTH,
+    )
+    // Önizleme tahmini: 3 ürün; gerçekleşen 2 olmalı.
+    expect(preview.priceChanges.products).toBe(3)
+    await patchProduct(boss, conflicted.id, { name: 'Formdan' }, opts)
+
+    const progress = await confirmAndRun(boss, runId, preview, db)
+    expect(progress.rows.conflict).toBe(1)
+    expect(progress.priceOptions).toEqual(BOTH)
+    expect(progress.priceUpdated).toEqual({ purchase: 1, sale: 2, products: 2 })
+  })
+
+  it('seçenekler kapalıyken sayılar sıfır; aktarım sürerken sayılmıyor', async () => {
+    const p = await product(10, 20)
+    const { runId } = await previewRun(boss, await file([`${p.sku};Ad;11;21`, `${uniq('Y-')};Yeni;1;2`]), db)
+    await beginImportRun(boss, runId, {}, opts)
+    let progress = await processImportChunk(boss, runId, { ...opts, maxRows: 1 })
+    expect(progress.status).toBe('RUNNING')
+    expect(progress.priceUpdated).toBeUndefined()
+    while (progress.status === 'RUNNING') progress = await processImportChunk(boss, runId, opts)
+    expect(progress.status).toBe('DONE')
+    expect(progress.priceOptions).toEqual(NONE)
+    // Yeni ürünün başlangıç fiyatı geçmişe bu kayıtla yazıldı ama güncelleme değil.
+    expect(progress.priceUpdated).toEqual({ purchase: 0, sale: 0, products: 0 })
   })
 })
 
@@ -747,6 +790,22 @@ describe('eski aktarım kayıtları (D2) ve temizlik (D3)', () => {
       SELECT name FROM products WHERE tenant_id = ${tenant.tenantId} AND sku IN (${a.sku}, ${b.sku}) ORDER BY name
     `
     expect(names.map((n) => n.name)).toEqual(['A2', 'Fiyatlı Ürün'])
+    // Sebep ekranda ve raporda (T224 Dilim 3, K4): kullanıcı iptal etmedi.
+    expect(progress.stopReason).toBe('OUTDATED_VERSION')
+    const report = await importRunReport(boss, runId, opts)
+    expect(report.map((r) => r.message)).toEqual([
+      'Uygulama güncellendiği için durduruldu; işlenmedi. Dosyayı yeniden yükleyin.',
+    ])
+  })
+
+  it('kullanıcının iptalinde sebep "güncelleme" değil', async () => {
+    const p = await product(10, 20)
+    const { runId } = await previewRun(boss, await file([`${p.sku};Ad;12;22`]), db)
+    await beginImportRun(boss, runId, {}, opts)
+    const progress = await cancelImportRun(boss, runId, opts)
+    expect(progress.status).toBe('CANCELLED')
+    expect(progress.stopReason).toBeUndefined()
+    expect((await importRunReport(boss, runId, opts)).map((r) => r.message)).toEqual(['İptal edildiği için işlenmedi'])
   })
 
   it('tamamlanmış eski kayıt değişmiyor', async () => {
