@@ -227,7 +227,7 @@ bekleyen yok. Çok depo ve Envanteri Güncelle (F-15) manuel kabul testinde kabu
   kabul bekliyor). Yok: elle depo açma/arşivleme (T226), toplu mal kabulü (T225).
 - **Fiyat geçmişi ve dosyadan fiyat güncellemesi (T224, F-16)**: yalnız `development`'ta, ekran
   yok. Dilim 1 (geçmiş çekirdeği) `94dee2e`, CI #149. Dilim 2 (ürün aktarımı çekirdeği, migration
-  0018) geliştirildi, commit bekliyor. Dilim 2 ile ürün aktarımı mevcut ürünlerin fiyatını artık
+  0018) `839d680`, CI #150. Dilim 2 ile ürün aktarımı mevcut ürünlerin fiyatını artık
   güncellemiyor; seçenek kutuları Dilim 3'te. Dilim 3 bitmeden `main` PR'ı ve deploy yok.
 - **Ürün görseli**: yalnız URL; yükleme yok (T136).
 - **Kritik stok**: yalnız e-posta, push yok.

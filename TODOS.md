@@ -747,7 +747,8 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     öncesiyle karşılaştırma).
   - Dilim 5 kabul kriterine eklenen: `listProductPriceChanges` kimlik biçimini doğrular ya da
     sayfa doğrular; UUID olmayan kimlik 500 değil anlaşılır hata (REVIEW L3).
-  - Durum Dilim 2 (2026-11-27): geliştirildi, commit bekliyor. Migration 0018; ayrıntı F-16.
+  - Durum Dilim 2 (2026-11-27): `839d680`, CI #150 yeşil (1.548/1.548 test, E2E 52/52, üç iş).
+    Migration 0018; ayrıntı F-16.
     Ekranda seçenek yok: bugün ürün aktarımı mevcut ürünlerin fiyatını güncellemiyor (önizleme
     notu söylüyor); Dilim 3 olmadan `main`'e gitmez.
     - Kanıt: `price-import.test.ts` 28 test; tam `pnpm test` 1.534/1.535 (tek kırmızı
@@ -807,7 +808,7 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - Dilim 3 kabul kriterlerine eklenenler: `IMPORT_PREVIEW_OUTDATED` alan kullanıcıya yeniden
     önizleme yolu; eski sürüm yüzünden iptal edilen aktarımın sebebi (`OUTDATED_RUN_NOTICE`)
     sonuç ekranında ve raporda gösterilir.
-  - Kalan: Dilim 2 commit ve CI; Dilim 3–5 (her biri ayrı onayla). Bağlı açık: T253.
+  - Kalan: Dilim 3–5 (her biri ayrı onayla). Bağlı açık: T253, T254.
   - Bağlı: `PRC-16`, `DAT-29`, ADR-009, F-16, F-02, F-15, F-04.
   - Kaynak: depo bazlı envanter PLAN'ı §3.6, 2026-10-27; fiyat güncelleme PLAN'ı, 2026-11-27.
 - [ ] **T225 (P2)** - core - **Çok depo Dilim 9: dosyayla toplu mal kabulü (Stoğa Ekle)**
