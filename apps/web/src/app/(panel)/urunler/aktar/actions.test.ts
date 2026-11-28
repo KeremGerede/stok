@@ -60,7 +60,7 @@ describe('aktarım eylemleri', () => {
   it('yükle → önizle → aktar → rapor eylemler üzerinden baştan sona yürüyor', async () => {
     await login(tenant.adminEmail)
     const file = await parsed([
-      'Stok Kodu;Ürün Adı;Birim;Alış Fiyatı;Barkod;Açılış Stoğu',
+      'Stok Kodu;Ürün Adı;Birim;Alış Fiyatı;Barkod;Gelen Miktar',
       `EY-${randomUUID().slice(0, 8)};Eylem Kalemi;Adet;2,50;${randomUUID().slice(0, 12)};4`,
       ';Adsız;Adet;1;;',
     ])
@@ -81,7 +81,12 @@ describe('aktarım eylemleri', () => {
     let progress = unwrap(await beginImportAction(runId))
     while (progress.status === 'RUNNING') progress = unwrap(await processImportChunkAction(runId))
 
-    expect(progress).toMatchObject({ status: 'DONE', rows: { created: 1, invalid: 1 }, openings: { written: 1 } })
+    expect(progress).toMatchObject({
+      status: 'DONE',
+      rows: { created: 1, invalid: 1 },
+      openings: { written: 1 },
+      receipt: true,
+    })
     const report = unwrap(await importReportAction(runId))
     expect(report.every((r) => r.rowNumber === 3)).toBe(true)
   })

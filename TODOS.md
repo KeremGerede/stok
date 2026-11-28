@@ -576,6 +576,9 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - Kanıt: UAT U11 ~25 dk (kullanıcı bildirimi, 2026-11-03); çekirdekte doğrudan ölçüm 1.353 sn
     (~23 dk, T171, `CURRENT_STATE`). Envanter dosyası hattının (T218) süresi ölçülmedi. Lightsail
     konteyner sınırları içinde ölçülmedi (T171 kalanı).
+  - Mal kabulü (2026-11-28, `PRD-26` Dilim 1, M1): devir kalktı, Gelen Miktar satır başına ~45 ms
+    ekliyor (2.000 satır 78,9 → 168,7 sn); 20.000 satırlık mal kabulü bu oranla ~28 dk olur
+    (doğrudan ölçülmedi).
   - Yapılacak (onaylanmadı): önce darboğazı ölçmek (satır başına transaction, kilit, parça boyu);
     tek kapı kuralı (INV-1/2/3) ve satır bazlı hata korunur. Yalnız `IMPORT_ROW_LIMIT`'e dokunmak
     çözüm değil.
@@ -824,11 +827,48 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - Kapsam güncellemesi (2026-11-28, kullanıcı onayı, `PRD-26`): aktarım iki işlem türüne iniyor
     (Mal Kabul, Envanteri Güncelle), tek ekran. Eski Dilim 4 ve T225 bunun içinde. Yeni dilimler,
     her biri ayrı onayla: 0 `createMovement` kira kontrolü (T254); 1 Mal Kabul çekirdeği (Gelen
-    Miktar, hedef depo, aynı içerik onayı, migration 0019 hedef depo); 2 Envanteri Güncelle
-    çekirdeği (stok sütunu isteğe bağlı, ürün alanları, fiyat seçenekleri); 3 tek ekran ve E2E;
-    4 belgeler. Dilim 5 (geçmiş ekranı) ertelendi. Açık: sütun eşleştirme ekranı yok (T229), Gelen
-    Miktar'ın elle eşlenmesi için Dilim 1/3'te gerekiyor.
-  - Kalan: yeni Dilim 1–4. Bağlı açık: T253.
+    Miktar, hedef depo, aynı içerik onayı); 2 Envanteri Güncelle çekirdeği (stok sütunu isteğe
+    bağlı, ürün alanları, fiyat seçenekleri); 3 tek ekran ve E2E; 4 belgeler. Dilim 5 (geçmiş
+    ekranı) ertelendi. Açık: sütun eşleştirme ekranı yok (T229); Gelen Miktar seçimi ayrıştırıcıda
+    (`receiptQtyHeader`), ekrandaki seçim kutusu Dilim 3'te.
+  - Dilim 0 bitti: `0de4558`, CI #154 yeşil (1.562/1.562 test, E2E 57/57; denetim: high/critical
+    yok, 2 moderate `SEC-15` kapsamında). Kanıt T254'te.
+  - Dilim 1 PLAN kararları (2026-11-28, kullanıcı onayı): migration yok, hedef depo onayda satır
+    verisine (`receiptDepotId`); aynı içerik izi yalnız stok kodu + Gelen Miktar (depo dahil değil);
+    devir kullanan E2E'ler Gelen Miktar'a geçecek, `t221`'in çok depoda devir testi kalkacak; Dilim
+    1–3 arası çok depolu işletmede bugünkü ekran depo gönderemiyor (kabul edildi). Ek kabul
+    kriterleri: hedef depo başladıktan sonra değişmez ve kiracı içinde; teknik tekrar ve kesinti
+    mükerrer hareket üretmez; stok, alış fiyatı ve panel değeri gerçek PG ile; eski devir kayıtları
+    uyumlu.
+  - **Dilim 1 DURUMU (2026-11-28): BUILD bitti, commit onayı bekliyor.** Çalışma ağacında yazıldı:
+    ayrıştırıcı (Gelen Miktar, açık seçim `receiptQtyHeader`, Açılış Stoğu okunmuyor ve
+    yönlendiriliyor); önizleme (hücre kuralları, boş ad mevcut üründe korunuyor, arşivli ürün
+    hatası, içerik izi, `receipt`/`repeatOf` alanları); onay (`targetDepotId`, `confirmRepeat`,
+    `resolveDepot` ile kiracı içinde depo sabitleme, başlamış aktarımda depo kilidi
+    `IMPORT_RECEIPT_DEPOT_LOCKED`, devir planlı önizleme `IMPORT_PREVIEW_OUTDATED`); uygulama
+    (`writeReceipt`: `PURCHASE`, anahtar `receiptKey`, kira kontrolü, fiyat K7); kesinti doğrulaması
+    (hareket anahtarıyla DONE, yoksa Belirsiz + stok FAILED); temizlik; `commitImport` reddi; yeni
+    hata kodları; ekranda en küçük değişiklik (önizleme satırı, sonuç kutuları). Testler:
+    `receipt-import.test.ts` 22 yeni test; eski devir testleri Gelen Miktar'a çevrildi;
+    `opening-import.test.ts` silindi (yerini `receipt-import.test.ts` aldı). Çalıştırılan: yeni dosya
+    22/22, etkilenen 8 core test dosyası 217/217, typecheck ve lint yeşil.
+  - **Dilim 1 kanıtı (2026-11-28, ikinci oturum):**
+    - `dogrula` (her koruma kaldırıldı, kırmızı görüldü, geri kondu): hareketin kira kontrolü → 1
+      kırmızı (iptalden sonra stok ekleniyordu); aynı içerik onayı → 2; onaydaki depo çözümü → 3
+      (tek depo sabitlenmiyor, yabancı depo onayda reddedilmiyor, çok depoda zorunluluk yok; kapı
+      içindeki ikinci savunma testi yeşil kaldı); depo kilidi → 1; hareket fiyatsız → 3; hareket
+      seçilmemiş dosya fiyatını alırsa → 5; kesintide hareket kanıtı → 1.
+    - E2E uyarlandı: `birim-ve-devir`, `t232-stok-duzeltme`, `t243-sebep-secimi` Gelen Miktar'a
+      geçti; `t221-atama-bekleyen`'in çok depoda devir testi kalktı. İzole DB'de (`stok_test_e2e_pr26d1`,
+      port 3100, `E2E_IZOLE_DB=1`) 56/56, atlanan yok.
+    - Tam `pnpm test` 1.548/1.549 (yalnız T207 zaman aşımı; 120 sn sınırla yeşil): shared 109, db
+      327, core 918, web 195. Lint, typecheck, drift ("No schema changes"), web build yeşil.
+    - M1 (2.000 satır, 3 tekrar, medyan): Gelen Miktar'sız yeni ürün 80,0 sn / güncelleme 78,9 sn;
+      Gelen Miktar'lı 170,6 / 168,7 sn (satır başına ~45 ms; ürün yazımı + fiyat okuması + hareket
+      transaction'ı). Veri doğru: 4.000 hareket, toplam 10.000. Optimize edilmedi (T235).
+    - Ekran değişikliği gerçek tarayıcıda: `birim-ve-devir` önizlemenin "Mal kabulü…" satırını ve
+      sonuçtaki "Stok eklendi" kutusunu doğruluyor.
+  - Kalan: commit onayı; sonra Dilim 2–4 (her biri ayrı onayla). Bağlı açık: T253, T235.
   - Bağlı: `PRC-16`, `DAT-29`, `PRD-26`, ADR-009, F-16, F-02, F-15, F-04.
   - Kaynak: depo bazlı envanter PLAN'ı §3.6, 2026-10-27; fiyat güncelleme PLAN'ı, 2026-11-27.
 - [ ] **T225 (P2)** - core - **Çok depo Dilim 9: dosyayla toplu mal kabulü (Stoğa Ekle)**
@@ -1138,8 +1178,8 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
 ## P3
 
 - [x] **T254 (P3)** - core - **Envanter aktarımında claim ile apply arasında kira kaybı ya da iptal: geç kalan işleyici yine yazıyor**
-  - Kapandı (2026-11-28, T224 sadeleştirme Dilim 0, kırmızı çizgi kullanıcı onayıyla; commit
-    bekliyor): `createMovement`'a sunucuya özel `guard` seçeneği, stok satırı kilitlendikten hemen
+  - Kapandı (2026-11-28, T224 sadeleştirme Dilim 0, kırmızı çizgi kullanıcı onayıyla; `0de4558`,
+    CI #154 yeşil: 1.562/1.562 test, E2E 57/57): `createMovement`'a sunucuya özel `guard` seçeneği, stok satırı kilitlendikten hemen
     sonra (kilit sırası `current_stock` → `import_runs`); envanterde ürün açılışı `insertProduct`
     `guard`'ıyla. `RunPriceGrant` kayıt türünü taşıyor. Ürünü açtıktan sonra kira kaybedilen satır
     `FAILED` "ürün eklendi, stok yazılmadı". Kanıt: `inventory-lease.test.ts` 10 test (gerçek PG).

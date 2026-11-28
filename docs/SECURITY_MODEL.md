@@ -378,6 +378,13 @@ güncellenir. Yeni tehdit yeni ID alır; ID yeniden kullanılmaz.
     ürettiği onay nesnesinden alıyor (`run-grant.ts`; taklit ya da başka kaydın onayı kapalı); DB
     CHECK onaysız açık seçenekli kaydın işlenmesini reddediyor. Korumalar `dogrula` ile
     kaldırılınca kırmızı görüldü (2026-11-27).
+  - Mal kabulü (`PRD-26`, Dilim 1): hedef depo onayda kiracı içinde aranıyor (`resolveDepot`;
+    başka kiracının deposu NOT_FOUND) ve kapı yazımda yeniden arıyor: satır verisine yabancı depo
+    yazılsa da stok o depoya girmiyor. Başlamış aktarımın deposu değiştirilemiyor
+    (`IMPORT_RECEIPT_DEPOT_LOCKED`). Aynı içerik sunucuda açık onay istiyor; hareket kiraya bağlı
+    (`leaseGuard`). "Miktar"/"Adet" yalnız açık seçimle okunuyor; mevcut stok ve envanter miktarı
+    seçilemiyor. Test `receipt-import.test.ts`; `dogrula` (2026-11-28): onaydaki depo çözümü,
+    depo kilidi, aynı içerik onayı, hareket kira kontrolü ve hareket kanıtı kaldırılınca kırmızı.
   - Beklenmeyen hata yalnız sınıf, SQLSTATE ve constraint adıyla loglanıyor (`messageOf`,
     `logUnexpected`).
 - **Katman:** `packages/core/src/sheet.ts`, `product-file.ts`, `import.ts`, `import-runs.ts`;

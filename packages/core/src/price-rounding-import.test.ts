@@ -22,7 +22,7 @@ import { runImport } from './test/import-run'
  * satış birlikte değişince iki hücre; iki ondalıklı fiyat değişmiyor; boş
  * hücre fiyatı koruyor, `0` kabul; 0,00'a inen pozitif fiyat satır hatası ve
  * ürün yazılmıyor; üst sınır, eksi ve belirsiz yazım yuvarlamayla aşılamıyor;
- * devir yuvarlanmış alış fiyatıyla, ürün ve hareket fiyatı aynı.
+ * mal kabulü yuvarlanmış alış fiyatıyla, ürün ve hareket fiyatı aynı.
  * ============================================================================
  */
 
@@ -132,20 +132,26 @@ describe('önizleme ve uygulama (tek istek)', () => {
     expect(issues(preview.rows[2]!)[0]).toContain('belirsiz')
   })
 
-  it('devir yuvarlanmış alış fiyatıyla: ürün, hareket birim ve liste fiyatı aynı', async () => {
-    const devir = await parseProductFile(
-      Buffer.from(['Stok Kodu;Ürün Adı;Alış Fiyatı;Açılış Stoğu', 'YV-DVR;Devirli;9,5049;10'].join('\n'), 'utf8'),
-      'devir.csv',
+  it('mal kabulü yuvarlanmış alış fiyatıyla: ürün, hareket birim ve liste fiyatı aynı (PRD-26)', async () => {
+    const gelen = await parseProductFile(
+      Buffer.from(['Stok Kodu;Ürün Adı;Alış Fiyatı;Gelen Miktar', 'YV-DVR;Gelen;9,5049;10'].join('\n'), 'utf8'),
+      'gelen.csv',
     )
-    const preview = await previewImport(boss, devir, opts)
-    expect(preview.rows[0]!.opening).toMatchObject({ qty: 10, unitPrice: 9.5 })
-    const result = await commitImport(boss, preview, opts)
-    expect(result.openings).toEqual({ written: 1, skipped: 0, failed: 0 })
+    const { runId } = await startImportRun(
+      boss,
+      { fileName: 'gelen.csv', fileBytes: 100, totalRows: 1, columns: gelen.columns, ignoredQtyColumns: [] },
+      opts,
+    )
+    await appendImportRows(boss, runId, { rows: gelen.rows }, opts)
+    await finalizeImportPreview(boss, runId, {}, opts)
+    let progress = await beginImportRun(boss, runId, {}, opts)
+    while (progress.status === 'RUNNING') progress = await processImportChunk(boss, runId, opts)
+    expect(progress.openings).toEqual({ written: 1, skipped: 0, failed: 0 })
 
     const [m] = await admin.client<{ unit_price: string; list_price: string; purchase_price: string }[]>`
       SELECT m.unit_price::text, m.list_price::text, p.purchase_price::text
         FROM stock_movements m JOIN products p ON p.id = m.product_id
-       WHERE m.tenant_id = ${t.tenantId} AND p.sku = 'YV-DVR' AND m.reason = 'OPENING'
+       WHERE m.tenant_id = ${t.tenantId} AND p.sku = 'YV-DVR' AND m.reason = 'PURCHASE'
     `
     expect(m).toEqual({ unit_price: '9.50', list_price: '9.50', purchase_price: '9.50' })
     expect(await checkStockInvariant(t.tenantId, opts)).toEqual([])

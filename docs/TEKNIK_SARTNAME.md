@@ -78,10 +78,26 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
   - `finalizeImportPreview` bütün dosya üzerinden `previewImport`'u bir kez çalıştırır: satır
     başına karar, Türkçe sebep, güncellenecek ürünün sürümü. Ürün ve stok verisi yazılmaz.
   - Onaydan sonra (`beginImportRun`) sekme `processImportChunk`'ı ~2 sn'lik parçalarla çağırır;
-    her satır `applyRow`: ürün ve barkod, sonra açılış stoğu tek yazma kapısından (`createMovement`).
+    her satır `applyRow`: ürün ve barkod, sonra mal kabulü (Gelen Miktar) tek yazma kapısından
+    (`createMovement`, `PURCHASE`; `PRD-26`, Dilim 1).
   - İptal `cancelImportRun`; sonuç ve rapor kayıttan (`importRunReport`,
     `GET /api/rapor/aktarim?kayit=`): hatalı, yazılamayan, çakışan, belirsiz, işlenmeyen satırlar
-    ve devir notları.
+    ve stoğu eklenemeyen satırlar.
+  - **Mal kabulü (`PRD-26`, Dilim 1, 2026-11-28; commit bekliyor):** "Gelen Miktar" (eş adlar
+    "Kabul Miktarı", "Giriş Miktarı") mevcut stoğa eklenir. "Miktar", "Stok", "Adet" otomatik
+    okunmaz; okunmayan "Miktar" ya da "Adet" sütunu yalnız açık seçimle Gelen Miktar olur
+    (`receiptQtyHeader`; seçim kayıt notunda). Boş ya da 0 stoğu değiştirmez; eksi, belirsiz,
+    kesirli adet ve arşivli ürün satır hatası. Hedef depo onayda `resolveDepot` kuralıyla kiracı
+    içinde çözülür ve satır verisine sabitlenir (`receiptDepotId`): çok depoda zorunlu, tek depoda
+    o depo, deposuzda atanmamış; başlamış aktarımın deposu değişmez. Aynı içerik (stok kodu + Gelen
+    Miktar; depo dahil değil) açık onay (`confirmRepeat`) olmadan başlamaz. Hareket anahtarı
+    (aktarım, satır); kesintide hareket varsa satır `DONE`. Hareketin birim fiyatı ürün adımından
+    sonraki alış fiyatı; seçilmemiş dosya fiyatı deftere girmez; fiyat yoksa fiyatsız. Stoğu
+    eklenemeyen satır "yeniden yükleyin" demez (eklenmiş satırlar ikilenirdi). Tek istekli
+    `commitImport` Gelen Miktar satırını reddeder. Açılış Stoğu sütunu okunmaz ve yönlendirilir;
+    devir planlı eski önizleme başlamaz, başlamış eski kayıt eski yolla (`writeOpening`) biter.
+    Güncellemede boş Ürün Adı mevcut adı korur. Hedef depo seçimi ve aynı içerik onayı ekranı
+    Dilim 3'te.
   - Satır bazlı hata; güncellemede dosyada olmayan sütuna dokunulmaz.
   - Boş hücre mevcut değeri değiştirmez: alış ve satış fiyatı (`PRC-14`), kritik seviye, kategori,
     marka ve görsel (`DAT-28`, T247). `0` fiyatı sıfıra günceller. İlgili sütun varsa önizleme
@@ -123,8 +139,8 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
     ürünü yazmaz, satır "işlenmedi" olarak geri konur. Envanter aktarımında aynı kontrol ürün
     açılışında ve sayım hareketinde (`createMovement` `guard`, stok kilidinden sonra; T254, F-15).
   - Kesinti: sonucu yazılamamış satır 2 dakika sonra veritabanına bakılarak çözülür; uygulanmadığı
-    kanıtlanırsa yeniden denenir, kanıtlanamazsa `Belirsiz`. Aynı dosyayı yeniden yüklemek güvenli
-    (`DAT-18`).
+    kanıtlanırsa yeniden denenir, kanıtlanamazsa `Belirsiz`. Gelen Miktar'sız dosyayı yeniden
+    yüklemek güvenli; mal kabulünde aynı içerik açık onay ister (`PRD-26`).
   - Aynı aktarımı aynı anda tek işleyici işler; ikinci sekme "işleniyor" yanıtı alır.
   - Aktarım kayıtları 30 gün, yarıda kalmış yüklemeler 24 saat sonra silinir. Fiyat geçmişine
     bağlı kaydın başlığı silinmez (F-16, `DAT-29`).
@@ -135,30 +151,29 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
   ayrıştırıcısı, Web Worker; sütun eş adları `COLUMN_ALIASES`. ExcelJS önekli SpreadsheetML'i
   (`<x:workbook>`, .NET Open XML SDK ve ChatGPT çıktısı) okuyamıyor; bu parçaların öneki ExcelJS'ten
   önce JSZip ile atılıyor.
-- **Kararlar:** `ARC-15` (ADR-007), `DAT-18` (açılış stoğu), `DAT-20` (belirsiz sayı), `PRC-05`
-  (devirde fiyat zorunlu), `PRC-14` ve `DAT-28` (boş hücre).
+- **Kararlar:** `ARC-15` (ADR-007), `PRD-26` (mal kabulü; `DAT-18`'in dosyadan devir kuralının
+  yerine), `DAT-20` (belirsiz sayı), `PRC-14` ve `DAT-28` (boş hücre).
 - **Dosyalar:** `packages/core/src/product-file.ts`, `sheet.ts` (tarayıcıda da çalışır),
   `import.ts` (önizleme, `applyRow`), `import-runs.ts`; `packages/shared/src/import-runs.ts`;
   `packages/db/migrations/0013_import_runs.sql`; `apps/web/src/app/(panel)/urunler/aktar/`
   (`parse.worker.ts`, `actions.ts`, `wizard.tsx`), `apps/web/src/app/api/rapor/aktarim/route.ts`.
 - **Kabul:** önizleme ürün ve stok verisini değiştirmez; bozuk satır diğerlerini düşürmez;
-  ≤20.000 satır, ≤100 MB; okuma sırasında sayfa donmaz; ilerleme ve iptal çalışır; tekrar yükleme
-  ikinci devri yazmaz; defter = projeksiyon. Ölçümler `CURRENT_STATE`'te. Manuel kabul testi
+  ≤20.000 satır, ≤100 MB; okuma sırasında sayfa donmaz; ilerleme ve iptal çalışır; mal kabulünde
+  aynı içerik açık onaysız uygulanmaz ve teknik tekrar ikinci hareket yazmaz; panel değeri
+  Σ stok × güncel alış fiyatına eşit; defter = projeksiyon (`receipt-import.test.ts`). Ölçümler `CURRENT_STATE`'te. Manuel kabul testi
   2026-11-03 (kullanıcı, yerel `stok_uat`): 2.000 satırda iptal ve yeniden yükleme mükerrer
   devirsiz, 20.000 satır ~25 dk hatasız (T171). Lightsail'de bellek ölçümü yapılmadı.
 - **Sınırlar:** sekme kapanırsa aktarım durur, kaldığı yerden devam ekranı yok (ürün kapsamı);
-  devirde geçmiş tarihli fiyat yok (T172). Bir satır veritabanında 2 dakikadan uzun takılırsa
+  dosyadan açılış stoğu (devir) yok (`PRD-26`). Bir satır veritabanında 2 dakikadan uzun takılırsa
   ikinci işleyici onu yeniden deneyebilir: veri bozulmaz, sonucu `Çakışma` görünebilir (ADR-007).
-  Barkod isteğe bağlı (PRD-19, T228): barkodsuz ürün stok koduyla tanınır; tekli barkodu olmayan
-  üründe devir ürün kimliğiyle yazılır (`DAT-22`), tekli barkod varsa barkodla. Barkodsuz satırda
-  Barkod Türü ya da Koli İçi Adet doluysa satır hatadır.
-  Devrin deposu yazma kapısının kuralıyla (`implicitDepot`, `DAT-23`; `PRD-23`): deposuz işletmede
-  depo yok, tek depolu işletmede önizleme depo adını söyler, birden çok depolu işletmede önizleme
-  devri "atlanacak" sayar ve sonuç `SKIPPED` "devir atlandı" olur, Envanteri Güncelle'ye yönlendirir.
-  Karar yine yazma anında: önizlemeden sonra ikinci depo açılırsa devir yazılmaz (T234; manuel
-  kabul bekliyor).
+  Barkod isteğe bağlı (PRD-19, T228): barkodsuz ürün stok koduyla tanınır; mal kabulü ürün
+  kimliğiyle yazılır. Barkodsuz satırda Barkod Türü ya da Koli İçi Adet doluysa satır hatadır.
+  Bugünkü ekran hedef depo gönderemiyor: çok depolu işletmede Gelen Miktar'lı dosya başlamaz
+  (`DEPOT_REQUIRED`) ve aynı içerik onayı verilemez; seçim ekranı Dilim 3'te (kabul edildi).
+  Mal kabulü satırının ürün yazımı ile hareketi ayrı transaction: arada kira kaybedilirse ürün
+  yazılmış, stok eklenmemiş kalır ve sonuç bunu söyler.
   20.000 satır ~25 dk sürüyor (T235). Deftere bağlı aktarım kaydı 30 günde silinmez
-  (`DAT-25`); bugün kayda bağlanan hareket yok.
+  (`DAT-25`); başlamış mal kabulünün başlığı kalır, ham satırları 30 gün sonra silinir.
 
 ### F-03 — Stok hareketleri ve append-only defter
 - **İhtiyaç:** "elimde kaç tane var"dan çok "neden bu kadar": kim, ne zaman, hangi sebeple.
@@ -489,6 +504,9 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
   modeli). `PRC-14` (boş hücre) ve `PRC-15` (kuruşa yuvarlama) aynen geçerli.
 - **Sadeleştirme (2026-11-28, `PRD-26`):** Dilim 4 ve T225, iki işlem türlü tek aktarım ekranına
   (Mal Kabul, Envanteri Güncelle) dönüştü; dilimler TODOS T224'te. Dilim 5 (geçmiş ekranı) ertelendi.
+  Dilim 0 (`0de4558`, T254) ve Dilim 1 (Mal Kabul çekirdeği, F-02; commit bekliyor) yapıldı. Aşağıdaki
+  Dilim 2'nin devir fiyatı kuralı artık mal kabulü hareketinde: birim fiyat ürün adımından sonraki
+  alış fiyatı, seçilmemiş dosya fiyatı deftere girmez (K7); dosyadan devir yok.
 - **Dilimler:** 1 geçmiş çekirdeği; 2 ürün aktarımı çekirdeği (seçenekler ve onay sunucuda, aktarım
   kaydında); 3 ürün aktarımı arayüzü (iki kutu, mevcut → yeni, ikinci onay penceresi); 4 Envanteri
   Güncelle (açık fiyat sütunları); 5 ürün sayfasında geçmiş (yönetici).

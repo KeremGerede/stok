@@ -17,7 +17,6 @@ import {
   pruneTenantImportRuns,
 } from './import-runs'
 import { createProduct, patchProduct } from './products'
-import { createMovement } from './movements'
 import { issueRunPriceGrant } from './run-grant'
 import { TEST_DB_NAME } from './test/db-name'
 import { confirmAndRun, previewRun, runImport } from './test/import-run'
@@ -712,50 +711,39 @@ describe('eşzamanlılık', () => {
   })
 })
 
-describe('devir fiyatı (PRC-05, PRC-16)', () => {
-  const OPENING = 'Stok Kodu;Ürün Adı;Alış Fiyatı;Açılış Stoğu'
+describe('mal kabulü hareketinin fiyatı (PRD-26 K7, PRC-16)', () => {
+  const RECEIPT = 'Stok Kodu;Ürün Adı;Alış Fiyatı;Gelen Miktar'
 
-  it('alış seçeneği kapalıyken devir üründe kayıtlı fiyatla; dosyadaki seçilmeyen fiyat kullanılmıyor', async () => {
-    const p = await product(4, null)
-    const { progress } = await runImport(boss, await file([`${p.sku};Ad;9;5`], OPENING), db)
-    expect(progress.openings.written).toBe(1)
-    const [m] = await admin.client<{ unit_price: string; list_price: string }[]>`
-      SELECT unit_price::text, list_price::text FROM stock_movements WHERE tenant_id = ${tenant.tenantId} AND product_id = ${p.id}
+  async function receipt(productId: string) {
+    const rows = await admin.client<{ unit_price: string | null; list_price: string | null; delta: string }[]>`
+      SELECT unit_price::text, list_price::text, delta::text FROM stock_movements
+       WHERE tenant_id = ${tenant.tenantId} AND product_id = ${productId} AND reason = 'PURCHASE'
     `
-    expect(m).toEqual({ unit_price: '4.00', list_price: '4.00' })
+    return rows
+  }
+
+  it('alış seçeneği kapalı: hareket üründe kayıtlı fiyatla; dosyadaki seçilmeyen fiyat deftere girmiyor', async () => {
+    const p = await product(4, null)
+    const { progress } = await runImport(boss, await file([`${p.sku};Ad;9;5`], RECEIPT), db)
+    expect(progress.openings.written).toBe(1)
+    expect(await receipt(p.id)).toEqual([{ unit_price: '4.00', list_price: '4.00', delta: '5.000' }])
     expect(await prices(p.sku)).toMatchObject({ purchase_price: '4.00' })
   })
 
-  it('alış seçeneği açıkken devir dosyadaki fiyatla ve ürün fiyatı da o oluyor', async () => {
+  it('alış seçeneği açık: ürün fiyatı önce güncelleniyor, hareket yeni fiyatla (liste = birim)', async () => {
     const p = await product(4, null)
-    const { progress } = await runImport(boss, await file([`${p.sku};Ad;9;5`], OPENING), db, PURCHASE_ONLY)
+    const { progress } = await runImport(boss, await file([`${p.sku};Ad;9;5`], RECEIPT), db, PURCHASE_ONLY)
     expect(progress.openings.written).toBe(1)
-    const [m] = await admin.client<{ unit_price: string }[]>`
-      SELECT unit_price::text FROM stock_movements WHERE tenant_id = ${tenant.tenantId} AND product_id = ${p.id}
-    `
-    expect(m!.unit_price).toBe('9.00')
+    expect(await receipt(p.id)).toEqual([{ unit_price: '9.00', list_price: '9.00', delta: '5.000' }])
     expect(await prices(p.sku)).toMatchObject({ purchase_price: '9.00' })
   })
 
-  it('fiyatsız mevcut ürün: devir yazılacaksa satır hatası, devir atlanacaksa (hareketli ürün) değil', async () => {
-    const fresh = await product(null, null)
-    const moved = await product(null, null)
-    await createMovement(
-      boss,
-      { idempotencyKey: randomUUID(), productId: moved.id, qty: 1, reason: 'COUNT_ADJUST_UP', clientCreatedAt: new Date().toISOString() },
-      opts,
-    ).catch(async () => {
-      // Normal şemadan sayım seçilemiyor: hareketi sahip rolüyle yazıyoruz (yalnız "hareketi var" durumu için).
-      await admin.client`
-        INSERT INTO stock_movements (tenant_id, product_id, user_id, delta, reason, idempotency_key)
-        VALUES (${tenant.tenantId}, ${moved.id}, ${tenant.adminUserId}, 1, 'PURCHASE', ${randomUUID()})
-      `
-    })
-    const { preview } = await previewRun(boss, await file([`${fresh.sku};Ad;9;5`, `${moved.sku};Ad;9;5`], OPENING), db)
-    expect(preview.counts).toEqual({ create: 0, update: 1, error: 1 })
-    expect(preview.errors[0]!.sku).toBe(fresh.sku)
-    expect(preview.errors[0]!.issues[0]!.message).toContain('alış fiyatı güncellemesini açın')
-    expect(preview.warnings[0]!.sku).toBe(moved.sku)
+  it('fiyatsız mevcut ürün, seçenek kapalı: satır hatası yok, hareket fiyatsız; dosya fiyatı kullanılmıyor', async () => {
+    const p = await product(null, null)
+    const { progress } = await runImport(boss, await file([`${p.sku};Ad;9;5`], RECEIPT), db)
+    expect(progress).toMatchObject({ rows: { updated: 1, invalid: 0 }, openings: { written: 1 } })
+    expect(await receipt(p.id)).toEqual([{ unit_price: null, list_price: null, delta: '5.000' }])
+    expect(await prices(p.sku)).toMatchObject({ purchase_price: null })
   })
 })
 

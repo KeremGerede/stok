@@ -523,13 +523,19 @@ function PreviewPanel({ preview, runId, onBegin, onRepreview }: PreviewSlot<Impo
         onChange={changeOption}
       />
 
-      {preview.openings > 0 || preview.skippedOpenings > 0 ? (
+      {/* Mal kabulü (PRD-26). Hedef depo seçimi ve aynı içerik onayı Dilim 3'te;
+          kurallar sunucuda (`beginImportRun`), bu satır yalnız söylüyor. */}
+      {preview.receipt && preview.receipt.rows > 0 ? (
         <p className="text-sm">
-          Açılış stoğu: <span className="font-semibold">{formatCount(preview.openings)}</span> üründe yazılacak
-          {/* Tek depolu işletmede devir sessizce o depoya gidiyor (DAT-23); söyleniyor (T234). */}
-          {preview.openingDepot && preview.openings > 0 ? ` (depo: ${preview.openingDepot})` : ''}
-          {preview.skippedOpenings > 0 ? `, ${formatCount(preview.skippedOpenings)} üründe atlanacak` : ''}. Her
-          devir ayrı bir “Devir / açılış” hareketi olarak, alış fiyatıyla yazılır.
+          Mal kabulü: <span className="font-semibold">{formatCount(preview.receipt.rows)}</span> üründe Gelen
+          Miktar mevcut stoğa eklenecek
+          {preview.receipt.depot.kind === 'single' ? ` (depo: ${preview.receipt.depot.name})` : ''}.
+          {preview.receipt.depot.kind === 'multi'
+            ? ' İşletmede birden fazla depo var: hedef depo seçilmeden stok eklenemez.'
+            : ''}
+          {preview.repeatOf
+            ? ` Bu içerik daha önce uygulandı (“${preview.repeatOf.fileName}”); yeniden uygulanırsa stok ikinci kez eklenir.`
+            : ''}
         </p>
       ) : null}
 
@@ -547,14 +553,6 @@ function PreviewPanel({ preview, runId, onBegin, onRepreview }: PreviewSlot<Impo
             more={preview.roundedPriceRows - preview.roundings.length}
           />
         </>
-      ) : null}
-
-      {preview.warnings.length > 0 ? (
-        <NoteTable
-          title="Devri atlanacak satırlar"
-          rows={preview.warnings}
-          more={preview.skippedOpenings - preview.warnings.length}
-        />
       ) : null}
 
       {preview.errors.length > 0 ? (
@@ -1012,7 +1010,17 @@ function ResultPanel({
         <p className="text-sm text-ink-2">Fiyat güncellemesi kapalıydı: mevcut ürünlerin fiyatları değişmedi.</p>
       )}
 
-      {openings.written + openings.skipped + openings.failed > 0 ? (
+      {/* Stok adımı: mal kabulü (PRD-26) ya da eski kayıtta açılış stoğu. */}
+      {progress.receipt && openings.written + openings.failed > 0 ? (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <CountTile label="Stok eklendi" value={openings.written} tone="giris" />
+          <CountTile
+            label="Stok eklenemedi"
+            value={openings.failed}
+            tone={openings.failed > 0 ? 'kritik' : undefined}
+          />
+        </div>
+      ) : !progress.receipt && openings.written + openings.skipped + openings.failed > 0 ? (
         <div className="grid gap-3 sm:grid-cols-3">
           <CountTile label="Devir yazıldı" value={openings.written} tone="giris" />
           <CountTile label="Devir atlandı" value={openings.skipped} />

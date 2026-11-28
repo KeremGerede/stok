@@ -1379,8 +1379,11 @@ async function resolveProduct(tx: Tx, tenantId: string, productId: string | unde
  * göründüğü için ancak bir sonraki sayımda "kayıp" olarak ortaya çıkardı.
  *
  * Yabancı anahtar kiracıyı kontrol etmiyor (RLS'i atlar); kontrol burada.
+ *
+ * Mal kabulü aktarımı hedef depoyu onayda bu kuralla sabitliyor (PRD-26,
+ * `import-runs.ts`): ikinci bir "depo sayısı" kuralı kapıyla ayrışabilirdi.
  */
-async function resolveDepot(
+export async function resolveDepot(
   tx: Tx,
   tenantId: string,
   depotId: string | undefined,

@@ -370,8 +370,42 @@ export const ERROR_CODES = {
     // kurallarla sürmesi, kullanıcının görmediği fiyat davranışını uygulatırdı.
     // Dosyayı yeniden yüklemek gerekmiyor: ham satırlar kayıtta, PREVIEWED kayıt
     // yeniden önizlenebiliyor (`finalizeImportPreview`).
-    tr: () =>
-      'Bu önizleme uygulamanın önceki sürümüyle hazırlandı ve fiyat kuralları değişti. Önizlemeyi yenileyip yeniden onaylayın.',
+    // PRD-26 K1: devir planlı önizleme de eski; açılış stoğu dosyadan artık yazılmıyor.
+    tr: (d) =>
+      d.reason === 'OPENING'
+        ? 'Bu önizleme açılış stoğu (devir) içeriyor; açılış stoğu artık dosyadan yazılmıyor. Önizlemeyi yenileyin: stok eklemek için Gelen Miktar sütununu kullanın.'
+        : 'Bu önizleme uygulamanın önceki sürümüyle hazırlandı ve fiyat kuralları değişti. Önizlemeyi yenileyip yeniden onaylayın.',
+  },
+  IMPORT_RECEIPT_REPEAT_UNCONFIRMED: {
+    http: 409,
+    retryable: false,
+    // PRD-26 (PRD-18'in mal kabul kuralı): mal kabulü miktarı mevcut stoğa
+    // EKLİYOR; aynı içeriğin ikinci kez uygulanması stoğu ikiler. Yeni bir
+    // teslimat da olabilir, bu yüzden engel değil, sunucuda zorunlu açık onay.
+    tr: (d) =>
+      `Bu dosyanın içeriği daha önce mal kabul olarak uygulandı ("${d.fileName ?? '—'}"). Yeniden uygulanırsa miktarlar mevcut stoğa ikinci kez eklenir. Yeni bir teslimatsa onaylayarak devam edin.`,
+  },
+  IMPORT_RECEIPT_DEPOT_LOCKED: {
+    http: 409,
+    retryable: false,
+    // PRD-26: hedef depo onayda sabitleniyor. Aktarım sürerken değişseydi
+    // dosyanın bir kısmı bir depoya, kalanı başka depoya eklenirdi.
+    tr: () => 'Aktarım başladı; hedef depo artık değiştirilemez.',
+  },
+  IMPORT_RECEIPT_REQUIRES_RUN: {
+    http: 400,
+    retryable: false,
+    // Tek istekli eski yol (`commitImport`) aktarım kaydı taşımıyor: hareketin
+    // tekrar anahtarı ve aynı içerik onayı olmadan stok ikilenebilirdi.
+    tr: () => 'Gelen Miktar sütunu olan dosya yalnız aktarım ekranından aktarılabilir.',
+  },
+  IMPORT_RECEIPT_COLUMN_INVALID: {
+    http: 400,
+    retryable: false,
+    // PRD-26: yalnız okunmayan "Miktar" ya da "Adet" sütunu bilerek Gelen Miktar
+    // seçilebilir; mevcut stok ve envanter miktarı eklenecek miktar değildir.
+    tr: (d) =>
+      `"${d.header ?? '—'}" sütunu Gelen Miktar olarak seçilemez. Yalnız Miktar ya da Adet sütunu seçilebilir; dosyada Gelen Miktar sütunu varsa seçim gerekmez.`,
   },
   PRODUCT_CHANGED: {
     http: 409,

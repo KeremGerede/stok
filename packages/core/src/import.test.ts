@@ -763,16 +763,12 @@ describe('uygulama', () => {
     expect(result.errors[0]?.issues[0]?.message).toContain('barkodu')
   })
 
-  it('güncellemede ürün yazılıp barkod eklenemezse rapor bunu SÖYLÜYOR, devir denenmiyor (T247)', async () => {
+  it('güncellemede ürün yazılıp barkod eklenemezse rapor bunu SÖYLÜYOR (T247)', async () => {
     const sku = uniq('KY-')
-    // Ürün alış fiyatıyla açılıyor: mevcut üründe dosyanın alış fiyatı seçeneksiz
-    // kullanılmıyor (T224, PRC-16); devrin fiyatı üründe kayıtlı olan.
     await commitImport(boss, await preview(['Stok Kodu,Ürün Adı,Alış Fiyatı', `${sku},Eski Ad,5`]), opts)
     const taken = uniq('bc')
-    const plan = await preview([
-      'Stok Kodu,Ürün Adı,Barkod,Alış Fiyatı,Açılış Stoğu',
-      `${sku},Yeni Ad,${taken},5,10`,
-    ])
+    // Mal kabulü karşılığı (stok eklenmiyor) `receipt-import.test.ts`'te.
+    const plan = await preview(['Stok Kodu,Ürün Adı,Barkod,Alış Fiyatı', `${sku},Yeni Ad,${taken},5`])
     expect(plan.rows[0]!.action).toBe('update')
     // Önizlemeden sonra barkod başka ürüne veriliyor.
     await commitImport(boss, await preview(['Stok Kodu,Ürün Adı,Barkod', `${uniq('KY-')},Araya Giren,${taken}`]), opts)
@@ -782,13 +778,10 @@ describe('uygulama', () => {
     expect(result.failed).toBe(1)
     const message = result.errors[0]!.issues[0]!.message
     expect(message.startsWith('Ürün bilgisi güncellendi; barkod eklenemedi:')).toBe(true)
-    expect(message.endsWith('Devir yazılmadı.')).toBe(true)
 
     const row = (await listStock(boss, { search: sku }, opts)).rows[0]!
     expect(row.name).toBe('Yeni Ad')
-    // Devir yazılmadı: stok yok, barkodu alan ürüne de girmedi.
     expect(row.qty).toBe(0)
-    expect(result.openings.written).toBe(0)
   })
 
   it('çalışan uygulayamıyor', async () => {

@@ -23,7 +23,6 @@ import {
   pgErrorCode,
   productBarcodes,
   products,
-  stockMovements,
   withTenant,
 } from '@stok/db'
 import { and, eq, inArray, isNull } from 'drizzle-orm'
@@ -35,6 +34,7 @@ import {
   IMPORT_CELL_LIMIT,
   IMPORT_FIELDS,
   type ImportField,
+  OPENING_HEADERS,
   type ParsedFile,
   type ParsedRow,
   type RawRow,
@@ -136,11 +136,12 @@ export interface PreviewRow {
    */
   productVersion?: string
   /**
-   * Yazılacak açılış stoğu (T128). Fiyat ve barkod önizlemede çözülüyor;
-   * karar yine de yazma anında `createMovement`'ta veriliyor.
+   * ESKİ SÜRÜMÜN açılış stoğu planı (T128). Önizleme artık devir planlamıyor
+   * (PRD-26, K1); yalnız yeni sürümden önce BAŞLAMIŞ kayıtların satırlarında
+   * var ve o satırlar eski yolla (`writeOpening`) bitiyor.
    */
   opening?: OpeningPlan
-  /** Hata DEĞİL, satır yine işlenir: "devir atlanacak: üründe hareket var". */
+  /** Eski sürümün devir uyarıları ("devir atlanacak"); yeni önizleme üretmiyor. */
   warnings?: string[]
   /**
    * Kuruşa yuvarlanan fiyat hücreleri (PRC-15): dosyadaki değer ve kaydedilecek
@@ -216,8 +217,11 @@ export interface ImportPreview {
   counts: { create: number; update: number; error: number }
   /** Dosya düzeyi uyarılar (okunmayan "Miktar" sütunu gibi). */
   notices: string[]
-  /** Tek depolu işletmede devrin yazılacağı depo (T234); depo yoksa ya da çoksa yok. */
-  openingDepot?: string
+  /**
+   * Gelen Miktar sütunu varsa, depo seçilmezse stoğun ekleneceği yer (PRD-26):
+   * depo yok (atanmamış), tek depo (adıyla) ya da çok depo (seçim zorunlu).
+   */
+  receiptDepot?: ImplicitDepot
 }
 
 /**
@@ -325,17 +329,18 @@ export async function previewImport(
   const barcodes = [...new Set(file.rows.map((r) => r.cells.barcode?.trim()).filter(Boolean))] as string[]
   const { products: existing, barcodeOwners } = await findExistingProducts(actor, skus, barcodes, options)
 
-  // Devrin deposu (T234): yazma kapısının kuralıyla, yalnız devir sütunu varsa.
-  const depot: ImplicitDepot = file.columns.includes('openingQty')
+  // Mal kabulünün deposu (PRD-26): depo seçilmezse yazma kapısının kuralı
+  // (`implicitDepot`, DAT-23); yalnız Gelen Miktar sütunu varsa. Karar yine
+  // onayda: depo orada seçiliyor ya da sabitleniyor.
+  const receiptDepot: ImplicitDepot | undefined = file.columns.includes('receiptQty')
     ? await implicitDepot(actor, options)
-    : { kind: 'none' }
+    : undefined
 
   const ctx: RowContext = {
     existing,
     barcodeOwners,
     sharedBarcodes: barcodesOnSeveralSkus(file.rows),
     seen: new Map(),
-    depot,
     prices,
   }
   const rows: PreviewRow[] = file.rows.map((raw) => evaluateRow(raw, file, ctx))
@@ -352,8 +357,9 @@ export async function previewImport(
       file.columns,
       file.unreadColumns ?? [],
       file.duplicateColumns ?? [],
+      file.receiptQtyHeader,
     ),
-    ...(depot.kind === 'single' ? { openingDepot: depot.name } : {}),
+    ...(receiptDepot ? { receiptDepot } : {}),
   }
 }
 
@@ -366,7 +372,6 @@ interface RowContext {
   sharedBarcodes: Set<string>
   /** Dosya içi mükerrer stok kodu: kod → ilk satır numarası. */
   seen: Map<string, number>
-  depot: ImplicitDepot
   prices: PriceUpdateOptions
 }
 
@@ -411,6 +416,7 @@ export function importNotices(
   columns: readonly ImportField[],
   unreadColumns: readonly string[] = [],
   duplicateColumns: readonly string[] = [],
+  receiptQtyHeader?: string,
 ): string[] {
   const notices: string[] = []
   // T247: okunmayan sütun SESSİZCE atlanıyordu. Fiyat sütunu farklı adlıysa
@@ -428,13 +434,29 @@ export function importNotices(
   for (const header of duplicateColumns) {
     notices.push(`"${header}" sütunu okunmadı: aynı bilgi dosyada daha önceki bir sütunda var, yalnız ilki okunur.`)
   }
-  notices.push(...ignoredQtyColumns.map((header) =>
-    // ERP envanter çıktısının miktarı deponun toplamı; ürün aktarımının tek
-    // depolu devri değil. Doğru yol envanter ekranı, sütunu yeniden adlandırmak değil.
-    normalizeHeader(header) === 'envanter miktari'
-      ? `"${header}" sütunu okunmadı. Depo bazında stok girmek için Stok → Envanteri güncelle ekranını kullanın.`
-      : `"${header}" sütunu açılış stoğu olarak okunmadı. Açılış stoğu girmek için sütunun adı "Açılış Stoğu" olmalı.`,
-  ))
+  if (receiptQtyHeader) {
+    notices.push(`"${receiptQtyHeader}" sütunu sizin seçiminizle Gelen Miktar olarak okunuyor: miktarlar mevcut stoğa eklenecek.`)
+  }
+  notices.push(...ignoredQtyColumns.map((header) => {
+    const key = normalizeHeader(header)
+    // ERP envanter çıktısının miktarı deponun toplamı; mevcut stoğa eklenecek
+    // miktar değil. Doğru yol envanter ekranı, sütunu yeniden adlandırmak değil.
+    if (key === 'envanter miktari') {
+      return `"${header}" sütunu okunmadı. Depo bazında stok girmek için Stok → Envanteri güncelle ekranını kullanın.`
+    }
+    // PRD-26 K1: devir dosyadan artık yazılmıyor; iki yol var, ikisi de söyleniyor.
+    if (OPENING_HEADERS.includes(key)) {
+      return `"${header}" sütunu okunmadı: açılış stoğu artık dosyadan yazılmıyor. Mevcut stoğa eklemek için sütunun adı "Gelen Miktar" olmalı; stoğu dosyadaki sayıya eşitlemek için Stok → Envanteri güncelle ekranını kullanın.`
+    }
+    return `"${header}" sütunu Gelen Miktar olarak okunmadı. Mevcut stoğa eklemek için sütunun adı "Gelen Miktar" olmalı ya da bu sütun bilerek Gelen Miktar olarak seçilmeli.`
+  }))
+  // PRD-26: mal kabulü yalnız dosyadaki satırlara ekliyor; kullanıcı "dosyada
+  // yoksa sıfırlanır" ya da "boş hücre 0 yazar" sanmasın.
+  if (columns.includes('receiptQty')) {
+    notices.push(
+      'Gelen Miktar mevcut stoğa eklenir. Boş ya da 0 olan satırda ve dosyada olmayan ürünlerde stok değişmez.',
+    )
+  }
   // PRC-14, DAT-28: kural eskiden tersiydi (boş hücre değeri silerdi). Söylenmezse
   // kullanıcı dosyadaki boş hücreyle bir değeri silmeye çalışıp sessizce başarısız olur.
   const kept = KEEP_ON_EMPTY.filter((f) => columns.includes(f)).map((f) => COLUMN_LABELS[f])
@@ -447,7 +469,7 @@ export function importNotices(
 }
 
 function evaluateRow(raw: RawRow, file: ParsedFile, ctx: RowContext): PreviewRow {
-  const { existing, seen, depot } = ctx
+  const { existing, seen } = ctx
   const issues: ImportIssue[] = []
   const sku = raw.cells.sku?.trim() ?? ''
   const name = raw.cells.name?.trim() ?? ''
@@ -457,7 +479,9 @@ function evaluateRow(raw: RawRow, file: ParsedFile, ctx: RowContext): PreviewRow
   const roundedPrices: NonNullable<PreviewRow['roundedPrices']> = []
 
   if (sku === '') push('sku', 'Stok kodu boş')
-  if (name === '') push('name', 'Ürün adı boş')
+  // BOŞ AD yalnız YENİ üründe hata (PRD-26): mevcut üründe boş hücre "dokunma"
+  // (DAT-28 ile aynı kural). Eskiden boş ad güncellemeyi de reddediyordu.
+  if (name === '' && !existing.has(sku)) push('name', 'Ürün adı boş')
 
   // DOSYA İÇİ MÜKERRER. Yakalanmasaydı ikinci satır birinciyi sessizce
   // ezerdi ve kullanıcı hangi fiyatın kaydedildiğini asla bilemezdi.
@@ -561,18 +585,18 @@ function evaluateRow(raw: RawRow, file: ParsedFile, ctx: RowContext): PreviewRow
     push('qtyMultiplier', numberIssue(raw.cells.qtyMultiplier ?? '', 'Sayı olarak okunamadı'))
   } else if (multiplier !== undefined) data.qtyMultiplier = multiplier
 
-  if (file.columns.includes('openingQty')) {
-    const opening = parseTurkishNumber(raw.cells.openingQty ?? '')
-    // Boş ya da 0: devir yok. Hata değil; dosyaların çoğunda boş hücre olur.
-    if (opening !== undefined && opening !== 0) {
-      if (Number.isNaN(opening)) {
-        push('openingQty', numberIssue(raw.cells.openingQty ?? '', 'Açılış stoğu sayı olarak okunamadı'))
-      }
-      else if (opening < 0) push('openingQty', 'Açılış stoğu sıfırdan büyük olmalı')
+  if (file.columns.includes('receiptQty')) {
+    const cell = raw.cells.receiptQty ?? ''
+    const received = parseTurkishNumber(cell)
+    // Boş ya da 0: eklenecek bir şey yok, stok değişmiyor. 0 "boş" sayılmıyor,
+    // ama sıfır eklemek de hiçbir şeyi değiştirmiyor; hata değil.
+    if (received !== undefined && received !== 0) {
+      if (Number.isNaN(received)) push('receiptQty', numberIssue(cell, 'Gelen miktar sayı olarak okunamadı'))
+      else if (received < 0) push('receiptQty', 'Gelen miktar sıfırdan büyük olmalı; stok düşürmek için Giriş / Çıkış ekranını kullanın')
       else {
-        const checked = qtySchema.safeParse(opening)
-        if (checked.success) data.openingQty = opening
-        else push('openingQty', checked.error.issues[0]?.message ?? 'Açılış stoğu geçersiz')
+        const checked = qtySchema.safeParse(received)
+        if (checked.success) data.receiptQty = received
+        else push('receiptQty', checked.error.issues[0]?.message ?? 'Gelen miktar geçersiz')
       }
     }
   }
@@ -620,52 +644,14 @@ function evaluateRow(raw: RawRow, file: ParsedFile, ctx: RowContext): PreviewRow
     push('qtyMultiplier', ADET_MULTIPLIER_MESSAGE)
   }
 
-  // AÇILIŞ STOĞU (T128). Şartlar yalnız devir yazılacak satırda aranıyor:
-  // devirsiz satır ve normal ürün aktarımı bu yüzden asla reddedilmiyor.
-  const warnings: string[] = []
-  let opening: OpeningPlan | undefined
-  if (data.openingQty !== undefined) {
-    const qty = data.openingQty
-    // Erken uyarı; karar yazma anında `createMovement`'ta (T130).
-    if (!qtyFitsUnit(qty, productUnit)) {
-      push('openingQty', 'Bu ürün adetle sayılıyor; açılış stoğu tam sayı olmalı')
+  // GELEN MİKTAR (PRD-26). Erken uyarılar; karar yazma anında `createMovement`'ta
+  // (birim hassasiyeti T130, arşiv). Önizlemede söylenmeseydi ürün güncellenip
+  // stok eklenmez, kullanıcı bunu ancak raporda görürdü.
+  if (data.receiptQty !== undefined) {
+    if (!qtyFitsUnit(data.receiptQty, productUnit)) {
+      push('receiptQty', 'Bu ürün adetle sayılıyor; gelen miktar tam sayı olmalı')
     }
-
-    // PRC-05: devir fiyatsız yazılamaz. Satırda KULLANILACAK Alış Fiyatı varsa
-    // o; sütun yoksa, hücre boşsa (PRC-14) ya da mevcut üründe alış fiyatı
-    // güncellemesi kapalıysa (PRC-16) üründe kayıtlı fiyat. Seçilmemiş dosya
-    // fiyatı devre de girmiyor: girseydi ürünün liste fiyatından saparak sebep
-    // isteyecek (PRC-03) ve kullanıcının seçmediği bir fiyat deftere yazılacaktı.
-    const unitPrice =
-      data.purchasePrice !== undefined ? data.purchasePrice : (existingProduct?.purchasePrice ?? null)
-    const skipped = Boolean(existingProduct?.hasMovements) || depot.kind === 'multi'
-    const unselectedPurchase = isUpdate && !ctx.prices.updatePurchasePrices && file.columns.includes('purchasePrice')
-    if (unitPrice === null && !(unselectedPurchase && skipped)) {
-      push(
-        'openingQty',
-        unselectedPurchase
-          ? 'Açılış stoğu için üründe kayıtlı alış fiyatı yok; dosyadaki alış fiyatını kullanmak için alış fiyatı güncellemesini açın'
-          : 'Açılış stoğu için alış fiyatı gerekli (Alış Fiyatı sütunu ya da üründe kayıtlı)',
-      )
-    }
-
-    // Tekli barkod varsa devir onunla (bugünkü yol, hareket barkodu kayda
-    // geçiriyor); yoksa ürün kimliğiyle (`writeOpening`). Eskiden tekli barkodu
-    // olmayan satırda plan hiç kurulmuyordu: barkodsuz yeni satırda hata da
-    // çıkmıyor, devir sessizce düşüyordu (T228).
-    const rowHasUnitBarcode =
-      barcode !== '' && (data.barcodeKind ?? 'UNIT') === 'UNIT' && (data.qtyMultiplier ?? 1) === 1
-    const openingBarcode = rowHasUnitBarcode ? barcode : (existingProduct?.unitBarcode ?? undefined)
-
-    if (existingProduct?.hasMovements) {
-      warnings.push('Devir atlanacak: üründe hareket var; ürün bilgisi güncellenecek')
-    }
-    if (depot.kind === 'multi') {
-      warnings.push(`Devir atlanacak: ${MULTI_DEPOT_OPENING_MESSAGE}; ürün ${isUpdate ? 'güncellenecek' : 'eklenecek'}`)
-    }
-    if (unitPrice !== null) {
-      opening = { qty, unit: productUnit, ...(openingBarcode ? { barcode: openingBarcode } : {}), unitPrice }
-    }
+    if (existingProduct?.archived) push('receiptQty', 'Ürün arşivlenmiş; stok eklenmez')
   }
 
   // Şema doğrulaması: kayıt sırasında patlayacak her şey burada da patlasın.
@@ -701,8 +687,6 @@ function evaluateRow(raw: RawRow, file: ParsedFile, ctx: RowContext): PreviewRow
     issues: [],
     data,
     ...(productId ? { productId, productVersion: existingProduct!.version } : {}),
-    ...(opening ? { opening } : {}),
-    ...(warnings.length > 0 ? { warnings } : {}),
     ...(roundedPrices.length > 0 ? { roundedPrices } : {}),
     ...(priceChanges.length > 0 ? { priceChanges } : {}),
     ...(unappliedPriceFields.length > 0 ? { unappliedPriceFields } : {}),
@@ -756,7 +740,8 @@ function checkUpdate(data: ParsedRow) {
  * seçeneği açıksa (PRC-16); varsayılan kapalı: çağıran unutursa fiyat yazılmıyor.
  */
 function updatePatch(data: ParsedRow, prices: PriceUpdateOptions = NO_PRICE_UPDATES): Record<string, unknown> {
-  const patch: Record<string, unknown> = { name: data.name }
+  // Boş ad mevcut adı koruyor (PRD-26; önizleme boş adı yalnız yeni üründe reddediyor).
+  const patch: Record<string, unknown> = data.name !== '' ? { name: data.name } : {}
   if (data.unit !== undefined) patch.unit = data.unit
   if (data.category !== undefined) patch.category = data.category
   if (data.brand !== undefined) patch.brand = data.brand
@@ -779,17 +764,14 @@ function labelForPath(path: string): string {
 interface ExistingProduct {
   id: string
   unit: Unit
-  purchasePrice: number | null
   /**
    * Kayıtlı fiyatlar kuruş olarak (T224): "değişecek mi" kesin tamsayıyla
    * karşılaştırılıyor; veritabanının `numeric` metninden, kayan noktadan değil (INV-8).
    */
   purchaseCents: bigint | null
   saleCents: bigint | null
-  /** Aktif, çarpanı 1 olan bir barkod; yoksa null. */
-  unitBarcode: string | null
-  /** Önizleme için danışma bilgisi; yazma anındaki karar kilit altında. */
-  hasMovements: boolean
+  /** Arşivli ürüne stok eklenmiyor (PRD-26); önizleme bunu baştan söylüyor. */
+  archived: boolean
   /** Satırın PostgreSQL sürümü (`xmin`), önizleme anında (T171, K3; `PRODUCT_VERSION`). */
   version: string
 }
@@ -814,11 +796,9 @@ async function findExistingProducts(
 }> {
   if (skus.length === 0) return { products: new Map(), barcodeOwners: new Map() }
 
-  // Toplu sorgular, satır başına sorgu değil. Korelasyonlu alt sorgu
-  // denendi ve dış tabloya referans nitelenmeden basıldığı için alt sorgunun
-  // kendi sütununa çözülüyordu: tekli barkod hiç bulunmuyordu. Tipli
-  // sorgu kurucusu bu sınıf hatayı kapatıyor.
-  const { rows, unitBarcodes, moved, owners } = await withTenant(
+  // Toplu sorgular, satır başına sorgu değil. Devrin tekli barkodu ve "üründe
+  // hareket var mı" bilgisi artık okunmuyor: devir dosyadan planlanmıyor (PRD-26).
+  const { rows, owners } = await withTenant(
     actor.tenantId,
     async (tx) => {
       // Dosyadaki barkodların aktif sahipleri (T247): çakışma önizlemede
@@ -847,42 +827,16 @@ async function findExistingProducts(
           unit: products.unit,
           purchasePrice: products.purchasePrice,
           salePrice: products.salePrice,
+          archivedAt: products.archivedAt,
           version: PRODUCT_VERSION,
         })
         .from(products)
         .where(and(eq(products.tenantId, actor.tenantId), inArray(products.sku, skus)))
-      const ids = rows.map((r) => r.id)
-      if (ids.length === 0) return { rows, unitBarcodes: [], moved: [], owners }
-
-      const unitBarcodes = await tx
-        .select({ productId: productBarcodes.productId, barcode: productBarcodes.barcode })
-        .from(productBarcodes)
-        .where(
-          and(
-            eq(productBarcodes.tenantId, actor.tenantId),
-            inArray(productBarcodes.productId, ids),
-            isNull(productBarcodes.archivedAt),
-            eq(productBarcodes.qtyMultiplier, '1'),
-          ),
-        )
-        .orderBy(productBarcodes.barcode)
-      const moved = await tx
-        .selectDistinct({ productId: stockMovements.productId })
-        .from(stockMovements)
-        .where(
-          and(eq(stockMovements.tenantId, actor.tenantId), inArray(stockMovements.productId, ids)),
-        )
-      return { rows, unitBarcodes, moved, owners }
+      return { rows, owners }
     },
     options.db,
   )
   const barcodeOwners = new Map(owners.map((o) => [o.barcode, { productId: o.productId, sku: o.sku }]))
-
-  const firstUnitBarcode = new Map<string, string>()
-  for (const b of unitBarcodes) {
-    if (!firstUnitBarcode.has(b.productId)) firstUnitBarcode.set(b.productId, b.barcode)
-  }
-  const hasMovements = new Set(moved.map((m) => m.productId))
 
   const bySku = new Map(
     rows.map((r) => [
@@ -890,11 +844,9 @@ async function findExistingProducts(
       {
         id: r.id,
         unit: r.unit as Unit,
-        purchasePrice: r.purchasePrice === null ? null : Number(r.purchasePrice),
         purchaseCents: numericCents(r.purchasePrice),
         saleCents: numericCents(r.salePrice),
-        unitBarcode: firstUnitBarcode.get(r.id) ?? null,
-        hasMovements: hasMovements.has(r.id),
+        archived: r.archivedAt !== null,
         version: r.version,
       },
     ]),
@@ -962,6 +914,12 @@ export async function commitImport(
 ): Promise<CommitResult> {
   requirePermission(actor, 'product:create')
   requirePermission(actor, 'barcode:create')
+  // Mal kabulü (PRD-26) yalnız aktarım kaydıyla: hareketin tekrar anahtarı ve
+  // aynı içerik onayı kayda bağlı. Bu yol satırları sessizce stoksuz yazsaydı
+  // kullanıcı stoğun eklendiğini sanırdı.
+  if (preview.rows.some((r) => r.data?.receiptQty !== undefined)) {
+    throw new AppError('IMPORT_RECEIPT_REQUIRES_RUN', 'receipt rows need an import run')
+  }
 
   const result: CommitResult = {
     created: 0,
@@ -1013,7 +971,14 @@ const OPENING_COUNTER = { WRITTEN: 'written', SKIPPED: 'skipped', FAILED: 'faile
  */
 export type RowVerdict =
   | { retry: true }
-  | { retry: false; status?: 'DONE' | 'UNCERTAIN'; message?: string; productId?: string }
+  | {
+      retry: false
+      status?: 'DONE' | 'UNCERTAIN'
+      message?: string
+      productId?: string
+      /** Stok adımının KANITLANAN sonucu (mal kabulünde hareket var ya da yok). */
+      opening?: ImportOpeningOutcome
+    }
 
 /** Tek satırın uygulanmasının sonucu. Toplu aktarım kaydı (T171) bunu satıra yazıyor. */
 export interface RowOutcome {
@@ -1022,9 +987,39 @@ export interface RowOutcome {
   productId?: string
   /** Ürün yazılamadıysa nedeni. */
   message?: string
-  /** Açılış stoğu planlıysa sonucu; ürün yazılamadıysa yok (denenmedi). */
+  /**
+   * Stok adımının sonucu: mal kabulü (PRD-26) ya da eski kayıtlarda açılış stoğu.
+   * Satırda `opening_outcome` sütununa yazılıyor; ürün yazılamadıysa yok (denenmedi).
+   */
   opening?: { outcome: ImportOpeningOutcome; message?: string }
 }
+
+/** Onayda satır verisine yazılan hedef depo (PRD-26); deposuz işletmede yok. */
+export type ReceiptRowData = ParsedRow & { receiptDepotId?: string }
+
+/**
+ * Mal kabulü hareketinin idempotency anahtarı: UUID v5, ad `aktarım:satır`.
+ * Aynı satır iki kez işlenirse (kesinti sonrası yeniden deneme, iki işleyici)
+ * ikinci hareket yazılmıyor (INV-6). Yeni bir aktarım yeni anahtarlar alıyor:
+ * aynı içeriği yeniden uygulamak bu yüzden sunucuda açık onay istiyor.
+ *
+ * AD ALANI DEĞİŞMEZ: değişirse yarıda kalmış bir aktarımın yazılmış satırları
+ * tanınmaz ve stok ikinci kez eklenebilir.
+ */
+const RECEIPT_KEY_NAMESPACE = '9d2e6b47-3c81-4f5a-b0e7-6a1c4d8f2e93'
+
+export function receiptKey(runId: string, rowNumber: number): string {
+  return uuidV5(`${runId}:${rowNumber}`, RECEIPT_KEY_NAMESPACE)
+}
+
+const RECEIPT_NOTE = 'Toplu mal kabul (dosya aktarımı)'
+
+/**
+ * Stoğu eklenemeyen satırın yönlendirmesi. "Dosyayı yeniden yükleyin" DENMİYOR:
+ * mal kabulü ekliyor, yeniden yükleme eklenmiş satırları ikinci kez ekler.
+ */
+export const RECEIPT_RETRY_HINT =
+  'Bu ürünün stoğunu Giriş / Çıkış ekranından ekleyin; dosyanın tamamını yeniden yüklemek diğer satırları ikinci kez ekler.'
 
 export interface ApplyRowOptions extends Omit<ImportOptions, 'priceUpdates'> {
   /**
@@ -1109,8 +1104,82 @@ export async function applyRow(
     return { status: conflict ? 'CONFLICT' : 'FAILED', message: messageOf(err) }
   }
 
+  if (data.receiptQty !== undefined) {
+    return { status: 'DONE', productId, opening: await writeReceipt(actor, row, productId, options) }
+  }
+  // Yalnız yeni sürümden önce başlamış kayıtların satırları (PRD-26, K1).
   if (!row.opening) return { status: 'DONE', productId }
   return { status: 'DONE', productId, opening: await writeOpening(actor, row, row.opening, productId, options) }
+}
+
+/**
+ * MAL KABULÜ (PRD-26): gelen miktarı TEK YAZMA KAPISINDAN `PURCHASE` olarak
+ * ekler; depo, kilit, birim hassasiyeti ve idempotency `createMovement`'ta.
+ * Ürün yazımından SONRA çağrılıyor: satır ürün yazımıyla başlamış sayılıyor,
+ * stok adımı burada tamamlanıyor ya da sonucu söyleniyor.
+ *
+ * FİYAT (K7): hareketin birim fiyatı ürün adımından SONRAKİ alış fiyatı, yani
+ * seçenek açıksa dosyadaki yeni fiyat, kapalıysa üründe kayıtlı fiyat. Seçilmemiş
+ * dosya fiyatı deftere girmiyor: girseydi liste fiyatından saparak sebep isteyecek
+ * (PRC-03) ve kullanıcının seçmediği bir fiyat deftere yazılacaktı. Fiyat yoksa
+ * hareket fiyatsız (`PURCHASE`'ta fiyat zorunlu değil). Envanter değeri ürünün
+ * alış fiyatından hesaplanıyor (PRC-12), hareketin fiyatından değil.
+ *
+ * KİRA: hareket de kiraya bağlı (`leaseGuard`, T254). Kira ürün yazıldıktan sonra
+ * kaybedildiyse satır işlenmemiş sayılamaz (ürün değişti); stok sonucu FAILED ve
+ * mesaj bunu söylüyor. Hiçbir hatayı dışarı atmıyor.
+ */
+async function writeReceipt(
+  actor: Actor,
+  row: PreviewRow,
+  productId: string,
+  options: ApplyRowOptions,
+): Promise<NonNullable<RowOutcome['opening']>> {
+  const done = row.action === 'create' ? 'Ürün eklendi' : 'Ürün güncellendi'
+  const data = row.data as ReceiptRowData
+  const failed = (reason: string) => ({ outcome: 'FAILED' as const, message: `${done}; ${reason}. ${RECEIPT_RETRY_HINT}` })
+  if (!options.importRunId) {
+    return failed(`stok eklenmedi: ${messageOf(new AppError('IMPORT_RECEIPT_REQUIRES_RUN', 'no import run'))}`)
+  }
+  const guard = leaseGuard(options.priceGrant, options.importRunId)
+  try {
+    const unitPrice = await purchasePriceOf(actor, productId, options.db)
+    await createMovement(
+      actor,
+      {
+        idempotencyKey: receiptKey(options.importRunId, row.rowNumber),
+        productId,
+        qty: data.receiptQty,
+        reason: 'PURCHASE',
+        ...(unitPrice !== null ? { unitPrice } : {}),
+        ...(data.receiptDepotId ? { depotId: data.receiptDepotId } : {}),
+        note: RECEIPT_NOTE,
+        clientCreatedAt: new Date().toISOString(),
+      },
+      { db: options.db, importRunId: options.importRunId, ...(guard ? { guard } : {}) },
+    )
+    // Aynı anahtarla yazılmış hareket (`duplicate`) de bu satırın kendi hareketi.
+    return { outcome: 'WRITTEN' }
+  } catch (err) {
+    if (err instanceof AppError && err.code === 'IMPORT_RUN_LEASE_LOST') {
+      return failed('aktarım durdurulduğu için stok eklenmedi')
+    }
+    return failed(`stok eklenmedi: ${messageOf(err)}`)
+  }
+}
+
+/** Ürünün ŞU ANKİ alış fiyatı: hareket liste fiyatıyla aynı değeri taşısın (sapma yok). */
+async function purchasePriceOf(actor: Actor, productId: string, db?: Db): Promise<number | null> {
+  const [row] = await withTenant(
+    actor.tenantId,
+    (tx) =>
+      tx
+        .select({ purchasePrice: products.purchasePrice })
+        .from(products)
+        .where(and(eq(products.tenantId, actor.tenantId), eq(products.id, productId))),
+    db,
+  )
+  return row?.purchasePrice == null ? null : Number(row.purchasePrice)
 }
 
 /**
@@ -1208,7 +1277,7 @@ async function attachOrExplain(
     return {
       status: taken && options.checkVersion ? 'CONFLICT' : 'FAILED',
       productId: row.productId!,
-      message: `Ürün bilgisi güncellendi; barkod eklenemedi: ${messageOf(err)}${row.opening ? ' Devir yazılmadı.' : ''}`,
+      message: `Ürün bilgisi güncellendi; barkod eklenemedi: ${messageOf(err)}${row.opening ? ' Devir yazılmadı.' : ''}${row.data?.receiptQty !== undefined ? ` Stok eklenmedi. ${RECEIPT_RETRY_HINT}` : ''}`,
     }
   }
 }
@@ -1275,9 +1344,9 @@ export function templateRows(): Record<string, string | number>[] {
       Barkod: '8690000000011',
       'Barkod Türü': 'Tekli',
       'Koli İçi Adet': 1,
-      // Devir ürünün biriminde (adet tam sayı) ve Alış Fiyatı'yla yazılıyor.
-      // Koli satırında boş: devir tekli barkodla yazılır (T128).
-      'Açılış Stoğu': 120,
+      // Mal kabulü (PRD-26): mevcut stoğa eklenir, ürünün biriminde (adet tam
+      // sayı). Boş hücre stoğu değiştirmez (ikinci örnek satır).
+      'Gelen Miktar': 120,
       'Görsel URL': 'https://ornek-tedarikci.com/gorseller/kal-001.jpg',
     },
     {

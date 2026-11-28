@@ -4,12 +4,14 @@ Yalnız BUGÜNÜN gerçeği. Her merge'te ya da durum değiştiğinde güncellen
 satırlar silinir (tarihçe git'te). Ayrıntı yazılmaz: işler → `TODOS.md`,
 kararlar → `DECISIONS.md`, model → `PROJECT_BRAIN.md`.
 
-**Tarih:** 2026-11-27 · **Depo:** `KeremGerede/stok` (eski adres `asadexa/stok` GitHub'da
+**Tarih:** 2026-11-28 · **Depo:** `KeremGerede/stok` (eski adres `asadexa/stok` GitHub'da
 yönlendiriliyor) · **Çalışma branch'i:** `development` · **Kararlı dal:** `main` (varsayılan dal).
 `main` = `bf99ae7` (PR #22, T248, merge commit; CI #136 yeşil). `development`, `main`'in önünde:
 T249 Dilim 1–4 (`bfdde11`, `ea568e3`, `5cf4b3f`, `1b70fac`; CI #143 yeşil), T204 (`5d64af7`),
-T224 Dilim 1–3 (`94dee2e`, `839d680`, `39b0391`; son CI #152 yeşil) ve belge senkronu
-commit'leri; `main` PR'ı ayrı onay bekliyor. Dal modeli `OPS-13`: `master` fast-forward ile ilerletilip `main` olarak yeniden
+T224 Dilim 1–3 (`94dee2e`, `839d680`, `39b0391`; CI #152 yeşil), `PRD-26` Dilim 0 (T254,
+`0de4558`; CI #154 yeşil) ve belge senkronu commit'leri; `main` PR'ı ayrı onay bekliyor.
+**Çalışma ağacında commit'lenmemiş iş:** `PRD-26` Dilim 1 (Mal Kabul çekirdeği); BUILD bitti,
+yerel kapılar yeşil, commit onayı bekliyor; kanıt TODOS T224'te. Dal modeli `OPS-13`: `master` fast-forward ile ilerletilip `main` olarak yeniden
 adlandırıldı; `development` → `main` PR'ları merge commit ile birleşir. Ruleset'ler: `main` PR, üç zorunlu CI işi, silme ve force-push yasağı; `development`
 silme ve force-push yasağı; `backup/*` silme ve force-push yasağı. Yedek dallar
 `backup/master-pre-migration` (`dac05ff`) ve `backup/development-pre-migration` (`5199069`).
@@ -229,8 +231,15 @@ bekleyen yok. Çok depo ve Envanteri Güncelle (F-15) manuel kabul testinde kabu
 - **Fiyat geçmişi ve dosyadan fiyat güncellemesi (T224, F-16)**: yalnız `development`'ta.
   Dilim 1 (geçmiş çekirdeği) `94dee2e`, CI #149. Dilim 2 (ürün aktarımı çekirdeği, migration
   0018) `839d680`, CI #150. Dilim 3 (Ürün Toplu Aktarma ekranında fiyat kutuları, önizleme, modal
-  onay, sonuç sayıları) `39b0391`, CI #152 (1.552/1.552 test, E2E 57/57). Envanteri Güncelle'de fiyat (Dilim 4) ve
-  geçmiş ekranı (Dilim 5) yok. `main` PR'ı ve deploy ayrı onayla.
+  onay, sonuç sayıları) `39b0391`, CI #152 (1.552/1.552 test, E2E 57/57). Geçmiş ekranı (Dilim 5)
+  ertelendi. `main` PR'ı ve deploy ayrı onayla.
+- **Dosya aktarımının sadeleştirilmesi (`PRD-26`, T224)**: iki işlem türü (Mal Kabul, Envanteri
+  Güncelle), tek ekran. Dilim 0 (`createMovement` kira kontrolü, T254) `0de4558`, CI #154
+  (1.562/1.562 test, E2E 57/57). Dilim 1 (Mal Kabul çekirdeği: Gelen Miktar mevcut stoğa
+  `PURCHASE` olarak, hedef depo, aynı içerik onayı; dosyadan devir yok) çalışma ağacında, commit
+  bekliyor: yerelde 1.548/1.549 test (yalnız T207), E2E 56/56. Bugünkü ekran hedef depo ve aynı
+  içerik onayı gönderemiyor (Dilim 3). Dilim 2 (Envanteri Güncelle), Dilim 3 (tek ekran) ve Dilim 4
+  (belgeler) başlamadı.
 - **Ürün görseli**: yalnız URL; yükleme yok (T136).
 - **Kritik stok**: yalnız e-posta, push yok.
 - **Konum yönetimi**: arayüz yok.

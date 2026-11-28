@@ -3,13 +3,13 @@ import { type Page, expect, test } from '@playwright/test'
 /**
  * ============================================================================
  * T221 — STOK LİSTESİNDE "DEPOYA ATAMA BEKLİYOR" ROZETİ VE SÜZGECİ
- * T234 — ÇOK DEPOLU İŞLETMEDE ÜRÜN AKTARIMI ÖNİZLEMESİ
  *
  * Sınanan: deposuz işletmede süzgeç kutusu ve rozet yok; depolu işletmede eski
  * stoklu ürün rozetle ve süzgeçle bulunuyor, yönetici ve çalışan yetkisine
- * uygun açıklamayı görüyor; çok depolu işletmede devirli ürün dosyasının
- * önizlemesi devri "atlanacak" sayıyor, sonuç "Devir atlandı" diyor. Kural
- * ayrıntıları core'da (`awaiting-assignment.test.ts`, `opening-import.test.ts`).
+ * uygun açıklamayı görüyor. Kural ayrıntıları core'da (`awaiting-assignment.test.ts`).
+ * T234'ün çok depoda devir senaryosu kalktı: devir dosyadan artık yazılmıyor
+ * (PRD-26, K1). Çok depoda mal kabulü core'da (`inventory-runs.test.ts`,
+ * `receipt-import.test.ts`); depo seçim ekranının E2E'si Dilim 3'te.
  *
  * Depolu kısım DEPO AÇIYOR (envanter dosyasıyla): t219/t220/t223 gibi yalnız
  * izole veritabanında (`E2E_IZOLE_DB=1`) ya da CI'da, Demir işletmesinde (T150).
@@ -102,31 +102,5 @@ test.describe('depolu işletme', () => {
     await expect(calisan.getByText('Depoya atamayı yönetici yapar')).toBeVisible()
     await expect(calisan.getByText('bölümünden bir depoya atayabilirsiniz')).toHaveCount(0)
     await baglam.close()
-  })
-
-  test('çok depolu işletmede ürün aktarımı devri "atlanacak" sayıyor, sonuç "atlandı" diyor (T234)', async ({
-    page,
-  }) => {
-    const n = ek()
-    await girisYap(page, DEMIR)
-    await ikiDepo(page, n)
-
-    await page.goto('/urunler/aktar')
-    await page.setInputFiles('input[type="file"]', {
-      name: `t234-${n}.csv`,
-      mimeType: 'text/csv',
-      buffer: Buffer.from(['Stok Kodu;Ürün Adı;Alış Fiyatı;Açılış Stoğu', `CDV-${n};Çok Depo Devri;2;5`].join('\n'), 'utf-8'),
-    })
-    await page.getByRole('button', { name: /oku ve önizle/i }).click()
-    const onizleme = page.locator('section[aria-label="Önizleme"]')
-    await expect(onizleme).toBeVisible()
-    await expect(onizleme).toContainText('Açılış stoğu: 0 üründe yazılacak, 1 üründe atlanacak')
-    await expect(onizleme).toContainText('Devir atlanacak: işletmede birden fazla depo var')
-
-    await page.getByRole('button', { name: /satırı aktar/i }).click()
-    const sonuc = page.locator('section[aria-label="Sonuç"]')
-    await expect(sonuc).toBeVisible({ timeout: 60_000 })
-    await expect(sonuc).toContainText('Devir atlandı1')
-    await expect(sonuc).toContainText('Ürün eklendi, devir atlandı')
   })
 })

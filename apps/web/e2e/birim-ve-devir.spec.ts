@@ -2,10 +2,12 @@ import { type Page, expect, test } from '@playwright/test'
 
 /**
  * ============================================================================
- * WS-B — BİRİM HASSASİYETİ (T130) VE İÇE AKTARMADA AÇILIŞ STOĞU (T128)
+ * WS-B — BİRİM HASSASİYETİ (T130) VE İÇE AKTARMADA MAL KABULÜ (PRD-26; eskiden
+ * açılış stoğu, T128)
  *
  * Her test kendi sentetik ürününü içe aktarmayla yaratıyor: demo ürünlerinin
- * stoğu ve birimi başka testlerce değişebiliyor.
+ * stoğu ve birimi başka testlerce değişebiliyor. Yılmaz deposuz işletme: mal
+ * kabulü depo seçimi istemiyor (çok depoda seçim ekranı Dilim 3).
  * ============================================================================
  */
 
@@ -42,7 +44,7 @@ async function hidrasyonBekle(page: Page) {
 async function onizle(page: Page, satirlar: string[]) {
   await page.goto('/urunler/aktar')
   await page.setInputFiles('input[type="file"]', {
-    name: `devir-${ek()}.csv`,
+    name: `gelen-${ek()}.csv`,
     mimeType: 'text/csv',
     buffer: Buffer.from(satirlar.join('\n'), 'utf-8'),
   })
@@ -63,25 +65,26 @@ test.beforeEach(async ({ page }) => {
   })
 })
 
-test('devirli CSV: önizleme devri ve okunmayan "Miktar" sütununu söylüyor, aktarım devri yazıyor', async ({
+test('Gelen Miktar\'lı CSV: önizleme mal kabulünü, okunmayan "Miktar" ve "Açılış Stoğu" sütunlarını söylüyor; stok ekleniyor', async ({
   page,
 }) => {
   const n = ek()
   const barkod = `2${n}77`
   await girisYap(page)
   await onizle(page, [
-    'Stok Kodu;Ürün Adı;Birim;Alış Fiyatı;Barkod;Açılış Stoğu;Miktar',
-    `DVR-${n};Devir Ürünü ${n};Adet;4,50;${barkod};12;99`,
+    'Stok Kodu;Ürün Adı;Birim;Alış Fiyatı;Barkod;Gelen Miktar;Miktar;Açılış Stoğu',
+    `DVR-${n};Gelen Ürün ${n};Adet;4,50;${barkod};12;99;7`,
   ])
 
   const onizleme = page.locator('section[aria-label="Önizleme"]')
-  await expect(onizleme).toContainText('"Miktar" sütunu açılış stoğu olarak okunmadı')
-  await expect(onizleme).toContainText('Açılış stoğu: 1 üründe yazılacak')
+  await expect(onizleme).toContainText('"Miktar" sütunu Gelen Miktar olarak okunmadı')
+  await expect(onizleme).toContainText('"Açılış Stoğu" sütunu okunmadı: açılış stoğu artık dosyadan yazılmıyor')
+  await expect(onizleme).toContainText('Mal kabulü: 1 üründe Gelen Miktar mevcut stoğa eklenecek')
 
   const sonuc = await aktar(page)
-  await expect(sonuc).toContainText('Devir yazıldı1')
+  await expect(sonuc).toContainText('Stok eklendi1')
 
-  // Devir mevcut hareket ekranında görünüyor: stok "Miktar" (99) değil, 12.
+  // Hareket ekranında stok "Miktar" (99) ya da "Açılış Stoğu" (7) değil, 12.
   await page.goto(`/hareket?barkod=${barkod}`)
   await expect(page.locator('main')).toContainText('Mevcut stok: 12 adet')
 })
@@ -93,7 +96,7 @@ test('adetli ürüne 0,5 girilemiyor: sebep Türkçe, miktar korunuyor, stok de�
   const barkod = `2${n}55`
   await girisYap(page)
   await onizle(page, [
-    'Stok Kodu;Ürün Adı;Birim;Alış Fiyatı;Barkod;Açılış Stoğu',
+    'Stok Kodu;Ürün Adı;Birim;Alış Fiyatı;Barkod;Gelen Miktar',
     `ADT-${n};Adetli Ürün ${n};Adet;2;${barkod};10`,
   ])
   await aktar(page)

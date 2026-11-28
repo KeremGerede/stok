@@ -15,7 +15,6 @@ import {
   getImportRunProgress,
   getInventoryRunProgress,
   getLastInventoryFile,
-  importRunReport,
   inventoryRunReport,
   processImportChunk,
   processInventoryChunk,
@@ -641,11 +640,11 @@ describe('ürün sayfası ve ürün aktarımı (T219)', () => {
     })
   })
 
-  it("birden çok depolu işletmede ürün aktarımının devri Envanteri güncelle'ye yönlendiriyor", async () => {
+  it('birden çok depolu işletmede mal kabulü depo seçilmeden başlamıyor; seçilen depoya ekleniyor (PRD-26)', async () => {
     const file = await parseProductFile(
       new Uint8Array(
         Buffer.from(
-          ['Stok Kodu;Ürün Adı;Birim;Alış Fiyatı;Barkod;Açılış Stoğu', `DV-1;Devirli Ürün;Adet;2,50;${randomUUID().slice(0, 12)};5`].join('\n'),
+          ['Stok Kodu;Ürün Adı;Birim;Alış Fiyatı;Barkod;Gelen Miktar', `DV-1;Gelen Ürün;Adet;2,50;${randomUUID().slice(0, 12)};5`].join('\n'),
           'utf8',
         ),
       ),
@@ -657,21 +656,19 @@ describe('ürün sayfası ve ürün aktarımı (T219)', () => {
       opts,
     )
     await appendImportRows(boss, runId, { rows: file.rows }, opts)
-    // Önizleme devri "yazılacak" değil "atlanacak" sayıyor (T234).
+    // Önizleme depo seçiminin zorunlu olduğunu söylüyor; stok sessizce bir depoya düşmüyor.
     const preview = await finalizeImportPreview(boss, runId, {}, opts)
-    expect(preview).toMatchObject({ openings: 0, skippedOpenings: 1 })
-    expect(preview.openingDepot).toBeUndefined()
-    expect(preview.warnings[0]!.message).toContain('Devir atlanacak: işletmede birden fazla depo var')
-    let progress = await beginImportRun(boss, runId, {}, opts)
+    expect(preview.receipt).toEqual({ rows: 1, emptyRows: 0, depot: { kind: 'multi' } })
+    expect(await codeOf(beginImportRun(boss, runId, {}, opts))).toBe('DEPOT_REQUIRED')
+
+    const k1Depo2 = await depotId(tenant, 'K1 Depo 2')
+    let progress = await beginImportRun(boss, runId, { targetDepotId: k1Depo2 }, opts)
     while (progress.status === 'RUNNING') progress = await processImportChunk(boss, runId, opts)
 
-    // Ürün açıldı, devir yazılmadı (önizlemeyle aynı: atlandı); stok sessizce
-    // bir depoya ya da atanmamışa düşmedi.
-    expect(progress).toMatchObject({ status: 'DONE', rows: { created: 1 }, openings: { skipped: 1, failed: 0 } })
-    expect(await total(tenant, 'DV-1')).toBe(0)
-    const report = await importRunReport(boss, runId, opts)
-    expect(report[0]!.message).toContain('birden fazla depo var')
-    expect(report[0]!.message).toContain('Stok → Envanteri güncelle')
+    expect(progress).toMatchObject({ status: 'DONE', rows: { created: 1 }, openings: { written: 1, failed: 0 } })
+    expect(await qtyIn(tenant, 'DV-1', 'K1 Depo 2')).toBe(5)
+    expect(await qtyIn(tenant, 'DV-1', 'K1 Depo 1')).toBe(0)
+    expect(await total(tenant, 'DV-1')).toBe(5)
   })
 })
 
