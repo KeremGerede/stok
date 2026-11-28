@@ -42,7 +42,7 @@ async function hidrasyonBekle(page: Page) {
 
 /** CSV'yi içe aktarma ekranından önizletir. */
 async function onizle(page: Page, satirlar: string[]) {
-  await page.goto('/urunler/aktar')
+  await page.goto('/urunler/aktar?tur=mal-kabul')
   await page.setInputFiles('input[type="file"]', {
     name: `gelen-${ek()}.csv`,
     mimeType: 'text/csv',

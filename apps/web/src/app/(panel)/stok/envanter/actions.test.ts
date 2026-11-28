@@ -66,7 +66,7 @@ async function upload(lines: string[], fileName = 'envanter.csv') {
 }
 
 async function drain(runId: string, confirmNewCount?: boolean) {
-  let progress = unwrap(await beginInventoryAction(runId, confirmNewCount))
+  let progress = unwrap(await beginInventoryAction(runId, { confirmNewCount }))
   while (progress.status === 'RUNNING') progress = unwrap(await processInventoryChunkAction(runId))
   return progress
 }
@@ -118,6 +118,46 @@ describe('envanter eylemleri', () => {
 
     const progress = await drain(again.runId, true)
     expect(progress).toMatchObject({ status: 'DONE', rows: { updated: 1 } })
+  })
+
+  it('fiyat seçenekleri eylemden taşınıyor; açık seçenek ekrandaki onay kimliği olmadan başlamıyor (PRD-26)', async () => {
+    await login(tenant.adminEmail)
+    const sku = `FY-${randomUUID().slice(0, 8)}`
+    const header = 'Malzeme Kodu;Malzeme Açıklaması;Envanter Miktarı;Birim;Alış Fiyatı'
+    const read = async (line: string, fileName: string) => {
+      const file = await parseInventoryFile(new Uint8Array(Buffer.from([header, line].join('\n'), 'utf8')), fileName)
+      const { runId } = unwrap(
+        await startInventoryAction({ fileName, fileBytes: 1, totalRows: 1, columns: file.columns, unreadColumns: [] }),
+      )
+      unwrap(await appendInventoryRowsAction(runId, file.rows))
+      return runId
+    }
+    const created = await read(`${sku};Fiyat Kalemi;3;AD;10`, 'fiyat-1.csv')
+    unwrap(await previewInventoryAction(created))
+    await drain(created)
+
+    const runId = await read(`${sku};Fiyat Kalemi;3;AD;12,50`, 'fiyat-2.csv')
+    const options = { updatePurchasePrices: true, updateSalePrices: false }
+    const preview = unwrap(await previewInventoryAction(runId, options))
+    expect(preview.priceOptions).toEqual(options)
+    expect(preview.priceChanges.purchase.changed).toBe(1)
+
+    expect(preview.repeatOf).toMatchObject({ fileName: 'fiyat-1.csv' })
+    const refused = await beginInventoryAction(runId, { ...options, confirmNewCount: true })
+    expect(refused.ok).toBe(false)
+    const price = async () =>
+      (
+        await admin.client<{ p: string }[]>`
+          SELECT purchase_price::text AS p FROM products WHERE tenant_id = ${tenant.tenantId} AND sku = ${sku}`
+      )[0]!.p
+    expect(await price()).toBe('10.00')
+
+    let progress = unwrap(
+      await beginInventoryAction(runId, { ...options, confirmNewCount: true, priceConfirmation: preview.previewToken }),
+    )
+    while (progress.status === 'RUNNING') progress = unwrap(await processInventoryChunkAction(runId))
+    expect(progress.priceUpdated?.purchase).toBe(1)
+    expect(await price()).toBe('12.50')
   })
 
   it('çalışan envanter aktarımı başlatamıyor', async () => {

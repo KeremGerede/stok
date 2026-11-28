@@ -54,9 +54,11 @@ test.describe('depolu işletme', () => {
   /** İki depo açar (yeni bir ürünün envanter dosyasıyla); işletmede zaten varsa da zararsız. */
   async function ikiDepo(page: Page, n: string) {
     await page.goto('/stok/envanter')
-    // T237: depo seçiminden önceki davranışı anlatan cümle kalktı; doğru olan yarısı duruyor.
-    await expect(page.getByText('ürün aktarımı açılış stoğu yazmaz')).toBeVisible()
+    // T237: depo seçiminden önceki davranışı anlatan cümle kalktı. PRD-26: dosyadan devir de
+    // kalktığı için "ürün aktarımı açılış stoğu yazmaz" uyarısı yok; boş Ambar kuralı yazıyor.
     await expect(page.getByText('depo seçimi eklenene kadar')).toHaveCount(0)
+    await expect(page.getByText('ürün aktarımı açılış stoğu yazmaz')).toHaveCount(0)
+    await expect(page.getByText(/birden fazla depo varsa stok değişmez/)).toBeVisible()
     await page.setInputFiles('input[type="file"]', {
       name: `t221-${n}.csv`,
       mimeType: 'text/csv',

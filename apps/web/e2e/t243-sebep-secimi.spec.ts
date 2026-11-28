@@ -61,7 +61,7 @@ test('sebep seçilmeden hareket yazılmıyor; hata dönüşü seçimi koruyor; y
   await girisYap(page)
 
   // Kendi ürünü: 10 adet mal kabulüyle (Gelen Miktar, PRD-26).
-  await page.goto('/urunler/aktar')
+  await page.goto('/urunler/aktar?tur=mal-kabul')
   await page.setInputFiles('input[type="file"]', {
     name: `t243-${n}.csv`,
     mimeType: 'text/csv',

@@ -28,7 +28,7 @@ async function girisYap(page: Page) {
 }
 
 async function onizle(page: Page, satirlar: string[], baslik = BASLIK): Promise<Locator> {
-  await page.goto('/urunler/aktar')
+  await page.goto('/urunler/aktar?tur=mal-kabul')
   await page.setInputFiles('input[type="file"]', {
     name: `fiyat-${ek()}.csv`,
     mimeType: 'text/csv',

@@ -83,7 +83,7 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
   - İptal `cancelImportRun`; sonuç ve rapor kayıttan (`importRunReport`,
     `GET /api/rapor/aktarim?kayit=`): hatalı, yazılamayan, çakışan, belirsiz, işlenmeyen satırlar
     ve stoğu eklenemeyen satırlar.
-  - **Mal kabulü (`PRD-26`, Dilim 1, 2026-11-28; commit bekliyor):** "Gelen Miktar" (eş adlar
+  - **Mal kabulü (`PRD-26`, Dilim 1, 2026-11-28; `4451283`, CI #155):** "Gelen Miktar" (eş adlar
     "Kabul Miktarı", "Giriş Miktarı") mevcut stoğa eklenir. "Miktar", "Stok", "Adet" otomatik
     okunmaz; okunmayan "Miktar" ya da "Adet" sütunu yalnız açık seçimle Gelen Miktar olur
     (`receiptQtyHeader`; seçim kayıt notunda). Boş ya da 0 stoğu değiştirmez; eksi, belirsiz,
@@ -97,7 +97,7 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
     eklenemeyen satır "yeniden yükleyin" demez (eklenmiş satırlar ikilenirdi). Tek istekli
     `commitImport` Gelen Miktar satırını reddeder. Açılış Stoğu sütunu okunmaz ve yönlendirilir;
     devir planlı eski önizleme başlamaz, başlamış eski kayıt eski yolla (`writeOpening`) biter.
-    Güncellemede boş Ürün Adı mevcut adı korur. Aynı içerik onay kutusu Dilim 3'te.
+    Güncellemede boş Ürün Adı mevcut adı korur. Ekranda aynı içerik onay kutusu (Dilim 3).
   - Satır bazlı hata; güncellemede dosyada olmayan sütuna dokunulmaz.
   - Boş hücre mevcut değeri değiştirmez: alış ve satış fiyatı (`PRC-14`), kritik seviye, kategori,
     marka ve görsel (`DAT-28`, T247). `0` fiyatı sıfıra günceller. İlgili sütun varsa önizleme
@@ -481,7 +481,7 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
   yeterliliği yalnız kaynak depoda, ürün kilidi altında. Dosyalar `urunler/[id]/page.tsx`,
   `transfer-form.tsx`, `packages/shared/src/schemas.ts` (not öneki ve payı form ile sunucu için tek
   yerde); testler `transfers.test.ts` (T233 bölümü), e2e `t233-depo-transferi.spec.ts`.
-- **Uygulanan (`PRD-26` Dilim 2, 2026-11-28; commit bekliyor):** Envanteri Güncelle stok, ürün
+- **Uygulanan (`PRD-26` Dilim 2, 2026-11-28; `b370dfd`, CI #156):** Envanteri Güncelle stok, ürün
   bilgisi ve fiyatı birlikte güncelliyor.
   - Gerekli sütun yalnız Malzeme Kodu. Envanter Miktarı yoksa yalnız ürün bilgisi ve fiyat; Ambar
     sütunu okunmaz. Boş miktar stoğu değiştirmez (K4), 0 sıfırlar.
@@ -498,8 +498,18 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
     yazılmaz.
   - Kesinti: hareket varsa `DONE`; ürün adımlı satırda sürüm aynıysa yeniden dene, değiştiyse
     `Belirsiz`. Stoğa dokunmayan dosyada "yeni sayım" sorusu yok (içerik izi yok).
-  - Ekranda fiyat kutuları ve onay penceresi Dilim 3'te; bugün seçenekler kapalı.
+  - Ekranda fiyat kutuları ve onay penceresi (Dilim 3); ikisi de varsayılan kapalı.
   - Kanıt `inventory-update.test.ts`, `inventory-runs.test.ts` (gerçek PostgreSQL, `dogrula`).
+- **Ekran (`PRD-26` Dilim 3, 2026-11-28; commit bekliyor):** Mal Kabul (F-02) ve Envanteri
+  Güncelle tek "Dosyadan aktar" ekranında (`/urunler/aktar`, `transfer-screen.tsx`). Varsayılan
+  tür yok; tür seçilmeden dosya seçilemez, yüklemeden sonra tür kilitli. `/stok/envanter` ve
+  `?tur=envanter` türü seçili açar; stok sayfasında tek "Dosyadan Aktar" butonu. Envanteri
+  Güncelle'de bağımsız alış ve satış fiyatı kutuları (varsayılan kapalı), "mevcut → yeni" örnekleri
+  ve ikinci onay penceresi Mal Kabul'ün bileşenleri (`usePriceApproval`, `PriceOptionsPanel`,
+  `PriceConfirmDialog`); Mal Kabul'de aynı içerik onay kutusu (`confirmRepeat`). Önizlemede dört ana
+  kutu her zaman, ikincil kutular yalnız değeri sıfırdan büyükse. Gelen Miktar seçim kutusu ve sütun
+  eşleştirme yok (T229). Yetki aynı: ekranda yalnız yapılabilen tür görünür; kural core'da. Kanıt
+  e2e `prd26-dosyadan-aktar.spec.ts`, web `stok/envanter/actions.test.ts`.
 - **Sınırlar:** deposu bilinmeyen eski stoğu olan ürünün envanter satırı yazılmaz ve ürün
   sayfasından düzeltilemez; önce depoya atanır (T223). Eksi atanmamış stok atanamaz (T239);
   dosyada olmayan stoklu ürün sayısı gösterilmez ve ERP çıktısının sıfır satırları atlama riski
@@ -526,7 +536,8 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
 - **Sadeleştirme (2026-11-28, `PRD-26`):** Dilim 4 ve T225, iki işlem türlü tek aktarım ekranına
   (Mal Kabul, Envanteri Güncelle) dönüştü; dilimler TODOS T224'te. Dilim 5 (geçmiş ekranı) ertelendi.
   Dilim 0 (`0de4558`, T254), Dilim 1 (Mal Kabul çekirdeği, F-02; `4451283`, CI #155) ve Dilim 2
-  (Envanteri Güncelle çekirdeği ve ortak depo kuralı, F-15; commit bekliyor) yapıldı. Aşağıdaki
+  (Envanteri Güncelle çekirdeği ve ortak depo kuralı, F-15; `b370dfd`, CI #156) yapıldı. Dilim 3
+  (tek "Dosyadan aktar" ekranı) BUILD bitti, commit bekliyor (aşağıda "Ekran"). Aşağıdaki
   Dilim 2'nin devir fiyatı kuralı artık mal kabulü hareketinde: birim fiyat ürün adımından sonraki
   alış fiyatı, seçilmemiş dosya fiyatı deftere girmez (K7); dosyadan devir yok.
 - **Dilimler:** 1 geçmiş çekirdeği; 2 ürün aktarımı çekirdeği (seçenekler ve onay sunucuda, aktarım

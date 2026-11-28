@@ -834,7 +834,8 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     Miktar, hedef depo, aynı içerik onayı); 2 Envanteri Güncelle çekirdeği (stok sütunu isteğe
     bağlı, ürün alanları, fiyat seçenekleri); 3 tek ekran ve E2E; 4 belgeler. Dilim 5 (geçmiş
     ekranı) ertelendi. Açık: sütun eşleştirme ekranı yok (T229); Gelen Miktar seçimi ayrıştırıcıda
-    (`receiptQtyHeader`), ekrandaki seçim kutusu Dilim 3'te.
+    (`receiptQtyHeader`); ekrandaki seçim kutusu Dilim 3'ten çıkarıldı, T229'a ertelendi (kullanıcı
+    kararı 2026-11-28, Dilim 3 PLAN karar 3).
   - Dilim 0 bitti: `0de4558`, CI #154 yeşil (1.562/1.562 test, E2E 57/57; denetim: high/critical
     yok, 2 moderate `SEC-15` kapsamında). Kanıt T254'te.
   - Dilim 1 PLAN kararları (2026-11-28, kullanıcı onayı): migration yok, hedef depo onayda satır
@@ -880,7 +881,8 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     barkod değişmez). Depo kararı: iki tür aynı kuralı kullanır, genel hedef depo yok, Ambar satır
     satır; çok depoda boş Ambar stoğu değiştirmez ve önizlemede bildirilir; Y1 (dosyadaki yeni depo
     onayda açılır, önizlemede "yeni"); Y2 (tek depo ve deposuz işletmede `DAT-23`).
-  - **Dilim 2 DURUMU (2026-11-28): BUILD bitti, commit onayı bekliyor.** Ayrıntı F-15, F-02, S21,
+  - **Dilim 2 DURUMU (2026-11-28): `b370dfd`, CI #156 yeşil** (1.567/1.567 test: shared 109, db
+    327, core 936, web 195; E2E 56/56; üç iş). Ayrıntı F-15, F-02, S21,
     S22. Ortak depo kuralı `depot-keys.ts`; Mal Kabul'den `targetDepotId`, depo kilidi ve
     `IMPORT_RECEIPT_DEPOT_LOCKED` kalktı. Envanteri Güncelle: Malzeme Kodu tek zorunlu sütun; ürün
     adımı `applyProductStep` (ürün aktarımıyla ortak), fiyat onayı `checkPriceConfirmation` (ortak),
@@ -904,7 +906,37 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
       değişiklikten sonra yeniden build) 56/56, atlanan yok. İlk deneme (`stok_test_e2e_pr26d2`)
       eski build'le başladığı için durduruldu; o DB kısmen yazılmış durumda.
     - Performans ölçümü yapılmadı (kullanıcı kuralı: en çok 2.000 satır, gerekmedikçe yok; T235).
-  - Kalan: Dilim 2 commit onayı; sonra Dilim 3–4 (her biri ayrı onayla). Bağlı açık: T253, T235,
+  - Dilim 3 PLAN kararları (2026-11-28, kullanıcı onayı): 1 `/urunler/aktar` ortak ekran,
+    `/stok/envanter` → `?tur=envanter`; 2 varsayılan tür yok; 3 Gelen Miktar seçim kutusu T229'a;
+    4 stok sayfasında tek "Dosyadan Aktar" butonu. Ek: yüklemeden sonra tür değişmez; envanterde
+    fiyat kutuları varsayılan kapalı ve onay penceresi; Mal Kabul'de aynı içerik onayı; dört ana kutu
+    her zaman, ikincil kutu yalnız sıfırdan büyükse.
+  - **Dilim 3 DURUMU (2026-11-28): BUILD bitti, commit onayı bekliyor.** Ayrıntı F-15 "Ekran".
+    Yeni `transfer-screen.tsx` (tür seçimi, kilit); `urunler/aktar/page.tsx` iki türün açıklamasını
+    ve son envanter dosyasını gösteriyor; `stok/envanter/page.tsx` yalnız yönlendirme. Ortak
+    bileşenler `wizard.tsx`'ten: `usePriceApproval` (fiyat seçimi, yeniden önizleme, onay
+    penceresi durumu; iki önizleme panelinde tek kopya), `PriceOptionsPanel`, `PriceConfirmDialog`,
+    `PriceResult` (`PricePreview` alanlarıyla). Envanter eylemleri fiyat seçeneklerini ve onay
+    girdisini (nesne) taşıyor. Migration ve core değişikliği yok. Eski metinler güncellendi
+    ("açılış stoğu barkodsuz da yazılır", "fiyatlar değişmez", "ürün aktarımı açılış stoğu
+    yazmaz" kalktı). Mal Kabul kutularının etiketleri korundu.
+    - Testler: yeni e2e `prd26-dosyadan-aktar.spec.ts` 2 test (tür seçimi, kilit, yönlendirme, tek
+      buton; mal kabulü → fiyat onaylı sayım → onaylı tekrar: kategori stok değeri 50 → 96 → 156 ₺,
+      seçilmemiş dosya fiyatı ürüne yazılmıyor); web `stok/envanter/actions.test.ts` +1 (açık
+      seçenek onay kimliği olmadan başlamıyor). 8 e2e dosyası ortak ekrana uyarlandı
+      (`?tur=mal-kabul`; t219 tek buton; t221 eski uyarı cümlesi).
+    - `dogrula`: envanter önizleme eylemi fiyat seçeneklerini geçirmeyince yeni eylem testi kırmızı;
+      geri konunca 5/5.
+    - Kapılar: typecheck yeşil; lint proje klasörlerinde (`apps packages scripts`) temiz (kök `pnpm
+      lint` yalnız izlenmeyen `~/.claude/skills/gstack` yüzünden kırmızı, T206); `pnpm test`: shared
+      109, db 327, core 935/936 (T207 zaman aşımı; 120 sn sınırla 2/2 yeşil), web 196/196; drift "No
+      schema changes"; web build yeşil. E2E izole DB'de (`stok_test_e2e_pr26d3b`, port 3100,
+      `E2E_IZOLE_DB=1`) 58/58, atlanan yok. İlk tam koşu (`stok_test_e2e_pr26d3`) 57/58: t221 eski
+      cümleyi arıyordu, test düzeltildi.
+    - Bulgu (değişiklik yapılmadı): Envanteri Güncelle'de içerik izi fiyatı kapsamıyor; yalnız
+      fiyatı değişen ve miktarları aynı dosya "yeni sayım" onayı istiyor. Miktarların yeniden
+      uygulanması sonraki hareketleri geri alabildiği için doğru davranış.
+  - Kalan: Dilim 3 commit onayı; sonra Dilim 4 (belgeler, ayrı onayla). Bağlı açık: T253, T235,
     T227 (doğrulanmadı: ERP sıfır stoğu boş hücre olarak yazıyorsa bu stoklar artık sıfırlanmaz,
     eski değerde kalır).
   - Bağlı: `PRC-16`, `DAT-29`, `PRD-26`, ADR-009, F-16, F-02, F-15, F-04.
@@ -1313,7 +1345,10 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
 - [ ] **T229 (P3)** - import - **Envanter dosyasında manuel sütun eşleştirme**
   - Neden: ilk sürüm gerçek dosyanın başlıklarını otomatik tanıyor (S4); farklı başlıklı dosya
     kritik sütun eksik diye reddedilir.
-  - Bağlı: T218. Cuma'dan sonra (S4).
+  - Kapsam eki (2026-11-28, `PRD-26` Dilim 3 PLAN karar 3): Mal Kabul'de okunmayan "Miktar" /
+    "Adet" sütununu bilerek Gelen Miktar seçme kutusu da burada. Çekirdek hazır
+    (`receiptQtyHeader`, ayrıştırıcıda); ortak "Dosyadan aktar" ekranında kutu yok.
+  - Bağlı: T218, `PRD-26`. Cuma'dan sonra (S4).
   - Kaynak: depo bazlı envanter PLAN'ı, 2026-10-27.
 - [ ] **T209 (P3)** - web - **Başarısız kayıttan sonra hata, yeni önizlemede de görünüyor (tedarikçi sihirbazı)**
   - Neden: `tedarikciler/[id]/refresh-wizard.tsx` hata metnini `sizeError ?? saved.error ??

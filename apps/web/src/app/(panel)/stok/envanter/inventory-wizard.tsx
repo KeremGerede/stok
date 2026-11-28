@@ -1,6 +1,6 @@
 'use client'
 
-import type { InventoryRunPreview } from '@stok/core'
+import type { InventoryRunPreview, PriceUpdateOptions } from '@stok/core'
 import { formatQty } from '@stok/shared'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
@@ -10,10 +10,14 @@ import {
   type ImportActions,
   IssueTable,
   NoteTable,
+  PriceConfirmDialog,
+  PriceOptionsPanel,
+  PriceResult,
   type PreviewSlot,
   ReportTable,
   type ResultSlot,
   RunWizard,
+  usePriceApproval,
 } from '../../urunler/aktar/wizard'
 
 /**
@@ -31,22 +35,35 @@ import {
  * kural sunucuda (`beginInventoryRun`). Kutu kaldırılsa ya da istek elle
  * gönderilse de onaysız tekrar başlamıyor.
  *
+ * FİYAT SEÇENEKLERİ (PRD-26, PRC-16): Mal Kabul'le aynı kutular, örnek tablo ve
+ * ikinci onay penceresi (`usePriceApproval`); ikisi de varsayılan kapalı. Kural
+ * sunucuda: açık seçenek bu önizlemenin kimliği olmadan başlamıyor.
+ *
  * YARIM KALAN AKTARIM BAŞARILI GÖRÜNMÜYOR. Yazılamayan, çakışan, belirsiz ya
  * da iptal yüzünden işlenmeyen satır varsa sonuç "güncellendi" demiyor.
  * ============================================================================
  */
 
-const PAGE = '/stok/envanter'
+/** Ortak aktarım ekranı, Envanteri Güncelle seçili (PRD-26). */
+const PAGE = '/urunler/aktar?tur=envanter'
+
+/** Envanterin onayı: yeni sayım onayı, fiyat seçenekleri ve ikinci onayın kimliği. */
+export interface InventoryBegin extends PriceUpdateOptions {
+  confirmNewCount?: boolean
+  priceConfirmation?: string
+}
 const reportHref = (runId: string) => `/api/rapor/aktarim?kayit=${encodeURIComponent(runId)}&tur=envanter`
 
 export function InventoryWizard({
   actions,
   fileBytesLimit,
   appendMaxRows,
+  onLock,
 }: {
-  actions: ImportActions<InventoryRunPreview>
+  actions: ImportActions<InventoryRunPreview, InventoryBegin>
   fileBytesLimit: number
   appendMaxRows: number
+  onLock?: () => void
 }) {
   return (
     <RunWizard
@@ -54,18 +71,38 @@ export function InventoryWizard({
       actions={actions}
       fileBytesLimit={fileBytesLimit}
       appendMaxRows={appendMaxRows}
+      onLock={onLock}
       renderPreview={(slot) => <InventoryPreviewPanel {...slot} />}
       renderResult={(slot) => <InventoryResultPanel {...slot} />}
     />
   )
 }
 
-function InventoryPreviewPanel({ preview, runId, onBegin }: PreviewSlot<InventoryRunPreview>) {
-  const [starting, setStarting] = useState(false)
+function InventoryPreviewPanel({
+  preview,
+  runId,
+  onBegin,
+  onRepreview,
+}: PreviewSlot<InventoryRunPreview, InventoryBegin>) {
+  const price = usePriceApproval<InventoryBegin>(preview, onBegin, onRepreview)
   const [newCount, setNewCount] = useState(false)
   const { counts } = preview
   const toWrite = counts.create + counts.update
   const blockedByRepeat = preview.repeatOf !== null && !newCount
+  const beginArg: InventoryBegin = {
+    updatePurchasePrices: false,
+    updateSalePrices: false,
+    ...(preview.repeatOf ? { confirmNewCount: newCount } : {}),
+  }
+  // İkincil kutular yalnız değeri sıfırdan büyükse (PRD-26 Dilim 3): dokuz kutu
+  // asıl dört sayıyı (yeni, artacak, azalacak, hatalı) ekranın dışına itiyordu.
+  const secondary = [
+    { label: 'Değişmeyecek', value: counts.unchanged },
+    { label: 'Ürün bilgisi ya da fiyatı güncellenecek', value: counts.productUpdates },
+    { label: 'Depoya atama bekliyor', value: counts.unassigned, tone: 'kritik' as const },
+    { label: 'Depo belirlenemedi (stok değişmez)', value: counts.noDepot, tone: 'kritik' as const },
+    { label: 'Miktarı boş (stok değişmez)', value: counts.emptyQty },
+  ].filter((t) => t.value > 0)
 
   return (
     <section aria-label="Önizleme" className="space-y-4">
@@ -79,30 +116,19 @@ function InventoryPreviewPanel({ preview, runId, onBegin }: PreviewSlot<Inventor
         <p className="text-ink-2">
           Her satırda deponun bugünkü miktarı dosyadaki miktara getirilir; aradaki fark kadar sayım düzeltmesi
           yazılır. Dosyadaki ürün bilgileri (ad, kategori, marka, görsel, kritik seviye) güncellenir; boş hücre
-          mevcut değeri korur. Mevcut ürünlerin fiyatları bu ekranda değişmez.
+          mevcut değeri korur. Mevcut ürünlerin fiyatı yalnız aşağıda seçerseniz güncellenir.
         </p>
       </div>
 
-      {/* Mobilde iki sütun: altı kart alt alta, önizlemenin kendisini ekranın dışına itiyordu. */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+      {/* Mobilde iki sütun: kartlar alt alta, önizlemenin kendisini ekranın dışına itiyordu. */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <CountTile label="Yeni ürün" value={counts.newProducts} tone="giris" />
         <CountTile label="Stoğu artacak" value={counts.increase} />
         <CountTile label="Stoğu azalacak" value={counts.decrease} />
-        <CountTile label="Değişmeyecek" value={counts.unchanged} />
-        <CountTile
-          label="Depoya atama bekliyor"
-          value={counts.unassigned}
-          tone={counts.unassigned > 0 ? 'kritik' : undefined}
-        />
         <CountTile label="Hatalı (atlanacak)" value={counts.error} tone={counts.error > 0 ? 'kritik' : undefined} />
-        {/* PRD-26: ürün adımı ve stoğu değişmeyecek satırlar açıkça sayılıyor. */}
-        <CountTile label="Ürün bilgisi güncellenecek" value={counts.productUpdates} />
-        <CountTile
-          label="Depo belirlenemedi (stok değişmez)"
-          value={counts.noDepot}
-          tone={counts.noDepot > 0 ? 'kritik' : undefined}
-        />
-        <CountTile label="Miktarı boş (stok değişmez)" value={counts.emptyQty} />
+        {secondary.map((t) => (
+          <CountTile key={t.label} label={t.label} value={t.value} tone={t.tone} />
+        ))}
       </div>
 
       {preview.notices.length > 0 ? (
@@ -112,6 +138,14 @@ function InventoryPreviewPanel({ preview, runId, onBegin }: PreviewSlot<Inventor
           ))}
         </div>
       ) : null}
+
+      <PriceOptionsPanel
+        preview={preview}
+        options={price.options}
+        disabled={price.busy}
+        recomputing={price.recomputing}
+        onChange={price.changeOption}
+      />
 
       <dl className="grid gap-3 rounded-card border border-line bg-surface p-4 text-sm sm:grid-cols-2">
         <div>
@@ -206,6 +240,7 @@ function InventoryPreviewPanel({ preview, runId, onBegin }: PreviewSlot<Inventor
             <input
               type="checkbox"
               checked={newCount}
+              disabled={price.busy}
               onChange={(event) => setNewCount(event.target.checked)}
               className="size-4 shrink-0 accent-[var(--accent)]"
             />
@@ -217,16 +252,26 @@ function InventoryPreviewPanel({ preview, runId, onBegin }: PreviewSlot<Inventor
       <div className="flex flex-wrap items-center gap-3">
         <button
           type="button"
-          disabled={starting || toWrite === 0 || blockedByRepeat}
-          onClick={async () => {
-            setStarting(true)
-            await onBegin(preview.repeatOf ? newCount : undefined)
-            setStarting(false)
-          }}
+          disabled={price.busy || toWrite === 0 || blockedByRepeat}
+          onClick={() => price.approve(beginArg)}
           className="h-14 rounded-control bg-accent px-6 text-base font-medium text-accent-ink hover:brightness-110 disabled:opacity-60"
         >
-          {starting ? 'Başlatılıyor…' : `${formatCount(toWrite)} satırı uygula`}
+          {price.starting
+            ? 'Başlatılıyor…'
+            : price.recomputing
+              ? 'Önizleme yenileniyor…'
+              : `${formatCount(toWrite)} satırı uygula`}
         </button>
+        {price.beginFailed ? (
+          <button
+            type="button"
+            onClick={price.refresh}
+            disabled={price.busy}
+            className="h-14 rounded-control border border-line-control bg-surface px-5 text-base font-medium hover:bg-surface-2 disabled:opacity-60"
+          >
+            Önizlemeyi yenile
+          </button>
+        ) : null}
         {toWrite === 0 ? (
           <span className="text-sm text-ink-2">Uygulanacak değişiklik yok.</span>
         ) : counts.error + counts.unassigned > 0 ? (
@@ -238,6 +283,16 @@ function InventoryPreviewPanel({ preview, runId, onBegin }: PreviewSlot<Inventor
           Başka dosya seç
         </a>
       </div>
+
+      {price.confirmOpen ? (
+        <PriceConfirmDialog
+          preview={preview}
+          rows={toWrite}
+          confirming={price.starting}
+          onCancel={price.closeConfirm}
+          onConfirm={() => price.confirmed(beginArg)}
+        />
+      ) : null}
     </section>
   )
 }
@@ -318,6 +373,8 @@ function InventoryResultPanel({ progress, report, runId }: ResultSlot) {
         {rows.uncertain > 0 ? <CountTile label="Belirsiz (kontrol edin)" value={rows.uncertain} tone="kritik" /> : null}
         {rows.pending > 0 ? <CountTile label="İşlenmedi" value={rows.pending} tone="kritik" /> : null}
       </div>
+
+      <PriceResult progress={progress} />
 
       {report.length > 0 ? (
         <div className="rounded-card border border-kritik bg-surface">

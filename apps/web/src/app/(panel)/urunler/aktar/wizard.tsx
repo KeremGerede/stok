@@ -5,7 +5,7 @@ import { errorText } from '@stok/shared'
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { CountTile } from '@/components/count-tile'
 import { HeaderRowNote } from '@/components/header-row-note'
-import { formatCount } from '@/lib/format'
+import { formatCount, formatDateTime } from '@/lib/format'
 import type { ActionResult } from '@/server/import-action'
 import type { ParseKind, ParseRequest, ParseResult } from './parse.worker'
 
@@ -148,20 +148,26 @@ function appendBatches<R>(rows: R[], maxRows: number): R[][] {
   return batches
 }
 
-/** Ürün aktarımının onayı: önizlemenin seçenekleri ve, bir seçenek açıksa, ikinci onayın kimliği. */
+/**
+ * Mal Kabul'ün onayı: önizlemenin seçenekleri, bir seçenek açıksa ikinci onayın
+ * kimliği ve aynı içerik daha önce uygulandıysa açık tekrar onayı (PRD-26).
+ */
 export interface ProductBegin extends PriceUpdateOptions {
   priceConfirmation?: string
+  confirmRepeat?: boolean
 }
 
-/** Ürün aktarımı (T171, T224): ekranın kullandığı tek giriş. */
+/** Mal Kabul (ürün aktarımı temelinde; T171, T224, PRD-26). */
 export function ImportWizard({
   actions,
   fileBytesLimit,
   appendMaxRows,
+  onLock,
 }: {
   actions: ImportActions<ImportRunPreview, ProductBegin>
   fileBytesLimit: number
   appendMaxRows: number
+  onLock?: () => void
 }) {
   return (
     <RunWizard
@@ -169,6 +175,7 @@ export function ImportWizard({
       actions={actions}
       fileBytesLimit={fileBytesLimit}
       appendMaxRows={appendMaxRows}
+      onLock={onLock}
       renderPreview={(slot) => <PreviewPanel {...slot} />}
       renderResult={(result) => <ResultPanel {...result} />}
     />
@@ -201,6 +208,7 @@ export function RunWizard<P, A = boolean>({
   appendMaxRows,
   renderPreview,
   renderResult,
+  onLock,
 }: {
   kind: ParseKind
   actions: ImportActions<P, A>
@@ -208,6 +216,12 @@ export function RunWizard<P, A = boolean>({
   appendMaxRows: number
   renderPreview: (slot: PreviewSlot<P, A>) => ReactNode
   renderResult: (slot: ResultSlot) => ReactNode
+  /**
+   * Aktarım kaydı açıldı (PRD-26): ekran işlem türünü kilitliyor. Kayıt türüyle
+   * açıldı; tür sonradan değişseydi önizleme ve onay başka bir kaydın eylemleriyle
+   * yapılırdı.
+   */
+  onLock?: () => void
 }) {
   const [phase, setPhase] = useState<Phase<P>>({ step: 'select' })
   const [error, setError] = useState<string | null>(null)
@@ -262,6 +276,7 @@ export function RunWizard<P, A = boolean>({
     const started = await once(() => actions.start(startMeta(parsed, fileName, upload.size)))
     if (!started.ok) return failUpload(started.error)
     const { runId } = started.value
+    onLock?.()
 
     let sent = 0
     setPhase({ step: 'uploading', fileName, sent, total: rows.length })
@@ -461,18 +476,29 @@ export function RunWizard<P, A = boolean>({
 
 const reportHref = (runId: string) => `/api/rapor/aktarim?kayit=${encodeURIComponent(runId)}`
 
-function PreviewPanel({ preview, runId, onBegin, onRepreview }: PreviewSlot<ImportRunPreview, ProductBegin>) {
+/** Ortak aktarım ekranı, Mal Kabul seçili (PRD-26): "Başka dosya" aynı türle başlıyor. */
+export const RECEIPT_PAGE = '/urunler/aktar?tur=mal-kabul'
+
+/**
+ * Fiyat seçimi ve onayının ekran durumu (T224, PRC-16; PRD-26'da iki tür ortak).
+ *
+ * Seçenek değişince önizleme sunucuda yeniden hesaplanıyor; o sırada kutular ve
+ * onay kapalı: ekrandaki sayılar eski seçeneklere ait, o arada verilen onay başka
+ * bir değişikliği uygulatırdı. Bir fiyat seçeneği açıksa onay HER ZAMAN ikinci
+ * pencereden geçiyor (K2), değişecek ürün 0 olsa bile; sunucu da açık seçenekte
+ * bu önizlemenin kimliğini istiyor.
+ */
+export function usePriceApproval<A>(
+  preview: PricePreview,
+  onBegin: (arg?: A) => Promise<boolean>,
+  onRepreview: (options: PriceUpdateOptions) => Promise<boolean>,
+) {
   const [starting, setStarting] = useState(false)
-  // Önizleme yeniden hesaplanırken: kutular ve onay kapalı. Ekrandaki sayılar
-  // eski seçeneklere ait; o arada verilen onay başka bir değişikliği uygulatırdı.
   const [recomputing, setRecomputing] = useState(false)
   const [requested, setRequested] = useState<PriceUpdateOptions>(preview.priceOptions)
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [beginFailed, setBeginFailed] = useState(false)
-  const { create, update, error } = preview.counts
-  const options = recomputing ? requested : preview.priceOptions
   const pricesOn = preview.priceOptions.updatePurchasePrices || preview.priceOptions.updateSalePrices
-  const busy = starting || recomputing
 
   async function changeOption(key: keyof PriceUpdateOptions, value: boolean) {
     const next = { ...preview.priceOptions, [key]: value }
@@ -490,7 +516,7 @@ function PreviewPanel({ preview, runId, onBegin, onRepreview }: PreviewSlot<Impo
     setRecomputing(false)
   }
 
-  async function start(arg: ProductBegin) {
+  async function start(arg: A) {
     setStarting(true)
     const begun = await onBegin(arg)
     setStarting(false)
@@ -499,12 +525,59 @@ function PreviewPanel({ preview, runId, onBegin, onRepreview }: PreviewSlot<Impo
     if (!begun) setBeginFailed(true)
   }
 
+  /** Onay düğmesi: fiyat açıksa pencere, değilse doğrudan başlat. */
+  function approve(arg: A) {
+    if (pricesOn) setConfirmOpen(true)
+    else void start(arg)
+  }
+
+  /** Pencereden onay: önizlemenin seçenekleri ve kimliği birlikte gidiyor. */
+  function confirmed(arg: A) {
+    return start({ ...arg, ...preview.priceOptions, priceConfirmation: preview.previewToken })
+  }
+
+  return {
+    options: recomputing ? requested : preview.priceOptions,
+    busy: starting || recomputing,
+    starting,
+    recomputing,
+    beginFailed,
+    confirmOpen,
+    closeConfirm: () => setConfirmOpen(false),
+    changeOption,
+    refresh,
+    approve,
+    confirmed,
+  }
+}
+
+function PreviewPanel({ preview, runId, onBegin, onRepreview }: PreviewSlot<ImportRunPreview, ProductBegin>) {
+  const price = usePriceApproval<ProductBegin>(preview, onBegin, onRepreview)
+  // Aynı Gelen Miktar içeriği daha önce uygulandıysa açık onay (PRD-26); kural
+  // sunucuda (`beginImportRun`, `confirmRepeat`), kutu yalnız bayrağı taşıyor.
+  const [repeatConfirmed, setRepeatConfirmed] = useState(false)
+  const { create, update, error } = preview.counts
+  const receiptRows = preview.receipt?.rows ?? 0
+  const noDepotRows = preview.receipt?.noDepotRows ?? 0
+  const blockedByRepeat = preview.repeatOf !== null && !repeatConfirmed
+  const beginArg: ProductBegin = {
+    updatePurchasePrices: false,
+    updateSalePrices: false,
+    ...(preview.repeatOf ? { confirmRepeat: repeatConfirmed } : {}),
+  }
+
   return (
     <section aria-label="Önizleme" className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-3">
+      {/* Dört ana kutu her zaman; ikincil kutu yalnız değeri sıfırdan büyükse
+          (PRD-26 Dilim 3): sıfır kutular asıl sayıları ekranın dışına itiyordu. */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <CountTile label="Yeni eklenecek" value={create} tone="giris" />
         <CountTile label="Güncellenecek" value={update} />
+        <CountTile label="Stoğa eklenecek" value={receiptRows} tone={receiptRows > 0 ? 'giris' : undefined} />
         <CountTile label="Atlanacak (hatalı)" value={error} tone={error > 0 ? 'kritik' : undefined} />
+        {noDepotRows > 0 ? (
+          <CountTile label="Depo belirlenemedi (stok değişmez)" value={noDepotRows} tone="kritik" />
+        ) : null}
       </div>
 
       {preview.notices.length > 0 ? (
@@ -517,36 +590,28 @@ function PreviewPanel({ preview, runId, onBegin, onRepreview }: PreviewSlot<Impo
 
       <PriceOptionsPanel
         preview={preview}
-        options={options}
-        disabled={busy}
-        recomputing={recomputing}
-        onChange={changeOption}
+        options={price.options}
+        disabled={price.busy}
+        recomputing={price.recomputing}
+        onChange={price.changeOption}
       />
 
-      {/* Mal kabulü (PRD-26). Depo satırdan ya da işletmenin kuralından (ortak depo
-          kuralı); aynı içerik onay kutusu Dilim 3'te, kural sunucuda (`beginImportRun`). */}
-      {preview.receipt && (preview.receipt.rows > 0 || preview.receipt.noDepotRows > 0) ? (
+      {/* Mal kabulü (PRD-26). Depo satırdan ya da işletmenin kuralından (ortak depo kuralı). */}
+      {receiptRows > 0 || noDepotRows > 0 ? (
         <p className="text-sm">
-          Mal kabulü: <span className="font-semibold">{formatCount(preview.receipt.rows)}</span> üründe Gelen
-          Miktar mevcut stoğa eklenecek
-          {preview.receipt.depots.length > 0
+          Mal kabulü: <span className="font-semibold">{formatCount(receiptRows)}</span> üründe Gelen Miktar mevcut
+          stoğa eklenecek
+          {preview.receipt && preview.receipt.depots.length > 0
             ? ` (depo: ${preview.receipt.depots.map((d) => (d.isNew ? `${d.name} — yeni depo açılacak` : d.name)).join(', ')})`
             : ''}
           .
-          {preview.receipt.noDepotRows > 0
-            ? ` ${formatCount(preview.receipt.noDepotRows)} satırda depo belirlenemediği için stok değişmeyecek (işletmede birden fazla depo var, Ambar boş).`
-            : ''}
-          {preview.repeatOf
-            ? ` Bu içerik daha önce uygulandı (“${preview.repeatOf.fileName}”); yeniden uygulanırsa stok ikinci kez eklenir.`
+          {noDepotRows > 0
+            ? ` ${formatCount(noDepotRows)} satırda depo belirlenemediği için stok değişmeyecek (işletmede birden fazla depo var, Ambar boş).`
             : ''}
         </p>
       ) : null}
       {preview.warnings.length > 0 ? (
-        <NoteTable
-          title="Stoğu değişmeyecek satırlar"
-          rows={preview.warnings}
-          more={(preview.receipt?.noDepotRows ?? 0) - preview.warnings.length}
-        />
+        <NoteTable title="Stoğu değişmeyecek satırlar" rows={preview.warnings} more={noDepotRows - preview.warnings.length} />
       ) : null}
 
       {/* PRC-15: kaç fiyat HÜCRESİNİN değişeceği (ürün sayısı değil) ve her
@@ -557,11 +622,7 @@ function PreviewPanel({ preview, runId, onBegin, onRepreview }: PreviewSlot<Impo
             <span className="font-semibold">{formatCount(preview.roundedPriceCells)}</span> fiyat hücresi kuruşa
             (2 ondalık) yuvarlanacak. Yuvarlama nedeniyle stok değeri ERP’deki tutardan farklı olabilir.
           </p>
-          <NoteTable
-            title="Yuvarlanacak fiyatlar"
-            rows={preview.roundings}
-            more={preview.roundedPriceRows - preview.roundings.length}
-          />
+          <NoteTable title="Yuvarlanacak fiyatlar" rows={preview.roundings} more={preview.roundedPriceRows - preview.roundings.length} />
         </>
       ) : null}
 
@@ -587,25 +648,47 @@ function PreviewPanel({ preview, runId, onBegin, onRepreview }: PreviewSlot<Impo
         </div>
       ) : null}
 
+      {preview.repeatOf ? (
+        <div role="alert" className="space-y-2 rounded-control border border-warn bg-warn-soft p-3 text-sm text-warn-soft-ink">
+          <p className="font-medium">
+            ⚠ Bu dosyanın Gelen Miktar içeriği daha önce uygulandı: {preview.repeatOf.fileName} (
+            {formatDateTime(new Date(preview.repeatOf.startedAt))}).
+          </p>
+          <p>
+            Yeniden uygulanırsa aynı miktarlar stoğa ikinci kez eklenir. Önceki aktarım yarıda kaldıysa yeniden
+            uygulamak güvenlidir: eklenmiş satırlar ikinci kez eklenmez.
+          </p>
+          <label className="flex items-center gap-2 font-medium">
+            <input
+              type="checkbox"
+              checked={repeatConfirmed}
+              disabled={price.busy}
+              onChange={(event) => setRepeatConfirmed(event.target.checked)}
+              className="size-4 shrink-0 accent-[var(--accent)]"
+            />
+            Bu yeni bir mal kabulüdür; miktarları yeniden eklemek istiyorum
+          </label>
+        </div>
+      ) : null}
+
       <div className="flex flex-wrap items-center gap-3">
         <button
           type="button"
-          disabled={busy || create + update === 0}
-          onClick={() => {
-            // K2: bir fiyat seçeneği açıksa HER ZAMAN ikinci onay; değişecek
-            // ürün 0 olsa bile. Sunucu da açık seçenekte onay kimliği istiyor.
-            if (pricesOn) setConfirmOpen(true)
-            else void start({ updatePurchasePrices: false, updateSalePrices: false })
-          }}
+          disabled={price.busy || create + update === 0 || blockedByRepeat}
+          onClick={() => price.approve(beginArg)}
           className="h-14 rounded-control bg-accent px-6 text-base font-medium text-accent-ink hover:brightness-110 disabled:opacity-60"
         >
-          {starting ? 'Başlatılıyor…' : recomputing ? 'Önizleme yenileniyor…' : `${formatCount(create + update)} satırı aktar`}
+          {price.starting
+            ? 'Başlatılıyor…'
+            : price.recomputing
+              ? 'Önizleme yenileniyor…'
+              : `${formatCount(create + update)} satırı aktar`}
         </button>
-        {beginFailed ? (
+        {price.beginFailed ? (
           <button
             type="button"
-            onClick={refresh}
-            disabled={busy}
+            onClick={price.refresh}
+            disabled={price.busy}
             className="h-14 rounded-control border border-line-control bg-surface px-5 text-base font-medium hover:bg-surface-2 disabled:opacity-60"
           >
             Önizlemeyi yenile
@@ -616,23 +699,34 @@ function PreviewPanel({ preview, runId, onBegin, onRepreview }: PreviewSlot<Impo
             {formatCount(error)} hatalı satır atlanacak. Önce düzeltmek isterseniz raporu indirin.
           </span>
         ) : null}
-        <a href="/urunler/aktar" className="text-sm text-ink-2 underline">
+        <a href={RECEIPT_PAGE} className="text-sm text-ink-2 underline">
           Başka dosya seç
         </a>
       </div>
 
-      {confirmOpen ? (
+      {price.confirmOpen ? (
         <PriceConfirmDialog
           preview={preview}
           rows={create + update}
-          confirming={starting}
-          onCancel={() => setConfirmOpen(false)}
-          onConfirm={() => start({ ...preview.priceOptions, priceConfirmation: preview.previewToken })}
+          confirming={price.starting}
+          onCancel={price.closeConfirm}
+          onConfirm={() => price.confirmed(beginArg)}
         />
       ) : null}
     </section>
   )
 }
+
+/**
+ * Fiyat bileşenlerinin önizlemeden okuduğu alanlar. İki tür (Mal Kabul ve
+ * Envanteri Güncelle, PRD-26) aynı alanları aynı anlamla veriyor; kutular, örnek
+ * tablo ve onay penceresi bu yüzden tek kopya. İkinci kopya, iki ekranın aynı
+ * onayı farklı sayılarla istemesinin yolu olurdu.
+ */
+export type PricePreview = Pick<
+  ImportRunPreview,
+  'priceColumns' | 'priceChanges' | 'priceSamples' | 'priceOptions' | 'previewToken'
+>
 
 const PRICE_KINDS = [
   { key: 'updatePurchasePrices', column: 'purchase', label: 'Alış fiyatlarını güncelle', noun: 'alış', header: 'Alış Fiyatı' },
@@ -645,14 +739,14 @@ const PRICE_KINDS = [
  * kapalı kutunun sebebi söylenmezse kullanıcı fiyatların güncelleneceğini sanırdı.
  * Açık seçenekte değişecek ürün sayısı ve örnek tablo; 0,00'a inenler ayrıca.
  */
-function PriceOptionsPanel({
+export function PriceOptionsPanel({
   preview,
   options,
   disabled,
   recomputing,
   onChange,
 }: {
-  preview: ImportRunPreview
+  preview: PricePreview
   options: PriceUpdateOptions
   disabled: boolean
   recomputing: boolean
@@ -726,9 +820,9 @@ function PriceOptionsPanel({
 }
 
 /** Değişecek fiyatların ilk ürünleri: eski → yeni. Toplam sayılar ayrı (`priceChanges`). */
-function PriceSampleTable({ preview }: { preview: ImportRunPreview }) {
+function PriceSampleTable({ preview }: { preview: PricePreview }) {
   const more = preview.priceChanges.products - preview.priceSamples.length
-  const cell = (row: ImportRunPreview['priceSamples'][number], field: 'PURCHASE' | 'SALE') => {
+  const cell = (row: PricePreview['priceSamples'][number], field: 'PURCHASE' | 'SALE') => {
     const change = row.changes.find((c) => c.field === field)
     if (!change) return <span className="text-ink-3">değişmiyor</span>
     return (
@@ -784,14 +878,14 @@ function PriceSampleTable({ preview }: { preview: ImportRunPreview }) {
  * içinde dönüyor, Escape kapatıyor; kapanınca odak tetikleyen düğmeye dönüyor.
  * Mobilde alttan açılan tam genişlik panel, düğmeler alt alta ve en az 48 px.
  */
-function PriceConfirmDialog({
+export function PriceConfirmDialog({
   preview,
   rows,
   confirming,
   onCancel,
   onConfirm,
 }: {
-  preview: ImportRunPreview
+  preview: PricePreview
   rows: number
   confirming: boolean
   onCancel: () => void
@@ -979,7 +1073,7 @@ function ResultPanel({
   report: ImportRunReportRow[]
   runId: string
 }) {
-  const { rows, openings, priceOptions, priceUpdated } = progress
+  const { rows, openings } = progress
   const cancelled = progress.status === 'CANCELLED'
   const notProcessed = rows.pending > 0 ? `; ${formatCount(rows.pending)} satır işlenmedi` : ''
 
@@ -1006,19 +1100,7 @@ function ResultPanel({
         {rows.pending > 0 ? <CountTile label="İşlenmedi" value={rows.pending} /> : null}
       </div>
 
-      {/* K3: GERÇEKLEŞEN fiyat güncellemeleri (fiyat geçmişinden), önizlemedeki tahmin değil. */}
-      {priceOptions.updatePurchasePrices || priceOptions.updateSalePrices ? (
-        <div className="grid gap-3 sm:grid-cols-3">
-          {priceOptions.updatePurchasePrices ? (
-            <CountTile label="Alış fiyatı güncellenen ürün" value={priceUpdated?.purchase ?? 0} />
-          ) : null}
-          {priceOptions.updateSalePrices ? (
-            <CountTile label="Satış fiyatı güncellenen ürün" value={priceUpdated?.sale ?? 0} />
-          ) : null}
-        </div>
-      ) : (
-        <p className="text-sm text-ink-2">Fiyat güncellemesi kapalıydı: mevcut ürünlerin fiyatları değişmedi.</p>
-      )}
+      <PriceResult progress={progress} />
 
       {/* Stok adımı: mal kabulü (PRD-26) ya da eski kayıtta açılış stoğu. */}
       {progress.receipt && openings.written + openings.skipped + openings.failed > 0 ? (
@@ -1065,12 +1147,33 @@ function ResultPanel({
       ) : null}
 
       <a
-        href="/urunler/aktar"
+        href={RECEIPT_PAGE}
         className="inline-flex h-14 items-center rounded-control border border-line-control bg-surface px-5 text-base font-medium hover:bg-surface-2"
       >
         Yeni dosya yükle
       </a>
     </section>
+  )
+}
+
+/**
+ * GERÇEKLEŞEN fiyat güncellemeleri (K3): fiyat geçmişinden sayılıyor, önizlemedeki
+ * tahmin değil. İki tür ortak (PRD-26).
+ */
+export function PriceResult({ progress }: { progress: ImportRunProgress }) {
+  const { priceOptions, priceUpdated } = progress
+  if (!priceOptions.updatePurchasePrices && !priceOptions.updateSalePrices) {
+    return <p className="text-sm text-ink-2">Fiyat güncellemesi kapalıydı: mevcut ürünlerin fiyatları değişmedi.</p>
+  }
+  return (
+    <div className="grid gap-3 sm:grid-cols-3">
+      {priceOptions.updatePurchasePrices ? (
+        <CountTile label="Alış fiyatı güncellenen ürün" value={priceUpdated?.purchase ?? 0} />
+      ) : null}
+      {priceOptions.updateSalePrices ? (
+        <CountTile label="Satış fiyatı güncellenen ürün" value={priceUpdated?.sale ?? 0} />
+      ) : null}
+    </div>
   )
 }
 

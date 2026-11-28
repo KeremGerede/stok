@@ -12,9 +12,11 @@ T224 Dilim 1–3 (`94dee2e`, `839d680`, `39b0391`; CI #152 yeşil), `PRD-26` Dil
 `0de4558`; CI #154 yeşil) ve belge senkronu commit'leri; `main` PR'ı ayrı onay bekliyor.
 **Test kapsamı kararı (2026-11-28):** geliştirme dilimlerinde 20.000 satırlık performans testi
 yok; ölçüm en fazla 2.000 satır, gereksiz tekrar yok; büyük veri testleri yayın öncesi (T235).
-`PRD-26` Dilim 1 (Mal Kabul çekirdeği) `4451283`, CI #155 yeşil.
-**Çalışma ağacında commit'lenmemiş iş:** `PRD-26` Dilim 2 (Envanteri Güncelle ve ortak depo kuralı),
-BUILD bitti, commit onayı bekliyor; durum TODOS T224'te. Dal modeli `OPS-13`: `master` fast-forward ile ilerletilip `main` olarak yeniden
+`PRD-26` Dilim 1 (Mal Kabul çekirdeği) `4451283`, CI #155 yeşil (1.549/1.549 test, E2E 56/56);
+Dilim 2 (Envanteri Güncelle ve ortak depo kuralı) `b370dfd`, CI #156 yeşil (1.567/1.567 test,
+E2E 56/56). `origin/development` = `b370dfd`.
+**Çalışma ağacında commit'lenmemiş iş:** `PRD-26` Dilim 3 (tek "Dosyadan aktar" ekranı), BUILD
+bitti, commit onayı bekliyor; durum TODOS T224'te. Dal modeli `OPS-13`: `master` fast-forward ile ilerletilip `main` olarak yeniden
 adlandırıldı; `development` → `main` PR'ları merge commit ile birleşir. Ruleset'ler: `main` PR, üç zorunlu CI işi, silme ve force-push yasağı; `development`
 silme ve force-push yasağı; `backup/*` silme ve force-push yasağı. Yedek dallar
 `backup/master-pre-migration` (`dac05ff`) ve `backup/development-pre-migration` (`5199069`).
@@ -242,8 +244,11 @@ bekleyen yok. Çok depo ve Envanteri Güncelle (F-15) manuel kabul testinde kabu
   `PURCHASE` olarak, aynı içerik onayı; dosyadan devir yok) `4451283`, CI #155 (1.549/1.549 test,
   E2E 56/56). Dilim 2 (Envanteri Güncelle çekirdeği: stok sütunu isteğe bağlı, ürün bilgisi ve
   seçilen fiyatlar; genel hedef depo seçimi kalktı, iki tür ortak satır depo kuralını kullanıyor)
-  çalışma ağacında; BUILD bitti, commit onayı bekliyor (kanıt TODOS T224). Ekranda fiyat kutuları
-  yok (Dilim 3). Dilim 3 (tek ekran) ve Dilim 4 (belgeler) başlamadı.
+  `b370dfd`, CI #156 (1.567/1.567 test, E2E 56/56). Dilim 3 (tek "Dosyadan aktar" ekranı
+  `/urunler/aktar`: varsayılansız tür seçimi, yüklemeden sonra kilit; `/stok/envanter` yönleniyor;
+  Envanteri Güncelle'de fiyat kutuları ve onay penceresi; Mal Kabul'de aynı içerik onayı) çalışma
+  ağacında; BUILD bitti, commit onayı bekliyor (kanıt TODOS T224). Sütun eşleştirme ve Gelen
+  Miktar seçim kutusu yok (T229). Dilim 4 (belgeler) başlamadı.
 - **Ürün görseli**: yalnız URL; yükleme yok (T136).
 - **Kritik stok**: yalnız e-posta, push yok.
 - **Konum yönetimi**: arayüz yok.

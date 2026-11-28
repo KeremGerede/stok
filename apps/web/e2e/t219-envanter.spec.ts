@@ -101,8 +101,11 @@ test('ilk kurulum, yalnız bir deponun güncellenmesi ve aynı içeriğin yeni s
 
   // Stok bölümünden giriş.
   await page.goto('/stok')
-  await page.getByRole('link', { name: 'Envanteri güncelle' }).click()
-  await expect.poll(() => page.url()).toContain('/stok/envanter')
+  // PRD-26 Dilim 3: tek "Dosyadan Aktar" butonu, tür ortak ekranda seçiliyor.
+  await page.getByRole('link', { name: 'Dosyadan Aktar' }).click()
+  await expect.poll(() => page.url()).toContain('/urunler/aktar')
+  await page.getByRole('radio', { name: /Envanteri Güncelle/ }).check()
+  await expect(page.locator('input[type="file"]')).toBeEnabled()
 
   // 1–2. Yükle: iki depo, barkodsuz yeni ürünler, hatalı satırlar.
   const ilk = await onizle(page, `ilk-kurulum-${n}.csv`, [
@@ -226,7 +229,7 @@ test('dosyadan fiyatsız açılan stoklu ürün stok değerini eksiksiz gösterm
 test('çalışan envanter ekranını, bağlantısını ve raporunu göremiyor', async ({ page }) => {
   await girisYap(page, CALISAN)
   await page.goto('/stok')
-  await expect(page.getByRole('link', { name: 'Envanteri güncelle' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Dosyadan Aktar' })).toHaveCount(0)
 
   await page.goto('/stok/envanter')
   await expect.poll(() => new URL(page.url()).pathname).toBe('/stok')
