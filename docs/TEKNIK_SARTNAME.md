@@ -120,7 +120,8 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
     Satırın başlangıcı ürün yazımının commit'idir; ürün yazımı aynı transaction'da kayıt `RUNNING`
     ve kira bu işleyicideyken (`FOR SHARE`) yapılır (T224). İptal isteği alınmış satırı
     tamamlatır; tamamlanmış iptal (`CANCELLED`) ya da kira devrinden sonra geç kalan işleyici
-    ürünü yazmaz, satır "işlenmedi" olarak geri konur. Envanter aktarımında aynı kontrol yok (T254).
+    ürünü yazmaz, satır "işlenmedi" olarak geri konur. Envanter aktarımında aynı kontrol ürün
+    açılışında ve sayım hareketinde (`createMovement` `guard`, stok kilidinden sonra; T254, F-15).
   - Kesinti: sonucu yazılamamış satır 2 dakika sonra veritabanına bakılarak çözülür; uygulanmadığı
     kanıtlanırsa yeniden denenir, kanıtlanamazsa `Belirsiz`. Aynı dosyayı yeniden yüklemek güvenli
     (`DAT-18`).
@@ -486,6 +487,8 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
   geri dönülmez biçimde silmesini önlemek; kimin, ne zaman, neyi neye değiştirdiğini görmek.
 - **Onaylı ürün kararları:** `PRC-16` (seçenekler, ikinci onay, K1–K6), `DAT-29` ve ADR-009 (geçmiş
   modeli). `PRC-14` (boş hücre) ve `PRC-15` (kuruşa yuvarlama) aynen geçerli.
+- **Sadeleştirme (2026-11-28, `PRD-26`):** Dilim 4 ve T225, iki işlem türlü tek aktarım ekranına
+  (Mal Kabul, Envanteri Güncelle) dönüştü; dilimler TODOS T224'te. Dilim 5 (geçmiş ekranı) ertelendi.
 - **Dilimler:** 1 geçmiş çekirdeği; 2 ürün aktarımı çekirdeği (seçenekler ve onay sunucuda, aktarım
   kaydında); 3 ürün aktarımı arayüzü (iki kutu, mevcut → yeni, ikinci onay penceresi); 4 Envanteri
   Güncelle (açık fiyat sütunları); 5 ürün sayfasında geçmiş (yönetici).

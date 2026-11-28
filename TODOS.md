@@ -821,14 +821,22 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     800 satırlık aktarım sürerken izole DB'de kayıt eski sürüm yapıldı; sonuç ekranı "uygulama
     güncellendiği için durduruldu… 754 satır işlenmedi" ve rapor satırları sebebi gösterdi
     (ekran görüntüsüyle, 2026-11-27).
-  - Kalan: Dilim 4–5 (her biri ayrı onayla). Bağlı açık: T253, T254.
-  - Bağlı: `PRC-16`, `DAT-29`, ADR-009, F-16, F-02, F-15, F-04.
+  - Kapsam güncellemesi (2026-11-28, kullanıcı onayı, `PRD-26`): aktarım iki işlem türüne iniyor
+    (Mal Kabul, Envanteri Güncelle), tek ekran. Eski Dilim 4 ve T225 bunun içinde. Yeni dilimler,
+    her biri ayrı onayla: 0 `createMovement` kira kontrolü (T254); 1 Mal Kabul çekirdeği (Gelen
+    Miktar, hedef depo, aynı içerik onayı, migration 0019 hedef depo); 2 Envanteri Güncelle
+    çekirdeği (stok sütunu isteğe bağlı, ürün alanları, fiyat seçenekleri); 3 tek ekran ve E2E;
+    4 belgeler. Dilim 5 (geçmiş ekranı) ertelendi. Açık: sütun eşleştirme ekranı yok (T229), Gelen
+    Miktar'ın elle eşlenmesi için Dilim 1/3'te gerekiyor.
+  - Kalan: yeni Dilim 1–4. Bağlı açık: T253.
+  - Bağlı: `PRC-16`, `DAT-29`, `PRD-26`, ADR-009, F-16, F-02, F-15, F-04.
   - Kaynak: depo bazlı envanter PLAN'ı §3.6, 2026-10-27; fiyat güncelleme PLAN'ı, 2026-11-27.
 - [ ] **T225 (P2)** - core - **Çok depo Dilim 9: dosyayla toplu mal kabulü (Stoğa Ekle)**
   - Neden: `PRD-18`'in Stoğa Ekle tarafı yalnız manuel; dosyayla toplu giriş yok.
   - Kapsam: aynı aktarım hattı, ayrı tür; miktar topladığı için aynı içerik açık onay olmadan
     uygulanmaz; mevcut fiyatlar değişmez; depo seçilir.
   - Bağlı: T218 (hat ve parmak izi), T220.
+  - Yeni kapsam (2026-11-28): `PRD-26` Mal Kabul olarak T224'ün yeni Dilim 1'inde yapılacak.
   - Kaynak: depo bazlı envanter PLAN'ı, 2026-10-27.
 - [ ] **T227 (P2)** - import - **ERP envanter çıktısı stoğu sıfır olan ürünleri atlıyorsa toplam sessizce şişer**
   - Neden: `PRD-18` gereği dosyada olmayan ürün değişmez. Stoğu sıfıra düşen ürün dosyada hiç yer
@@ -1129,7 +1137,16 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
 
 ## P3
 
-- [ ] **T254 (P3)** - core - **Envanter aktarımında claim ile apply arasında kira kaybı ya da iptal: geç kalan işleyici yine yazıyor**
+- [x] **T254 (P3)** - core - **Envanter aktarımında claim ile apply arasında kira kaybı ya da iptal: geç kalan işleyici yine yazıyor**
+  - Kapandı (2026-11-28, T224 sadeleştirme Dilim 0, kırmızı çizgi kullanıcı onayıyla; commit
+    bekliyor): `createMovement`'a sunucuya özel `guard` seçeneği, stok satırı kilitlendikten hemen
+    sonra (kilit sırası `current_stock` → `import_runs`); envanterde ürün açılışı `insertProduct`
+    `guard`'ıyla. `RunPriceGrant` kayıt türünü taşıyor. Ürünü açtıktan sonra kira kaybedilen satır
+    `FAILED` "ürün eklendi, stok yazılmadı". Kanıt: `inventory-lease.test.ts` 10 test (gerçek PG).
+    `dogrula`: hareket kontrolü kaldırılınca 7 kırmızı; kilitten önceye alınınca kilit sırası testi
+    kırmızı (iptal 30 sn bekledi); ürün açılış kontrolü kaldırılınca 1 kırmızı; "ürün eklendi" dalı
+    kaldırılınca 1 kırmızı. Tam `pnpm test` 1.561/1.562 (yalnız T207 zaman aşımı; 120 sn sınırla
+    yeşil), lint, typecheck, drift ("No schema changes"), web build yeşil.
   - Neden: aktarım satırı claim transaction'ında alınıyor, `applyInventoryRow` ayrı transaction'da
     yazıyor. İşleyici satırı aldıktan sonra kira süresini (30 sn) aşacak kadar durursa ve bu arada
     iptal kaydı `CANCELLED` yaparsa ya da kira başka işleyiciye geçerse, geç kalan işleyici sayım

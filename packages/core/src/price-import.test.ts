@@ -110,7 +110,7 @@ async function leasedRun(sku: string, opt: typeof BOTH) {
   await beginImportRun(boss, runId, { ...opt, ...(on ? { priceConfirmation: preview.previewToken } : {}) }, opts)
   const token = randomUUID()
   await admin.client`UPDATE import_runs SET lease_token = ${token}, lease_until = now() + interval '5 minutes' WHERE id = ${runId}`
-  return { runId, token, grant: issueRunPriceGrant(tenant.tenantId, runId, token, opt) }
+  return { runId, token, grant: issueRunPriceGrant(tenant.tenantId, runId, 'PRODUCT', token, opt) }
 }
 
 /** En az `n` oturum kilit bekleyene kadar (en çok 5 sn): yarış testlerinin sırası tahmin değil. */
@@ -390,7 +390,7 @@ describe('onayı atlayan yol yok', () => {
     const row = plan.rows[0]!
 
     // Aynı biçimde ama kira yenilemesinin üretmediği nesne.
-    const forged = { tenantId: tenant.tenantId, runId, leaseToken: token, prices: BOTH }
+    const forged = { tenantId: tenant.tenantId, runId, kind: 'PRODUCT' as const, leaseToken: token, prices: BOTH }
     await applyRow(boss, row, { ...opts, importRunId: runId, priceGrant: forged })
     expect(await prices(p.sku)).toEqual({ purchase_price: '10.00', sale_price: '20.00' })
 
@@ -435,7 +435,7 @@ describe('onayı atlayan yol yok', () => {
     await beginImportRun(otherBoss, foreign.runId, { ...BOTH, priceConfirmation: foreign.preview.previewToken }, opts)
     const foreignToken = randomUUID()
     await admin.client`UPDATE import_runs SET lease_token = ${foreignToken}, lease_until = now() + interval '5 minutes' WHERE id = ${foreign.runId}`
-    const foreignGrant = issueRunPriceGrant(other.tenantId, foreign.runId, foreignToken, BOTH)
+    const foreignGrant = issueRunPriceGrant(other.tenantId, foreign.runId, 'PRODUCT', foreignToken, BOTH)
 
     // Kendi kaydım + yabancı onay: kayıt eşleşmiyor, fiyat kapalı.
     const own = await leasedRun(mine.sku, BOTH)

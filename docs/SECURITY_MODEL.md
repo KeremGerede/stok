@@ -418,6 +418,13 @@ güncellenir. Yeni tehdit yeni ID alır; ID yeniden kullanılmaz.
     seçilemiyor. Sebep ve işaret sunucuda hedef ile beklenen miktarın farkından türüyor. Kilit
     altında depo miktarı beklenenden farklıysa ya da üründe atanmamış stok varsa `STOCK_CHANGED`,
     hareket yazılmıyor.
+  - Envanter aktarımında geç kalan işleyici (T254): satırı aldıktan sonra kayıt iptal edildiyse ya
+    da kira başka işleyiciye geçtiyse ne ürün açılıyor ne sayım hareketi yazılıyor.
+    `createMovement`'ın sunucuya özel `guard` seçeneği stok satırı kilitlendikten hemen sonra
+    kaydı `FOR SHARE` ile `RUNNING` ve kira token'ı için sınıyor (`leaseGuard`,
+    `IMPORT_RUN_LEASE_LOST`); ürün açılışı aynı kontrolü `insertProduct`'ın `guard`'ıyla yapıyor.
+    Ürünü açtıktan sonra kira kaybedilen satır `FAILED` ("ürün eklendi, stok yazılmadı"), işlenmemiş
+    görünmüyor. Test: `inventory-lease.test.ts`.
   - Depo adı anahtarı kırpılmış, iç boşlukları teklenmiş `tr_norm` (üretilmiş sütun, kiracı içinde
     tekil); ad 1–100 karakter, kontrol karakteri yok (CHECK).
   - Depo transferi (atama T223, depodan depoya T233; `DAT-27`): yalnız `transferStock`, `count:approve`

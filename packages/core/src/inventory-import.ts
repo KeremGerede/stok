@@ -31,6 +31,7 @@ import { createMovement } from './movements'
 import { fitsDecimals, formatScaled, parseScaled, scaledFromNumber, scaledToNumber } from './numeric'
 import { IMPORT_CELL_LIMIT } from './product-file'
 import { insertProduct } from './products'
+import { type RunPriceGrant, leaseGuard } from './run-grant'
 import { ambiguousNumberMessage, isAmbiguousTurkishNumber, parseTurkishNumber } from './sheet'
 import { uuidV5 } from './uuid-v5'
 import { issuesOf } from './validate'
@@ -629,16 +630,25 @@ type RunRow = typeof importRunRows.$inferSelect
  * Ürün açıldı ama hareket yazılamadıysa ürün geri alınmıyor (satır satır
  * ilkesi, T171); satır "Yazılamadı" olur ve dosyayı yeniden yüklemek eksik
  * stoğu güvenle tamamlar: ürün artık var, beklenen miktar 0.
+ *
+ * KİRA (T254): `grant` satırı alan kira yenilemesinin nesnesi. Ürün açılışı ve
+ * hareket transaction'ları kiraya bağlı (`leaseGuard`): iptal edilmiş kayıt ya
+ * da kirayı kaybetmiş işleyici hiçbir şey yazmıyor ve `IMPORT_RUN_LEASE_LOST`
+ * dışarı atılıyor; `runChunk` satırı işlenmemiş olarak geri koyuyor. Tek
+ * istisna: bu satır ürünü açtıktan SONRA kira kaybedildiyse satır işlenmemiş
+ * sayılamaz (ürün var). Sonuç `FAILED` ve "ürün eklendi, stok yazılmadı";
+ * rapor ile veri aynı şeyi söylüyor.
  */
 export async function applyInventoryRow(
   actor: Actor,
   run: { id: string; fileName: string },
   row: RunRow,
-  options: { db?: Db } = {},
+  options: { db?: Db; grant?: RunPriceGrant } = {},
 ): Promise<RowOutcome> {
   const data = row.data as unknown as InventoryRowData
   let productId = row.productId ?? undefined
   let created = false
+  const guard = leaseGuard(options.grant, run.id)
 
   if (row.action === 'create') {
     if (data.creatorRow === row.rowNumber) {
@@ -647,10 +657,12 @@ export async function applyInventoryRow(
         productId = await insertProduct(
           actor,
           { sku: data.sku, name: data.name, unit: data.unit, barcodes: [] },
-          { db: options.db, priceChangeSource: 'INVENTORY_IMPORT' },
+          { db: options.db, priceChangeSource: 'INVENTORY_IMPORT', ...(guard ? { guard } : {}) },
         )
         created = true
       } catch (err) {
+        // Kira kaybı satırın sonucu değil: ürün açılmadı, satır hiç başlamadı.
+        if (isLeaseLost(err)) throw err
         // Önizlemeden sonra aynı kodla ürün açıldı: o ürüne yazmak başkasının
         // ürününün deposunu dosyaya göre değiştirmek olurdu. Çakışma.
         const conflict = err instanceof AppError && err.code === 'SKU_EXISTS'
@@ -684,10 +696,22 @@ export async function applyInventoryRow(
         note: `Envanter dosyası: ${run.fileName}`.slice(0, 500),
         clientCreatedAt: new Date().toISOString(),
       },
-      { db: options.db, inventory: true, importRunId: run.id },
+      { db: options.db, inventory: true, importRunId: run.id, ...(guard ? { guard } : {}) },
     )
     return { status: 'DONE', productId }
   } catch (err) {
+    if (isLeaseLost(err)) {
+      // Hareket yazılmadı. Ürünü bu satır açmadıysa satırda yazılmış bir şey
+      // yok: işlenmemiş olarak geri konuyor. Açtıysa ürün kalıyor (geri alma
+      // yok, T171) ve sonuç bunu söylüyor; yeniden yükleme eksik stoğu tamamlar.
+      if (!created) throw err
+      return {
+        status: 'FAILED',
+        productId,
+        message:
+          'Ürün eklendi; aktarım durdurulduğu için stoğu yazılmadı. Dosyayı yeniden yükleyin: eksik stok tamamlanır.',
+      }
+    }
     // Depo önizlemeden sonra değişti (STOCK_CHANGED): dosyadaki değer yazılmadı.
     const conflict = !created && err instanceof AppError && err.code === 'STOCK_CHANGED'
     return {
@@ -696,6 +720,10 @@ export async function applyInventoryRow(
       message: `${created ? 'Ürün eklendi, stok yazılamadı: ' : ''}${messageOf(err)}`,
     }
   }
+}
+
+function isLeaseLost(err: unknown): boolean {
+  return err instanceof AppError && err.code === 'IMPORT_RUN_LEASE_LOST'
 }
 
 /**

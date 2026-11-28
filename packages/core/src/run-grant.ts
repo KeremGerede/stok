@@ -1,5 +1,5 @@
 import { type Tx, importRuns, products } from '@stok/db'
-import { AppError } from '@stok/shared'
+import { AppError, type ImportRunKind } from '@stok/shared'
 import { and, eq } from 'drizzle-orm'
 import type { PriceUpdateOptions } from './import'
 
@@ -26,7 +26,13 @@ import type { PriceUpdateOptions } from './import'
 export interface RunPriceGrant {
   readonly tenantId: string
   readonly runId: string
-  /** Satırı alan işleyicinin kira token'ı: ürün yazımı buna bağlı (`leaseGuard`). */
+  /**
+   * Kaydın türü (T254): kira kontrolü envanter aktarımında da çalışıyor. Türü
+   * kira yenilemesini çağıran parça işleyici veriyor; kontrol kaydı kimlik,
+   * kiracı, token VE türle arıyor.
+   */
+  readonly kind: ImportRunKind
+  /** Satırı alan işleyicinin kira token'ı: ürün ve hareket yazımı buna bağlı (`leaseGuard`). */
   readonly leaseToken: string
   readonly prices: PriceUpdateOptions
 }
@@ -37,10 +43,11 @@ const issued = new WeakSet<RunPriceGrant>()
 export function issueRunPriceGrant(
   tenantId: string,
   runId: string,
+  kind: ImportRunKind,
   leaseToken: string,
   prices: PriceUpdateOptions,
 ): RunPriceGrant {
-  const grant = Object.freeze({ tenantId, runId, leaseToken, prices: Object.freeze({ ...prices }) })
+  const grant = Object.freeze({ tenantId, runId, kind, leaseToken, prices: Object.freeze({ ...prices }) })
   issued.add(grant)
   return grant
 }
@@ -78,9 +85,14 @@ export function grantedPrices(grant: RunPriceGrant | undefined, runId: string | 
  * sonra ürüne dokunan transaction yok: döngü oluşmuyor. Yeni üründe ürün
  * satırı henüz yok.
  *
- * Satırın BAŞLANGICI ürün yazımının commit'i: barkod ve devir ondan sonra
- * tamamlanıyor (devir `DAT-18` anahtarıyla tekrar yazılamıyor). Bu yüzden
- * kontrol `createMovement`'a eklenmiyor; tek yazma kapısı değişmiyor.
+ * Ürün aktarımında satırın BAŞLANGICI ürün yazımının commit'i: barkod ve devir
+ * ondan sonra tamamlanıyor (devir `DAT-18` anahtarıyla tekrar yazılamıyor).
+ *
+ * HAREKET YAZIMI (T254): envanter satırı ürüne hiç dokunmadan yalnız hareket
+ * yazabiliyor. Aynı kontrol `createMovement`'ın `guard` seçeneğiyle hareket
+ * transaction'ında çalışıyor; orada `productId` verilmiyor, çünkü kapı stok
+ * satırını kendisi kilitliyor ve kontrolü o kilitten sonra çağırıyor (sıra
+ * `current_stock` → `import_runs`, aynı gerekçe).
  */
 export function leaseGuard(
   grant: RunPriceGrant | undefined,
@@ -103,7 +115,7 @@ export function leaseGuard(
         and(
           eq(importRuns.tenantId, grant.tenantId),
           eq(importRuns.id, grant.runId),
-          eq(importRuns.kind, 'PRODUCT'),
+          eq(importRuns.kind, grant.kind),
           eq(importRuns.status, 'RUNNING'),
           eq(importRuns.leaseToken, grant.leaseToken),
         ),

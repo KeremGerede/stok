@@ -74,6 +74,7 @@ import {
  *       (Atanmamış Stok seçildiyse depo yok; girişte UNASSIGNED_OUT_ONLY)
  *   5b. birim hassasiyeti    → INVALID_QUANTITY (efektif miktar, T130)
  *   6. SATIR KİLİDİ + kontrol→ INSUFFICIENT_STOCK (atanmamış, toplam, sonra depo)
+ *      (+ toplu aktarımda kira kontrolü → IMPORT_RUN_LEASE_LOST, T254)
  *      (+ istenirse ilk hareket → PRODUCT_HAS_MOVEMENTS, T128)
  *      (+ envanterde depo miktarı ve atanmamış stok → STOCK_CHANGED)
  *   7. ledger insert         → trigger projeksiyonu günceller
@@ -122,6 +123,25 @@ interface CreateMovementOptions {
    * kiracının kaydı verilse bile (kiracı, aktarım) yabancı anahtarı reddeder.
    */
   importRunId?: string
+  /**
+   * Toplu aktarımın kira kontrolü (T254; `run-grant.ts` `leaseGuard`). Sunucudaki
+   * çağıranın seçeneği, kullanıcı girdisi değil. Stok satırı kilitlendikten
+   * HEMEN SONRA, hareket yazılmadan önce aynı transaction'da çağrılıyor; hata
+   * atarsa (`IMPORT_RUN_LEASE_LOST`) hiçbir şey yazılmıyor.
+   *
+   * Neden kilitten sonra, transaction'ın başında değil: kontrol kayıt satırını
+   * `FOR SHARE` tutuyor ve iptal ile kira devri o satırı bekliyor. Başta
+   * kilitleseydi, stok satırını tutan başka bir hareketi bekleyen işleyici bu
+   * sürede iptali de bekletirdi. Böylece kayıt kilidi yalnız asıl yazım
+   * süresince tutuluyor; kilit sırası `current_stock` → `import_runs`, kaydı
+   * kilitleyip sonra stok satırına dokunan transaction yok.
+   *
+   * Neden kontrol yoksa iptal edilmiş kayda yazım: işleyici satırı aldıktan
+   * sonra kira süresini aşacak kadar durursa iptal kaydı kapatıyor; geç kalan
+   * işleyici sayımı (ya da mal kabulünü) yine deftere yazar, rapor ise satırı
+   * "işlenmedi" gösterirdi.
+   */
+  guard?: (tx: Tx) => Promise<void>
 }
 
 /** Envanter düzeltmesinin kilit altında sınanan değerleri (ölçekli). */
@@ -208,6 +228,7 @@ async function createMovementInner(
             requireFirstMovement: options.requireFirstMovement === true,
             inventory,
             importRunId: options.importRunId ?? null,
+            guard: options.guard,
           }),
         options.db,
       )
@@ -570,6 +591,7 @@ interface WriteFlags {
   requireFirstMovement: boolean
   inventory: InventoryCheck | undefined
   importRunId: string | null
+  guard: ((tx: Tx) => Promise<void>) | undefined
 }
 
 async function writeMovement(
@@ -634,6 +656,9 @@ async function writeMovement(
   }
 
   const before = await lockStockRow(tx, actor.tenantId, target.productId)
+  // Kira kontrolü kilitten sonraki ilk adım: sonraki kontrollerin hatası
+  // (STOCK_CHANGED gibi) iptal edilmiş kayıtta "işlenmedi"nin önüne geçmesin.
+  if (flags.guard) await flags.guard(tx)
   const expected = before + delta
 
   if (flags.requireFirstMovement) {

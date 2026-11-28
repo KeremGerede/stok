@@ -1013,7 +1013,7 @@ async function runChunk(
           actor.tenantId,
           async (tx) => {
             await flushOutcome(tx)
-            const renewed = await renewLease(tx, actor.tenantId, runId, token)
+            const renewed = await renewLease(tx, actor.tenantId, runId, kind, token)
             if (!renewed) return 'lost' as const
             if (renewed.cancelRequested) return 'cancel' as const
             const taken = await tx
@@ -1047,8 +1047,9 @@ async function runChunk(
           outcome = await engine.apply(row, claim)
         } catch (err) {
           if (!(err instanceof AppError && err.code === 'IMPORT_RUN_LEASE_LOST')) throw err
-          // KİRA YAZIMDAN ÖNCE KAYBEDİLDİ (T224): aktarım iptal edildi ya da kira
-          // başka işleyicide. Ürün yazılmadı; satır işlenmemiş olarak geri
+          // KİRA YAZIMDAN ÖNCE KAYBEDİLDİ (T224, envanterde T254): aktarım iptal
+          // edildi ya da kira başka işleyicide. Satırda ne ürün ne hareket
+          // yazıldı (yazıldıysa uygulayıcı sonuç döndürür); satır işlenmemiş olarak geri
           // konuyor. Yalnız bizim aldığımız satır: başkası almışsa dokunulmuyor.
           await withTenant(
             actor.tenantId,
@@ -1163,6 +1164,7 @@ async function renewLease(
   tx: Tx,
   tenantId: string,
   runId: string,
+  kind: ImportRunKind,
   token: string,
 ): Promise<LeaseState | null> {
   const [row] = await tx
@@ -1191,7 +1193,7 @@ async function renewLease(
   const confirmed = row.pricesConfirmedAt !== null
   return {
     cancelRequested: row.cancelRequestedAt !== null,
-    priceGrant: issueRunPriceGrant(tenantId, runId, token, {
+    priceGrant: issueRunPriceGrant(tenantId, runId, kind, token, {
       updatePurchasePrices: confirmed && row.updatePurchasePrices,
       updateSalePrices: confirmed && row.updateSalePrices,
     }),
@@ -1964,7 +1966,12 @@ export async function processInventoryChunk(
     runId,
     'INVENTORY',
     {
-      apply: (row) => applyInventoryRow(actor, { id: runId, fileName: run.fileName }, row, { db: options.db }),
+      // Satırı alan kira yenilemesinin nesnesi: ürün açılışı ve hareket kiraya bağlı (T254).
+      apply: (row, lease) =>
+        applyInventoryRow(actor, { id: runId, fileName: run.fileName }, row, {
+          db: options.db,
+          grant: lease.priceGrant,
+        }),
       verify: verifyInventoryRow,
     },
     options,
