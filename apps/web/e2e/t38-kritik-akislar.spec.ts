@@ -248,7 +248,7 @@ test.describe('toplu ürün yükleme', () => {
     ].join('\n')
 
     await girisYap(page, YONETICI)
-    await page.goto('/urunler/aktar')
+    await page.goto('/urunler/aktar?tur=mal-kabul')
 
     // Dosya BELLEKTEN veriliyor: diske geçici dosya yazmak, testin
     // çalıştığı makinenin yazma iznine bağımlı hale getirirdi.

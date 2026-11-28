@@ -168,6 +168,15 @@ const MATRIX: MatrixRow[] = [
     staff: true,
     servis: 'setProductThreshold',
   },
+  {
+    // T257 ile eklendi (ADR-010). İşletmenin bütün stok verisini geri alınamaz
+    // biçimde siler; servis yolunun reddi tenant-reset.test.ts'te.
+    islem: 'Tüm verileri temizle',
+    permissions: ['data:reset'],
+    admin: true,
+    staff: false,
+    servis: 'resetTenantData',
+  },
 ]
 
 function expectForbidden(fn: () => void, permission: Permission) {
@@ -209,8 +218,8 @@ describe('T47 - matrisin satırları (plandaki 11 + PRD-14), tek boğazdan', () 
     },
   )
 
-  it('matris planın 11 satırını, tedarikçi (PRD-14) ve eşik (PRD-25) satırlarını kapsıyor', () => {
-    expect(MATRIX).toHaveLength(13)
+  it('matris planın 11 satırını, tedarikçi (PRD-14), eşik (PRD-25) ve veri temizleme (T257) satırlarını kapsıyor', () => {
+    expect(MATRIX).toHaveLength(14)
   })
 
   it('her yetki en az bir matris satırında geçiyor', () => {

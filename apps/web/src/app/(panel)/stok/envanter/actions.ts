@@ -41,17 +41,26 @@ export async function appendInventoryRowsAction(
   return guarded('inventory append', (actor, db) => appendInventoryRows(actor, runId, { rows }, { db }))
 }
 
-/** Önizleme: ürün, depo ve stok verisine HİÇBİR ŞEY yazılmıyor. */
-export async function previewInventoryAction(runId: string): Promise<ActionResult<InventoryRunPreview>> {
-  return guarded('inventory preview', (actor, db) => finalizeInventoryPreview(actor, runId, { db }))
+/**
+ * Önizleme: ürün, depo ve stok verisine HİÇBİR ŞEY yazılmıyor. `priceOptions`
+ * fiyat seçim kutuları (PRD-26, PRC-16); doğrulama core'da (katı şema).
+ */
+export async function previewInventoryAction(
+  runId: string,
+  priceOptions?: unknown,
+): Promise<ActionResult<InventoryRunPreview>> {
+  return guarded('inventory preview', (actor, db) =>
+    finalizeInventoryPreview(actor, runId, { db, priceUpdates: priceOptions ?? {} }),
+  )
 }
 
-/** Onay. Depolar ve yeni ürünler ancak buradan sonra açılıyor. */
-export async function beginInventoryAction(
-  runId: string,
-  confirmNewCount?: boolean,
-): Promise<ActionResult<ImportRunProgress>> {
-  return guarded('inventory begin', (actor, db) => beginInventoryRun(actor, runId, { confirmNewCount }, { db }))
+/**
+ * Onay. Depolar ve yeni ürünler ancak buradan sonra açılıyor. Girdi: yeni sayım
+ * onayı, önizlemenin fiyat seçenekleri ve, bir seçenek açıksa, ikinci onay
+ * penceresinin önizleme kimliği. Sunucu hepsini kayıttaki önizlemeyle karşılaştırıyor.
+ */
+export async function beginInventoryAction(runId: string, input?: unknown): Promise<ActionResult<ImportRunProgress>> {
+  return guarded('inventory begin', (actor, db) => beginInventoryRun(actor, runId, input ?? {}, { db }))
 }
 
 export async function processInventoryChunkAction(runId: string): Promise<ActionResult<ImportRunProgress>> {

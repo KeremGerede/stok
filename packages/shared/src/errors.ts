@@ -316,6 +316,14 @@ export const ERROR_CODES = {
     // Aynı aktarım başka bir sekmede ya da ikinci bir istekle işleniyor (T171, T5).
     tr: () => 'Bu aktarım şu anda işleniyor. Birkaç saniye sonra tekrar deneyin.',
   },
+  IMPORT_RUN_LEASE_LOST: {
+    http: 409,
+    retryable: true,
+    // T224: işleyici satırı aldıktan sonra kirayı kaybetti ya da aktarım
+    // iptal edildi; ürün yazılmadı, satır işlenmemiş sayıldı. Normalde
+    // `runChunk` yakalıyor; kullanıcıya ulaşırsa ilerleme yeniden okunmalı.
+    tr: () => 'Aktarım bu satırdan önce iptal edildi ya da başka bir sekmede sürüyor. Sayfayı yenileyin.',
+  },
   INVENTORY_MISSING_COLUMN: {
     http: 400,
     retryable: false,
@@ -333,6 +341,79 @@ export const ERROR_CODES = {
     // olabilir, bu yüzden engel değil, açık onay.
     tr: (d) =>
       `Bu dosyanın içeriği daha önce uygulandı ("${d.fileName ?? '—'}"). Bu yeni bir sayımsa onaylayarak devam edin.`,
+  },
+  IMPORT_PRICE_COLUMN_MISSING: {
+    http: 400,
+    retryable: false,
+    // T224, PRC-16: seçenek yalnız ilgili sütun dosyada tanındıysa açılabilir.
+    // Sütunsuz açık seçenek "fiyatlar güncellendi" sanısı bırakırdı.
+    tr: (d) => `Dosyada ${d.column ?? 'fiyat'} sütunu yok; bu fiyat güncellenemez.`,
+  },
+  IMPORT_PRICE_OPTIONS_CHANGED: {
+    http: 409,
+    retryable: false,
+    // T224, PRC-16: onaylanan seçenekler önizlemenin seçenekleri değil. Ekranda
+    // başka seçenek görünürken verilen onay başka bir değişiklik kümesini uygulatırdı.
+    tr: () => 'Fiyat seçenekleri önizlemeden sonra değişti. Önizlemeyi yenileyip yeniden onaylayın.',
+  },
+  IMPORT_PRICE_UNCONFIRMED: {
+    http: 409,
+    retryable: false,
+    // T224, PRC-16: fiyat güncellemesi açık; onay bu önizlemeye ait değil ya
+    // da hiç yok. Kontrol sunucuda: ekrandaki onay penceresi atlanabilirdi.
+    tr: () => 'Fiyat değişikliklerini bu önizleme için onaylamanız gerekiyor. Önizlemeyi yenileyip yeniden onaylayın.',
+  },
+  DATA_RESET_IMPORT_RUNNING: {
+    http: 409,
+    retryable: false,
+    // T257 K4: işlenmekte olan aktarım varken temizlik yapılmıyor; yarısı yazılmış
+    // bir dosyanın kalanı temizlikten sonra boş işletmeye yazılmasın.
+    tr: () =>
+      'Devam eden bir dosya aktarımı var. Aktarım bitince ya da iptal edildikten sonra temizlemeyi yeniden deneyin. Hiçbir veri silinmedi.',
+  },
+  DATA_RESET_BUSY: {
+    http: 409,
+    retryable: true,
+    // T257: işletmede süren bir işlem kilidi bırakmadı (lock_timeout) ya da
+    // eşzamanlı bir işlemle kilitlenme oldu. Temizlik tek transaction: hiçbir şey silinmedi.
+    tr: () => 'İşletmede süren işlemler var. Birkaç saniye sonra yeniden deneyin. Hiçbir veri silinmedi.',
+  },
+  IMPORT_PREVIEW_OUTDATED: {
+    http: 409,
+    retryable: false,
+    // T224 D2: önizleme fiyat seçeneklerinden önceki sürümle hesaplandı. Eski
+    // kurallarla sürmesi, kullanıcının görmediği fiyat davranışını uygulatırdı.
+    // Dosyayı yeniden yüklemek gerekmiyor: ham satırlar kayıtta, PREVIEWED kayıt
+    // yeniden önizlenebiliyor (`finalizeImportPreview`).
+    // PRD-26 K1: devir planlı önizleme de eski; açılış stoğu dosyadan artık yazılmıyor.
+    tr: (d) =>
+      d.reason === 'OPENING'
+        ? 'Bu önizleme açılış stoğu (devir) içeriyor; açılış stoğu artık dosyadan yazılmıyor. Önizlemeyi yenileyin: stok eklemek için Gelen Miktar sütununu kullanın.'
+        : 'Bu önizleme uygulamanın önceki sürümüyle hazırlandı ve fiyat kuralları değişti. Önizlemeyi yenileyip yeniden onaylayın.',
+  },
+  IMPORT_RECEIPT_REPEAT_UNCONFIRMED: {
+    http: 409,
+    retryable: false,
+    // PRD-26 (PRD-18'in mal kabul kuralı): mal kabulü miktarı mevcut stoğa
+    // EKLİYOR; aynı içeriğin ikinci kez uygulanması stoğu ikiler. Yeni bir
+    // teslimat da olabilir, bu yüzden engel değil, sunucuda zorunlu açık onay.
+    tr: (d) =>
+      `Bu dosyanın içeriği daha önce mal kabul olarak uygulandı ("${d.fileName ?? '—'}"). Yeniden uygulanırsa miktarlar mevcut stoğa ikinci kez eklenir. Yeni bir teslimatsa onaylayarak devam edin.`,
+  },
+  IMPORT_RECEIPT_REQUIRES_RUN: {
+    http: 400,
+    retryable: false,
+    // Tek istekli eski yol (`commitImport`) aktarım kaydı taşımıyor: hareketin
+    // tekrar anahtarı ve aynı içerik onayı olmadan stok ikilenebilirdi.
+    tr: () => 'Gelen Miktar sütunu olan dosya yalnız aktarım ekranından aktarılabilir.',
+  },
+  IMPORT_RECEIPT_COLUMN_INVALID: {
+    http: 400,
+    retryable: false,
+    // PRD-26: yalnız okunmayan "Miktar" ya da "Adet" sütunu bilerek Gelen Miktar
+    // seçilebilir; mevcut stok ve envanter miktarı eklenecek miktar değildir.
+    tr: (d) =>
+      `"${d.header ?? '—'}" sütunu Gelen Miktar olarak seçilemez. Yalnız Miktar ya da Adet sütunu seçilebilir; dosyada Gelen Miktar sütunu varsa seçim gerekmez.`,
   },
   PRODUCT_CHANGED: {
     http: 409,

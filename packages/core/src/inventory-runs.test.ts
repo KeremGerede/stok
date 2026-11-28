@@ -181,21 +181,23 @@ describe('dosya okuma', () => {
     expect(JSON.stringify(file.rows)).not.toContain('12,50')
   })
 
-  it('Ambar sütunu olmayan dosya sessizce geçilmiyor', async () => {
-    const data = new Uint8Array(Buffer.from('Malzeme Kodu;Envanter Miktarı\nA;5', 'utf8'))
+  it('Ambar ve Envanter Miktarı isteğe bağlı (PRD-26); Malzeme Kodu olmayan dosya sessizce geçilmiyor', async () => {
+    const optional = await parseInventoryFile(new Uint8Array(Buffer.from('Malzeme Kodu;Malzeme Açıklaması\nA;Ad', 'utf8')), 'urun.csv')
+    expect(optional.columns).toEqual(['sku', 'name'])
+    const data = new Uint8Array(Buffer.from('Malzeme Açıklaması;Envanter Miktarı\nA;5', 'utf8'))
     const err = await parseInventoryFile(data, 'eksik.csv').catch((e: unknown) => e)
     expect(err).toBeInstanceOf(AppError)
     expect((err as AppError).code).toBe('INVENTORY_MISSING_COLUMN')
-    expect(errorText('INVENTORY_MISSING_COLUMN', (err as AppError).details)).toContain('Eksik: Ambar (Depo)')
+    expect(errorText('INVENTORY_MISSING_COLUMN', (err as AppError).details)).toContain('Eksik: Malzeme Kodu')
   })
 
-  it('sunucu tanınmayan hücre alanını reddediyor: fiyat kayda giremiyor', async () => {
+  it('sunucu tanınmayan hücre alanını reddediyor: Ortalama Değer kayda giremiyor', async () => {
     const { runId } = await startInventoryRun(
       boss,
       { fileName: 'x.csv', fileBytes: 10, totalRows: 1, columns: ['sku', 'qty', 'depot'] },
       opts,
     )
-    const rows = [{ rowNumber: 2, cells: { sku: 'X', qty: '1', depot: 'D', purchasePrice: '5' } }]
+    const rows = [{ rowNumber: 2, cells: { sku: 'X', qty: '1', depot: 'D', averageValue: '5' } }]
     expect(await codeOf(appendInventoryRows(boss, runId, { rows }, opts))).toBe('VALIDATION_FAILED')
   })
 })
@@ -229,7 +231,7 @@ describe('ilk kurulum: tek dosyadan ürün, depo ve stok', () => {
       newDepot: true,
     })
     expect(preview.notices[0]).toBe('Dosyada olmayan ürünlerin ve depoların stoğu değişmez.')
-    expect(preview.notices[1]).toContain('Ortalama Değer')
+    expect(preview.notices.some((n) => n.includes('Ortalama Değer ve Envanter Tutarı fiyat değildir'))).toBe(true)
 
     // Önizleme hiçbir şey yazmıyor: ne ürün, ne depo, ne hareket.
     expect(await counts(tenant, 'ILK-')).toEqual({ products: 0, barcodes: 0, movements: 0, depots: 0 })
@@ -328,7 +330,7 @@ describe('depo bazlı güncelleme (K1)', () => {
 })
 
 describe('hatalı satırlar varsayılana dönmüyor', () => {
-  it('boş, negatif, belirsiz, kesirli, tanınmayan ve tekrarlı satırlar hatalı; geçerli satır işleniyor', async () => {
+  it('negatif, belirsiz, kesirli, tanınmayan ve tekrarlı satırlar hatalı; boş miktar ve çok depoda boş Ambar stoğu değiştirmiyor (PRD-26)', async () => {
     const { runId, preview } = await upload(boss, [
       line('HT-1', 'Boş Miktar', 'HT Depo', ''),
       line('HT-2', 'Boş Depo', '', '4'),
@@ -341,11 +343,14 @@ describe('hatalı satırlar varsayılana dönmüyor', () => {
       line('HT-8', 'Çift', 'HT  DEPO', '2'),
       line('HT-9', 'Geçerli', 'HT Depo', '6'),
     ])
-    expect(preview.counts).toMatchObject({ error: 9, create: 1 })
+    // Boş miktar (K4) ve boş Ambar (bu işletmede birden çok depo var) hata değil:
+    // ürünler açılıyor, stokları değişmiyor ve önizleme bunu söylüyor.
+    expect(preview.counts).toMatchObject({ error: 7, create: 3, emptyQty: 1, noDepot: 1 })
+    expect(preview.noDepot.map((r) => r.rowNumber)).toEqual([3])
     const message = (rowNumber: number) =>
       preview.errors.find((e) => e.rowNumber === rowNumber)?.issues.map((i) => i.message).join(' | ')
-    expect(message(2)).toContain('boş hücre 0 sayılmaz')
-    expect(message(3)).toContain('Depo (Ambar) boş')
+    expect(message(2)).toBeUndefined()
+    expect(message(3)).toBeUndefined()
     expect(message(4)).toContain('negatif olamaz')
     expect(message(5)).toContain('belirsiz')
     expect(message(6)).toContain('tam sayı olmalı')
@@ -357,11 +362,15 @@ describe('hatalı satırlar varsayılana dönmüyor', () => {
     await runToEnd(boss, runId)
     const created = await admin.client<{ sku: string }[]>`
       SELECT sku FROM products WHERE tenant_id = ${tenant.tenantId} AND sku LIKE 'HT-%'`
-    expect(created.map((p) => p.sku)).toEqual(['HT-9'])
+    expect(created.map((p) => p.sku).sort()).toEqual(['HT-1', 'HT-2', 'HT-9'])
     expect(await qtyIn(tenant, 'HT-9', 'HT Depo')).toBe(6)
+    expect(await total(tenant, 'HT-1')).toBe(0)
+    expect(await total(tenant, 'HT-2')).toBe(0)
 
+    // Rapor: hatalı satırlar ve stoğu değişmeyen (depo belirlenemeyen) satır; boş miktar değil.
     const report = await inventoryRunReport(boss, runId, opts)
-    expect(new Set(report.map((r) => r.rowNumber))).toEqual(new Set([2, 3, 4, 5, 6, 7, 8, 9, 10]))
+    expect(new Set(report.map((r) => r.rowNumber))).toEqual(new Set([3, 4, 5, 6, 7, 8, 9, 10]))
+    expect(report.find((r) => r.rowNumber === 3)?.message).toContain('Depo belirlenemedi')
   })
 })
 
@@ -641,11 +650,19 @@ describe('ürün sayfası ve ürün aktarımı (T219)', () => {
     })
   })
 
-  it("birden çok depolu işletmede ürün aktarımının devri Envanteri güncelle'ye yönlendiriyor", async () => {
+  it('birden çok depolu işletmede mal kabulü: Ambar dolu satır o depoya, boş satırın stoğu değişmiyor (PRD-26 ortak depo kuralı)', async () => {
+    // Test tek başına da çalışsın: işletmede iki depo olsun (önceki testler açmış olabilir).
+    await admin.client`
+      INSERT INTO depots (tenant_id, name) VALUES (${tenant.tenantId}, 'K1 Depo 1'), (${tenant.tenantId}, 'K1 Depo 2')
+      ON CONFLICT (tenant_id, name_key) DO NOTHING`
     const file = await parseProductFile(
       new Uint8Array(
         Buffer.from(
-          ['Stok Kodu;Ürün Adı;Birim;Alış Fiyatı;Barkod;Açılış Stoğu', `DV-1;Devirli Ürün;Adet;2,50;${randomUUID().slice(0, 12)};5`].join('\n'),
+          [
+            'Stok Kodu;Ürün Adı;Birim;Alış Fiyatı;Ambar;Gelen Miktar',
+            'DV-1;Gelen Ürün;Adet;2,50;K1 Depo 2;5',
+            'DV-2;Depo Yok;Adet;2,50;;4',
+          ].join('\n'),
           'utf8',
         ),
       ),
@@ -653,25 +670,26 @@ describe('ürün sayfası ve ürün aktarımı (T219)', () => {
     )
     const { runId } = await startImportRun(
       boss,
-      { fileName: 'urun.csv', fileBytes: 100, totalRows: 1, columns: file.columns, ignoredQtyColumns: file.ignoredQtyColumns },
+      { fileName: 'urun.csv', fileBytes: 100, totalRows: 2, columns: file.columns, ignoredQtyColumns: file.ignoredQtyColumns },
       opts,
     )
     await appendImportRows(boss, runId, { rows: file.rows }, opts)
-    // Önizleme devri "yazılacak" değil "atlanacak" sayıyor (T234).
-    const preview = await finalizeImportPreview(boss, runId, opts)
-    expect(preview).toMatchObject({ openings: 0, skippedOpenings: 1 })
-    expect(preview.openingDepot).toBeUndefined()
-    expect(preview.warnings[0]!.message).toContain('Devir atlanacak: işletmede birden fazla depo var')
-    let progress = await beginImportRun(boss, runId, opts)
+    // Önizleme hedefi belirlenemeyen satırı söylüyor; stok sessizce bir depoya düşmüyor.
+    const preview = await finalizeImportPreview(boss, runId, {}, opts)
+    expect(preview.receipt).toEqual({ rows: 1, emptyRows: 0, noDepotRows: 1, depots: [{ name: 'K1 Depo 2', isNew: false }] })
+    expect(preview.warnings.map((w) => w.rowNumber)).toEqual([3])
+
+    let progress = await beginImportRun(boss, runId, {}, opts)
     while (progress.status === 'RUNNING') progress = await processImportChunk(boss, runId, opts)
 
-    // Ürün açıldı, devir yazılmadı (önizlemeyle aynı: atlandı); stok sessizce
-    // bir depoya ya da atanmamışa düşmedi.
-    expect(progress).toMatchObject({ status: 'DONE', rows: { created: 1 }, openings: { skipped: 1, failed: 0 } })
-    expect(await total(tenant, 'DV-1')).toBe(0)
+    expect(progress).toMatchObject({ status: 'DONE', rows: { created: 2 }, openings: { written: 1, skipped: 1, failed: 0 } })
+    expect(await qtyIn(tenant, 'DV-1', 'K1 Depo 2')).toBe(5)
+    expect(await qtyIn(tenant, 'DV-1', 'K1 Depo 1')).toBe(0)
+    expect(await total(tenant, 'DV-1')).toBe(5)
+    // Ürün açıldı (ürün adımı depodan bağımsız), stoğu değişmedi.
+    expect(await total(tenant, 'DV-2')).toBe(0)
     const report = await importRunReport(boss, runId, opts)
-    expect(report[0]!.message).toContain('birden fazla depo var')
-    expect(report[0]!.message).toContain('Stok → Envanteri güncelle')
+    expect(report.find((r) => r.sku === 'DV-2')?.message).toContain('depo belirlenemedi')
   })
 })
 

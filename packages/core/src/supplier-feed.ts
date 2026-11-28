@@ -240,7 +240,9 @@ export const parsedSupplierFileSchema = z.object({
     .array(
       z.object({
         rowNumber: z.number().int().positive(),
-        cells: z.record(feedFieldEnum, z.string()),
+        // partialRecord: zod 4'te enum anahtarlı `z.record` bütün alanları
+        // zorunlu kılıyor; eksik sütunlu her tedarikçi dosyası kayıtta reddedilirdi.
+        cells: z.partialRecord(feedFieldEnum, z.string()),
         typeErrors: z.array(feedFieldEnum).max(FEED_FIELDS.length).optional(),
       }),
     )

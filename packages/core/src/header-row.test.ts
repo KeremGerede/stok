@@ -189,13 +189,14 @@ describe('envanter dosyası', () => {
     ])
   })
 
+  // PRD-26 Dilim 2: tek zorunlu sütun Malzeme Kodu; Ambar ve Envanter Miktarı isteğe bağlı.
   it('eksik sütunu rapor adına göre değil, en yakın başlık satırına göre söylüyor', async () => {
     const err = await caught(
-      parseInventoryFile(await erpWorkbook(['Malzeme Kodu', 'Envanter Miktarı'], [['M-001', 7]]), 'erp.xlsx'),
+      parseInventoryFile(await erpWorkbook(['Ambar', 'Envanter Miktarı'], [['Merkez', 7]]), 'erp.xlsx'),
     )
     expect(err.code).toBe('INVENTORY_MISSING_COLUMN')
-    expect(err.details.missing).toBe('Ambar (Depo)')
-    expect(err.details.found).toBe('Malzeme Kodu, Envanter Miktarı')
+    expect(err.details.missing).toBe('Malzeme Kodu')
+    expect(err.details.found).toBe('Ambar, Envanter Miktarı')
     expect(errorText(err.code, err.details)).toContain(`ilk ${HEADER_SCAN_ROWS} satırda`)
   })
 })

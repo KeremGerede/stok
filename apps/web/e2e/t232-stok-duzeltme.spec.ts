@@ -38,13 +38,13 @@ async function urunSayfasi(page: Page, kod: string): Promise<string> {
   return href
 }
 
-/** Kaydı ürün aktarımıyla: açılış stoğu devir olarak yazılıyor. */
+/** Kaydı ürün aktarımıyla: stok mal kabulü olarak (Gelen Miktar, PRD-26) yazılıyor. */
 async function urunAktar(page: Page, satir: string) {
-  await page.goto('/urunler/aktar')
+  await page.goto('/urunler/aktar?tur=mal-kabul')
   await page.setInputFiles('input[type="file"]', {
     name: `t232-${ek()}.csv`,
     mimeType: 'text/csv',
-    buffer: Buffer.from(['Stok Kodu;Ürün Adı;Birim;Alış Fiyatı;Barkod;Açılış Stoğu', satir].join('\n'), 'utf-8'),
+    buffer: Buffer.from(['Stok Kodu;Ürün Adı;Birim;Alış Fiyatı;Barkod;Gelen Miktar', satir].join('\n'), 'utf-8'),
   })
   await page.getByRole('button', { name: /oku ve önizle/i }).click()
   await expect(page.locator('section[aria-label="Önizleme"]')).toBeVisible({ timeout: 30_000 })

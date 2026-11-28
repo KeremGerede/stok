@@ -170,9 +170,21 @@ jobs:
       - name: Web derlemesi
         run: pnpm --filter @stok/web run build
 
-      # BLOKLAMIYOR (continue-on-error). Hemen düzeltilemeyen bir
-      # transitive açık bütün geliştirmeyi durdurursa ilk çare adımı
-      # kapatmak olur. Görünür olması, bloklaması değil, işi görüyor.
+      # BLOKLUYOR (SEC-15): üretime giden bağımlılıklarda high/critical
+      # açık varken bu iş kırmızı; `main` ruleset'i bu işi zorunlu tuttuğu
+      # için açıklı kod kararlı sürüme geçemez. Yalnız `--prod`: geliştirme
+      # araçlarının açığı canlıya gitmiyor, aşağıdaki bilgi adımında görünür.
+      # `--ignore-registry-errors` bilerek yok: kayıt sunucusu yanıt
+      # vermezse adım yeşil geçerdi (fail-open); yeniden çalıştırmak daha ucuz.
+      # Düzeltilemeyen ve kabul edilen bir high, gerekçesi DECISIONS'a
+      # yazılarak `--ignore <GHSA>` ile geçilir; adım kapatılmaz.
+      - name: Üretim bağımlılık denetimi (bloklayıcı)
+        run: pnpm audit --prod --audit-level=high
+
+      # BLOKLAMIYOR (continue-on-error): bütün bağımlılıklar, geliştirme
+      # araçları dahil. Hemen düzeltilemeyen bir geliştirme açığı bütün
+      # geliştirmeyi durdurursa ilk çare adımı kapatmak olur. Görünür olması,
+      # bloklaması değil, işi görüyor.
       - name: Bağımlılık denetimi
         continue-on-error: true
         run: pnpm audit --audit-level=high

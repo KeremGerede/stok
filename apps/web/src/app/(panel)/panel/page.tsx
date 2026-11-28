@@ -1,4 +1,4 @@
-import { type Unit, formatQty, reasonLabel } from '@stok/shared'
+import { type Unit, UNITS, formatQty, reasonLabel } from '@stok/shared'
 import type { MovementReason } from '@stok/shared'
 import { type StockPage, dashboardSummary, listMovements, listStock } from '@stok/core'
 import { appDb } from '@stok/db'
@@ -108,6 +108,25 @@ function startOfToday(): Date {
 const timeFormat = new Intl.DateTimeFormat('tr-TR', { hour: '2-digit', minute: '2-digit' })
 const numFmt = new Intl.NumberFormat('tr-TR')
 
+/** Birimin ondalık hassasiyetinde, binlik ayırıcıyla: "1.250", "34,5". */
+function qtyText(qty: number, unit: Unit): string {
+  return new Intl.NumberFormat('tr-TR', { maximumFractionDigits: UNITS[unit].decimals }).format(qty)
+}
+
+/**
+ * Toplam stok kartının sayıları (T256, K1-B). Birimler TOPLANMIYOR: büyük sayı
+ * ilk birimin (varsa adet) toplamı, öteki birimler alt satırda ayrı. Yalnız
+ * adetli ürün varsa tek toplam. Ürün yoksa 0 adet.
+ */
+function stockTotalParts(totals: { unit: Unit; qty: number }[]) {
+  const [main = { unit: 'ADET' as Unit, qty: 0 }, ...rest] = totals
+  return {
+    value: qtyText(main.qty, main.unit),
+    unit: UNITS[main.unit].short,
+    others: rest.map((t) => `${qtyText(t.qty, t.unit)} ${UNITS[t.unit].short}`),
+  }
+}
+
 export default async function DashboardPage() {
   const actor = await currentActor()
   if (!actor) redirect('/giris')
@@ -124,6 +143,7 @@ export default async function DashboardPage() {
   ])
 
   const isAdmin = actor.role === 'ADMIN'
+  const totals = stockTotalParts(summary.stockTotals)
 
   return (
     <>
@@ -181,7 +201,7 @@ export default async function DashboardPage() {
       </section>
 
       {/* ── 2. ÖZET ─────────────────────────────────────────────── */}
-      <section aria-label="Özet" className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <section aria-label="Özet" className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
         <KpiCard
           label="Toplam ürün"
           value={numFmt.format(summary.productCount)}
@@ -192,6 +212,25 @@ export default async function DashboardPage() {
               <path d="m21 16-9 5-9-5V8l9-5 9 5z" />
               <path d="M3.3 7 12 12l8.7-5" />
               <path d="M12 22V12" />
+            </svg>
+          }
+        />
+
+        {/* T256: ürün çeşidinden bağımsız toplam miktar. Depolar ve depoya
+            atanmamış stok bir kez (current_stock); transfer değiştirmiyor. */}
+        <KpiCard
+          label="Toplam stok"
+          value={totals.value}
+          unit={totals.unit}
+          foot={
+            totals.others.length > 0
+              ? `Ayrıca ${totals.others.join(' · ')} · birimler ayrı toplanır · arşiv hariç`
+              : 'Bütün depolar ve depoya atanmamış stok · arşiv hariç'
+          }
+          icon={
+            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M3 3v18h18" />
+              <path d="M7 15h3v3H7zM12 11h3v7h-3zM17 7h3v11h-3z" />
             </svg>
           }
         />

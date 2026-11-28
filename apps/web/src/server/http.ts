@@ -1,6 +1,7 @@
 import 'server-only'
 import { AppError, type ApiErrorBody } from '@stok/shared'
 import { NextResponse } from 'next/server'
+import { logUnexpected } from './safe-log'
 
 /**
  * ============================================================================
@@ -31,8 +32,9 @@ export function errorResponse(err: unknown): NextResponse<ApiErrorBody> {
     return response
   }
 
-  // Beklenmeyen hata: ayrıntı LOG'A, istemciye genel cevap.
-  console.error('[unhandled]', err)
+  // Beklenmeyen hata: istemciye genel cevap. Log'a da ham hata yazılmıyor
+  // (T204): Drizzle mesajı sorgu parametrelerini taşıyor.
+  logUnexpected('unhandled', err)
   return NextResponse.json(
     { code: 'SERVER_ERROR', message: 'unexpected error' } satisfies ApiErrorBody,
     { status: 500 },

@@ -29,7 +29,7 @@ async function girisYap(page: Page) {
 
 /** Dosyayı BELLEKTEN yükler; önizleme bölümünü döner. */
 async function onizle(page: Page, ad: string, satirlar: string[]) {
-  await page.goto('/urunler/aktar')
+  await page.goto('/urunler/aktar?tur=mal-kabul')
   await page.setInputFiles('input[type="file"]', {
     name: ad,
     mimeType: 'text/csv',

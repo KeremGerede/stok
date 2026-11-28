@@ -101,8 +101,11 @@ test('ilk kurulum, yalnız bir deponun güncellenmesi ve aynı içeriğin yeni s
 
   // Stok bölümünden giriş.
   await page.goto('/stok')
-  await page.getByRole('link', { name: 'Envanteri güncelle' }).click()
-  await expect.poll(() => page.url()).toContain('/stok/envanter')
+  // PRD-26 Dilim 3: tek "Dosyadan Aktar" butonu, tür ortak ekranda seçiliyor.
+  await page.getByRole('link', { name: 'Dosyadan Aktar' }).click()
+  await expect.poll(() => page.url()).toContain('/urunler/aktar')
+  await page.getByRole('radio', { name: /Envanteri Güncelle/ }).check()
+  await expect(page.locator('input[type="file"]')).toBeEnabled()
 
   // 1–2. Yükle: iki depo, barkodsuz yeni ürünler, hatalı satırlar.
   const ilk = await onizle(page, `ilk-kurulum-${n}.csv`, [
@@ -113,15 +116,17 @@ test('ilk kurulum, yalnız bir deponun güncellenmesi ve aynı içeriğin yeni s
     satir(`ENV-${n}-D`, 'Eksi Miktarlı', merkez, '-3'),
   ])
   await expect(ilk).toContainText('YENİ TOPLAM stoğudur; mevcut stoğa eklenmez')
-  expect(await kart(ilk, 'Yeni ürün')).toBe(2)
+  // PRD-26: boş miktar hata değil; ürün açılıyor, stoğu değişmiyor (K4).
+  expect(await kart(ilk, 'Yeni ürün')).toBe(3)
   expect(await kart(ilk, 'Stoğu artacak')).toBe(3)
-  expect(await kart(ilk, 'Hatalı \\(atlanacak\\)')).toBe(2)
+  expect(await kart(ilk, 'Hatalı \\(atlanacak\\)')).toBe(1)
+  expect(await kart(ilk, 'Miktarı boş \\(stok değişmez\\)')).toBe(1)
   await expect(ilk).toContainText(`${merkez} (yeni, onayda açılacak)`)
   await expect(ilk).toContainText(`${sube} (yeni, onayda açılacak)`)
   await expect(ilk).toContainText('Malzeme Kodu, Malzeme Açıklaması, Ambar (Depo), Envanter Miktarı, Birim')
   await expect(ilk).toContainText('Okunmayan sütunlar: Malzeme Türü, Ortalama Değer, Envanter Tutarı')
   await expect(ilk).toContainText('Dosyada olmayan ürünlerin ve depoların stoğu değişmez.')
-  await expect(ilk).toContainText('Envanter miktarı boş; boş hücre 0 sayılmaz')
+  await expect(ilk).toContainText('Envanter Miktarı hücresi boş olan satırda stok değişmez')
   await expect(ilk).toContainText('negatif olamaz')
 
   // Onaydan önce hiçbir şey yazılmadı: ürün stok tablosunda yok.
@@ -133,8 +138,8 @@ test('ilk kurulum, yalnız bir deponun güncellenmesi ve aynı içeriğin yeni s
   // 3. Onay: ürünler, depolar ve stoklar oluşuyor; hatalı satırlar atlanıyor.
   const ilkSonuc = await uygula(page)
   await expect(ilkSonuc.getByRole('status')).toHaveText('Envanter güncellendi.')
-  expect(await kart(ilkSonuc, 'Yeni ürün satırı yazıldı')).toBe(3)
-  expect(await kart(ilkSonuc, 'Hatalı \\(atlandı\\)')).toBe(2)
+  expect(await kart(ilkSonuc, 'Yeni ürün satırı yazıldı')).toBe(4)
+  expect(await kart(ilkSonuc, 'Hatalı \\(atlandı\\)')).toBe(1)
 
   // 4. Depo 1 = 10, Depo 2 = 20, toplam 30.
   let dagilim = await depoDagilimi(page, A, 'Galvaniz Boru')
@@ -224,7 +229,7 @@ test('dosyadan fiyatsız açılan stoklu ürün stok değerini eksiksiz gösterm
 test('çalışan envanter ekranını, bağlantısını ve raporunu göremiyor', async ({ page }) => {
   await girisYap(page, CALISAN)
   await page.goto('/stok')
-  await expect(page.getByRole('link', { name: 'Envanteri güncelle' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Dosyadan Aktar' })).toHaveCount(0)
 
   await page.goto('/stok/envanter')
   await expect.poll(() => new URL(page.url()).pathname).toBe('/stok')

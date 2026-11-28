@@ -60,13 +60,13 @@ test('sebep seçilmeden hareket yazılmıyor; hata dönüşü seçimi koruyor; y
   const barkod = `2${n}43`
   await girisYap(page)
 
-  // Kendi ürünü: 10 adet devirle.
-  await page.goto('/urunler/aktar')
+  // Kendi ürünü: 10 adet mal kabulüyle (Gelen Miktar, PRD-26).
+  await page.goto('/urunler/aktar?tur=mal-kabul')
   await page.setInputFiles('input[type="file"]', {
     name: `t243-${n}.csv`,
     mimeType: 'text/csv',
     buffer: Buffer.from(
-      ['Stok Kodu;Ürün Adı;Birim;Alış Fiyatı;Satış Fiyatı;Barkod;Açılış Stoğu', `SBP-${n};Sebep Ürünü ${n};Adet;4;6;${barkod};10`].join(
+      ['Stok Kodu;Ürün Adı;Birim;Alış Fiyatı;Satış Fiyatı;Barkod;Gelen Miktar', `SBP-${n};Sebep Ürünü ${n};Adet;4;6;${barkod};10`].join(
         '\n',
       ),
       'utf-8',

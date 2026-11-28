@@ -1,5 +1,5 @@
 import { roleLabel } from '@stok/shared'
-import { changeOwnPassword, currentProfile } from '@stok/core'
+import { actorCan, changeOwnPassword, currentProfile } from '@stok/core'
 import { appDb } from '@stok/db'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
@@ -13,6 +13,7 @@ import {
   writeSoundEnabled,
   writeTheme,
 } from '@/server/theme'
+import { ResetDataSection } from './reset-data'
 
 /**
  * ============================================================================
@@ -24,6 +25,9 @@ import {
  * bildirim tercihi ve varsayılan kritik eşik gibi maddelerin hiçbirinin
  * arkasında veri modeli yok; koymak, açılınca hiçbir şey yapmayan anahtarlar
  * dizmek olurdu. Buraya yalnızca BUGÜN GERÇEKTEN ÇALIŞAN üç şey girdi.
+ *
+ * T257: yöneticiye ayrıca "Tüm Verileri Temizle" (ADR-010). Bölüm yalnız
+ * `data:reset` yetkisi olana çiziliyor; asıl kontrol core'da.
  *
  * TEMA BURADA AÇIKÇA SEÇİLİYOR, üst şeritteki düğmede döngüyle. İkisi aynı
  * çereze yazıyor. Döngü hızlı ama üç durumdan hangisinde olduğunu ikonla
@@ -261,6 +265,8 @@ export default async function SettingsPage({
           </div>
         </form>
       </section>
+
+      {actorCan(actor, 'data:reset') ? <ResetDataSection /> : null}
     </div>
   )
 }

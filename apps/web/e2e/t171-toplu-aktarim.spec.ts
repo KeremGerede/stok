@@ -34,7 +34,7 @@ function satirlar(n: string, adet: number): string[] {
 }
 
 async function onizle(page: Page, dosya: string[]) {
-  await page.goto('/urunler/aktar')
+  await page.goto('/urunler/aktar?tur=mal-kabul')
   await page.setInputFiles('input[type="file"]', {
     name: `toplu-${ek()}.csv`,
     mimeType: 'text/csv',

@@ -20,7 +20,9 @@ güncellenir. Yeni tehdit yeni ID alır; ID yeniden kullanılmaz.
   bağlam yalnız `withTenant()` (`SET LOCAL`); ayarsız sorgu boş döner.
 - **Katman:** PostgreSQL (migration 0002), `packages/db/src/client.ts`.
 - **Test:** `packages/db/src/rls.test.ts` (okuma/yazma reddi, SET LOCAL sızıntısı, FORCE ve politika taraması).
-- **Açık:** FK'lar kiracı-bileşik değil, RI kontrolü RLS'i atlar (T153). Supabase'e özgü rol yetkileri doğrulanmadı (S15).
+- **Açık:** FK'lar kiracı-bileşik değil, RI kontrolü RLS'i atlar (T153; ölçüldü 2026-11-27).
+  İstisnalar: `stock_movements.import_run_id` (DAT-25) ve `product_price_changes` (0017, DAT-29)
+  birleşik FK. Supabase'e özgü rol yetkileri doğrulanmadı (S15).
 
 ### S2 — IDOR: kimliği değiştirerek başkasının kaydına erişmek
 - **Koruma:** RLS başka kiracının satırını görünmez yapar; işlemler core'da
@@ -35,7 +37,9 @@ güncellenir. Yeni tehdit yeni ID alır; ID yeniden kullanılmaz.
 
 ### S3 — Hareket kaydının silinmesi ya da değiştirilmesi (kendi hatasını gizleme)
 - **Koruma:** `stock_movements` append-only: `stok_app`'ten UPDATE/DELETE geri
-  alınmış + her durumda istisna fırlatan trigger. Düzeltme ters hareketle.
+  alınmış + istisna fırlatan trigger. Düzeltme ters hareketle. Tek istisna bütün
+  işletme temizliği (S23, ADR-010): DELETE yalnız `stok_reset` rolüyle ve kendi kiracısında;
+  tek hareket silme ve UPDATE hiçbir rolde yok.
 - **Katman:** DB (migration 0002).
 - **Test:** `rls.test.ts` (T5: uygulama rolü ve sahip rolü UPDATE/DELETE edemez).
 - **Açık:** TRUNCATE trigger kapsamında değil; sahip rolü defteri TRUNCATE
@@ -89,19 +93,31 @@ güncellenir. Yeni tehdit yeni ID alır; ID yeniden kullanılmaz.
   yalnız yönetici; çalışana alan gizlenmiş bir okuma da yok, her tedarikçi fonksiyonu 403 döner.
   Ekranda menü bağlantısı ve `/tedarikciler` sayfaları yalnız yöneticiye; çalışan panele döner.
   Ürün sayfası tedarikçi fiyatını yalnız `supplier:read` varsa sorgular, yoksa sayfanın HTML ve
-  RSC verisine hiç girmez. Ekran kapısı akışı düzenler; asıl koruma core'da. Tedarikçi
-  eylemlerinin beklenmeyen hata logu fiyat ve barkod taşımaz (`logUnexpected`, `safeErrorQuery`).
+  RSC verisine hiç girmez. Ekran kapısı akışı düzenler; asıl koruma core'da.
+- **Hata logu (T204):** web'in beklenmeyen hata logu fiyat ve barkod taşımaz: form eylemleri
+  (`errorQuery`, `safeErrorQuery`), API uçları (`errorResponse`), dışa aktarma planı, telefon tarama
+  ve içe aktarma (`guarded`) yalnız sınıf, SQLSTATE ve constraint yazar (`logUnexpected`). Cron
+  ucunun yanıtındaki kiracı hatası da aynı özet. `MAIL_DELIVERY_FAILED` alıcı adresi taşımaz
+  (yalnız SMTP kodu ve sayı). Yeni ham `console.error` çağrısını kaynak taraması yakalar.
+- **Ürün fiyat geçmişi (T224, `DAT-29`):** `product_price_changes` alış fiyatı taşıyor. Okuma
+  `listProductPriceChanges` → `price:read` (yalnız yönetici); FORCE RLS ve `tenant_isolation`;
+  `stok_app` satırı güncelleyemez ve silemez (append-only); ürün ve kullanıcıya kiracıyla birleşik
+  FK, başka kiracının kimliği `23503`.
 - **Katman:** `packages/core/src/authz.ts`, `movements.ts`, `excel.ts`, `observability.ts`,
-  `suppliers.ts`; `apps/web/src/server/safe-log.ts`, `server/form.ts`.
+  `suppliers.ts`, `cron.ts`, `mail.ts`, `products.ts`; `apps/web/src/server/safe-log.ts`,
+  `server/form.ts`, `server/http.ts`; migration 0017.
 - **Test:** `role-matrix.test.ts`, `prices.test.ts`, `observability.test.ts`, `suppliers.test.ts`
   (çalışan on fonksiyonun hepsinde FORBIDDEN; `dogrula` ile kanıtlı),
-  `tedarikciler/[id]/actions.test.ts` (çalışan önizleyemez), `safe-log.test.ts` (`dogrula` ile
-  kanıtlı), `e2e/demo-yolu.spec.ts`, `e2e/faz10-fiyat.spec.ts`, `e2e/b2b-tedarikci.spec.ts`
+  `tedarikciler/[id]/actions.test.ts` (çalışan önizleyemez), `safe-log.test.ts` (gerçek PostgreSQL
+  hatası, 22P02; kaynak taraması; `dogrula` ile kanıtlı), `cron.test.ts` ve `mail.test.ts` (T204,
+  `dogrula` ile kanıtlı), `price-history.test.ts` (çalışan FORBIDDEN, kiracılar arası 0 satır,
+  UPDATE/DELETE 42501, başka kiracının ürün ve kullanıcı kimliği 23503; `dogrula` ile kanıtlı), `e2e/demo-yolu.spec.ts`, `e2e/faz10-fiyat.spec.ts`, `e2e/b2b-tedarikci.spec.ts`
   (çalışanın sayfa içeriğinde tedarikçi fiyatı ve adı yok).
 - **Açık:** "alan yok = yetki yok, `null` = girilmemiş" sözleşmesi `/api/v1` yazılırken
   açıkça belgelenmeli (T53). Hata yolunda yöneticinin girdiği fiyatlar URL'de taşınıyor (T147).
-  Öteki sayfaların ham hata loglayan eylemleri Drizzle'ın sorgu parametrelerini (fiyat, barkod)
-  loga yazabilir (T204).
+  Potansiyel, doğrulanmamış risk: yakalanmamış bir sunucu hatasını Next.js kendi logunda ham
+  yazıyor olabilir; Drizzle mesajı sorgu parametrelerini taşır. Next'in üretimde ne yazdığı bu
+  projede gözlenmedi (T250). Arka plan işinin `last_error_message` sütunu ham mesaj saklar (T251).
 
 ### S8 — Girdi alanlarından enjeksiyon (barkod, not, arama)
 - **Koruma:** parametreli sorgular (Drizzle `sql` şablonu); zod uzunluk sınırları
@@ -356,6 +372,23 @@ güncellenir. Yeni tehdit yeni ID alır; ID yeniden kullanılmaz.
     aktarım başı). Silme gerçek veriye ulaşamıyor: kayıtlardan gerçek tablolara yabancı anahtar
     yok. Ters yönde defterden `import_runs`'a FK var (0014, `DAT-25`): deftere bağlı kayıt
     silinemez ve temizlik onu atlıyor (`import-runs.test.ts`); bugün kayda bağlanan hareket yok.
+    Fiyat geçmişi de kayda bağlanıyor (0018, `DAT-29`, kiracıyla birleşik FK): bağlı kaydın
+    başlığı kalıcı, `DONE`/`CANCELLED` ise ham satırları 30 gün sonra siliniyor
+    (`price-import.test.ts`, T224).
+  - Dosyadan fiyat güncellemesi (T224, `PRC-16`): açık seçenek sunucuda önizleme token'ı ve
+    seçeneklerle onaylanmadan uygulanmıyor; `applyRow` seçenekleri yalnız kira yenilemesinin
+    ürettiği onay nesnesinden alıyor (`run-grant.ts`; taklit ya da başka kaydın onayı kapalı); DB
+    CHECK onaysız açık seçenekli kaydın işlenmesini reddediyor. Korumalar `dogrula` ile
+    kaldırılınca kırmızı görüldü (2026-11-27).
+  - Mal kabulü (`PRD-26`, Dilim 1–2): genel hedef depo yok; satırın deposu kendi Ambar hücresinden
+    ve envanterle ortak kuraldan (`depot-keys.ts`). Depo adı kiracı içinde `tr_norm` anahtarıyla
+    aranıyor; yoksa onayda aynı kiracıda açılıyor (`resolveRunDepots`). Kapı depo kimliğini yazımda
+    yeniden kiracı içinde arıyor: satır verisine yabancı depo yazılsa da stok o depoya girmiyor.
+    Çok depolu işletmede boş Ambar stoğu değiştirmiyor (satır `SKIPPED`, önizlemede bildiriliyor).
+    Aynı içerik sunucuda açık onay istiyor; hareket kiraya bağlı (`leaseGuard`). "Miktar"/"Adet"
+    yalnız açık seçimle okunuyor; mevcut stok ve envanter miktarı seçilemiyor. Test
+    `receipt-import.test.ts`; `dogrula`: Dilim 1'de aynı içerik onayı, hareket kira kontrolü ve
+    hareket kanıtı; Dilim 2'de (2026-11-28) çok depo kuralı kaldırılınca kırmızı.
   - Beklenmeyen hata yalnız sınıf, SQLSTATE ve constraint adıyla loglanıyor (`messageOf`,
     `logUnexpected`).
 - **Katman:** `packages/core/src/sheet.ts`, `product-file.ts`, `import.ts`, `import-runs.ts`;
@@ -370,6 +403,8 @@ güncellenir. Yeni tehdit yeni ID alır; ID yeniden kullanılmaz.
 - **Açık:**
   - Kayıtlar 30 gün boyunca kiracının yöneticilerine açık; aktarımı başlatan kullanıcıyla
     sınırlı değil (rapor bağlantısı paylaşılabilir, yalnız aynı işletmenin yöneticisi açar).
+  - Fiyat geçmişine bağlı ama `RUNNING` kalmış (terk edilmiş) kaydın ham satırları, yani alış
+    fiyatları, süresiz kalıyor (T253).
   - Tarayıcıda 100 MB'lık dosya belleğe okunuyor; çok düşük bellekli cihazda işçi düşerse
     kullanıcı "dosya bu tarayıcıda okunamadı" görür (veri yazılmaz).
 
@@ -394,6 +429,21 @@ güncellenir. Yeni tehdit yeni ID alır; ID yeniden kullanılmaz.
     seçilemiyor. Sebep ve işaret sunucuda hedef ile beklenen miktarın farkından türüyor. Kilit
     altında depo miktarı beklenenden farklıysa ya da üründe atanmamış stok varsa `STOCK_CHANGED`,
     hareket yazılmıyor.
+  - Envanter aktarımında geç kalan işleyici (T254): satırı aldıktan sonra kayıt iptal edildiyse ya
+    da kira başka işleyiciye geçtiyse ne ürün açılıyor ne sayım hareketi yazılıyor.
+    `createMovement`'ın sunucuya özel `guard` seçeneği stok satırı kilitlendikten hemen sonra
+    kaydı `FOR SHARE` ile `RUNNING` ve kira token'ı için sınıyor (`leaseGuard`,
+    `IMPORT_RUN_LEASE_LOST`); ürün açılışı aynı kontrolü `insertProduct`'ın `guard`'ıyla yapıyor.
+    Ürünü açtıktan sonra kira kaybedilen satır `FAILED` ("ürün eklendi, stok yazılmadı"), işlenmemiş
+    görünmüyor. Test: `inventory-lease.test.ts`.
+  - Envanteri Güncelle ürün adımı (`PRD-26` Dilim 2): ürün bilgisi ve fiyat ürün aktarımının
+    `applyProductStep`'i ile yazılıyor; kira (`guard`), önizlemedeki ürün sürümü ve fiyat yetkisi
+    (`RunPriceGrant`) aynı. Fiyat yalnız seçilen sütundan ve sunucudaki önizleme kimliği onayıyla
+    (`checkPriceConfirmation`, ürün aktarımıyla ortak). Ürün önizlemeden sonra değiştiyse satır
+    `Çakışma`, stok da yazılmıyor. Ürün adımından sonra kira kaybedilen satır `FAILED` ("ürün bilgisi
+    güncellendi, stok yazılmadı"). Test `inventory-update.test.ts`; `dogrula` (2026-11-28): fiyat
+    onayı, seçilmeyen fiyat, ürün adımı kirası, depo satırı çelişkisi, değişmeyen ürün ve kesinti
+    sürümü kaldırılınca kırmızı.
   - Depo adı anahtarı kırpılmış, iç boşlukları teklenmiş `tr_norm` (üretilmiş sütun, kiracı içinde
     tekil); ad 1–100 karakter, kontrol karakteri yok (CHECK).
   - Depo transferi (atama T223, depodan depoya T233; `DAT-27`): yalnız `transferStock`, `count:approve`
@@ -420,6 +470,45 @@ güncellenir. Yeni tehdit yeni ID alır; ID yeniden kullanılmaz.
   - FK'ların genel kiracı-bileşik olmaması S1'in açığı olarak duruyor (T153).
 
 ---
+
+### S23 — Tüm verileri temizleme (T257, ADR-010)
+- **Tehdit:**
+  - Çalışanın ya da yetkisiz bir isteğin işletmenin bütün stok verisini silmesi; ekrandaki onayın
+    atlanması (istek elle gönderilir).
+  - Uygulama rolünün defter istisnasını taklit edip tek tek hareket silerek açığı gizlemesi (S3).
+  - Temizliğin başka işletmenin verisine ulaşması ya da başka işletmeleri kilitlemesi.
+  - Temizlik sürerken süren yazmaların silinen işletmeye eski veri bırakması; işlenmekte olan
+    aktarımın kalanının boş işletmeye yazılması.
+  - Defter silindiği için temizliğin izsiz kalması.
+- **Koruma:**
+  - Kapı `resetTenantData`: `data:reset` yalnız yönetici (`roles.ts`, rol matrisi); şema
+    `confirm: true` istiyor (`z.literal(true)`); aktör oturumdan, kullanıcı kimliği kayda yazılıyor.
+  - Silme tek SQL fonksiyonunda (`tenant_reset_data`, migration 0019): SECURITY DEFINER, sabit
+    `search_path = pg_catalog, public, pg_temp` (`pg_temp` sonda: geçici tabloyla gölgeleme yok), sahibi NOLOGIN `stok_reset` (superuser değil, BYPASSRLS yok,
+    `stok_app` üyesi değil), `EXECUTE` yalnız `stok_app`'te. Kiracı parametre değil,
+    `current_tenant_id()`; bağlamsız çağrı 42501. `stok_reset` FORCE RLS'e tabi, her DELETE kiracı
+    süzüyor.
+  - Defter tetikleyicisi DELETE'e yalnız `current_user = 'stok_reset'` ve kendi kiracısında izin
+    veriyor; `stok_app` `app.*` ayarı kursa da DELETE yetkisi yok (42501); sahip rolü yine 23001.
+  - Kilit sırası: işletmenin `tenants` satırı FOR UPDATE (FK denetiminin FOR KEY SHARE'iyle
+    çakışıyor: başlamış INSERT'ler önce bitip siliniyor, yenileri bekliyor); aktarım kayıtları FOR
+    UPDATE (PREVIEWED → RUNNING geçişi bekliyor; RUNNING varsa ret). Tablo kilidi yok; öteki
+    işletmeler beklemiyor. `lock_timeout` 10 sn; kilitlenme ya da zaman aşımında hiçbir şey silinmiyor.
+  - İz: `tenant_resets` (kim, ne zaman, satır sayıları); FORCE RLS, `stok_app` yazamıyor.
+- **Katman:** `packages/db/migrations/0019_tenant_reset.sql`, `packages/core/src/tenant-reset.ts`,
+  `packages/shared/src/roles.ts`; `apps/web/src/app/(panel)/ayarlar/` (bölüm yalnız `data:reset`
+  olana).
+- **Test:** `tenant-reset.test.ts` (yönetici onayla siler, öteki işletme aynı; çalışan FORBIDDEN;
+  onaysız ret; RUNNING ret; commit edilmemiş ürün ve hareket kalmıyor; bekleyen yazma sonra ve
+  öteki işletme beklemiyor; PREVIEWED → RUNNING yarışı; uygulama ve sahip rolüyle DELETE reddi;
+  bağlamsız çağrı; `tenant_resets` yazılamıyor; fonksiyon sahibi, SECURITY DEFINER, search_path,
+  ACL; rol bayrakları ve üyelik), web `ayarlar/actions.test.ts`, e2e `t257-veri-temizleme`.
+  `dogrula` (2026-11-28, yalnız `stok_test_core`): işletme satırı kilidi → 2 kırmızı; aktarım kaydı
+  kilidi → 1; tetikleyici rol koşulu → 1; RUNNING reddi → 1; yetki → 1; sunucu onayı → 1.
+- **Açık:**
+  - Geri alınamaz: tek işletmeye özel geri yükleme yok; yedekten yalnız bütün veritabanı gelir.
+  - Temizlik sırasında bekleyip sonra yazılan istek yeni veri olarak kalır (sıralanır).
+  - Uygulama sunucusu ele geçirilirse kiracı bağlamını seçebilir: RLS ile aynı güven modeli (ADR-002).
 
 ## Katmandan bağımsız açıklar
 

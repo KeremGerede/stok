@@ -52,8 +52,14 @@ export interface ParsedRow {
   barcode?: string
   barcodeKind?: BarcodeKind
   qtyMultiplier?: number
-  /** Açılış stoğu, ürünün biriminde (T128). Boş ya da 0: devir yok. */
-  openingQty?: number
+  /**
+   * Mal kabulü (PRD-26): mevcut stoğa EKLENECEK miktar, ürünün biriminde. Boş ya
+   * da 0: stok değişmiyor. Açılış stoğu (devir, T128) yerine geldi; devir artık
+   * dosyadan okunmuyor.
+   */
+  receiptQty?: number
+  /** Mal kabulünün deposu, dosyadaki adıyla (PRD-26 ortak depo kuralı, `depot-keys.ts`). */
+  depot?: string
 }
 
 export type ImportField = keyof ParsedRow
@@ -85,11 +91,14 @@ const COLUMN_ALIASES: Record<ImportField, string[]> = {
   barcode: ['barkod', 'barcode'],
   barcodeKind: ['barkod turu', 'barkod tipi', 'tur'],
   qtyMultiplier: ['koli ici adet', 'carpan', 'koli adedi', 'koli ici'],
-  // YALNIZ AÇIK ADLAR (T128). "Miktar", "Stok", "Adet" bilerek yok: stok
-  // raporunun mevcut stok sütununun adı "Miktar" ve raporu düzenleyip geri
-  // yükleyen kullanıcının o sütunu devir sayılsaydı, elde zaten kayıtlı olan
-  // stok ikinci kez girerdi.
-  openingQty: ['acilis stogu', 'acilis stok', 'acilis miktari', 'devir', 'devir miktari', 'devir stogu'],
+  // YALNIZ AÇIK ADLAR (PRD-26; T128'in gerekçesi). "Miktar", "Stok", "Adet"
+  // bilerek yok: stok raporunun mevcut stok sütununun adı "Miktar" ve raporu
+  // düzenleyip geri yükleyen kullanıcının o sütunu gelen miktar sayılsaydı,
+  // elde zaten kayıtlı olan stok ikinci kez girerdi. Kullanıcı bu sütunu yalnız
+  // bilerek seçerek okutabiliyor (`receiptQtyHeader`).
+  receiptQty: ['gelen miktar', 'kabul miktari', 'giris miktari'],
+  // Envanter dosyasıyla aynı adlar (`inventory-file.ts`): iki işlem aynı depo kuralını kullanıyor.
+  depot: ['ambar', 'ambar adi', 'depo', 'depo adi'],
 }
 
 /** Dosyada tanınabilen alanlar. Sunucu, istemcinin gönderdiği sütunları bununla denetliyor. */
@@ -109,13 +118,24 @@ export const COLUMN_LABELS: Record<ImportField, string> = {
   barcode: 'Barkod',
   barcodeKind: 'Barkod Türü',
   qtyMultiplier: 'Koli İçi Adet',
-  openingQty: 'Açılış Stoğu',
+  receiptQty: 'Gelen Miktar',
+  depot: 'Ambar (Depo)',
 }
 
+/** Eski açılış stoğu sütun adları; önizleme bunlar için ayrı yönlendirme yazıyor. */
+export const OPENING_HEADERS = [
+  'acilis stogu',
+  'acilis stok',
+  'acilis miktari',
+  'devir',
+  'devir miktari',
+  'devir stogu',
+]
+
 /**
- * Açılış stoğu SANILABİLECEK ama okunmayan başlıklar. Sessizce yok sayılmıyor:
- * önizleme "bu sütun okunmadı, adı Açılış Stoğu olmalı" diyor. Demeseydi
- * kullanıcı stoklarının aktarıldığını sanırdı.
+ * Gelen miktar SANILABİLECEK ama okunmayan başlıklar. Sessizce yok sayılmıyor:
+ * önizleme "bu sütun okunmadı" diyor. Demeseydi kullanıcı stoğun girdiğini
+ * sanırdı.
  */
 const AMBIGUOUS_QTY_HEADERS = [
   'miktar',
@@ -129,7 +149,19 @@ const AMBIGUOUS_QTY_HEADERS = [
   // ERP envanter çıktısı artık ürün aktarımında da okunuyor (Malzeme Kodu eş
   // adı): miktar sütunu uyarısız kalsaydı kullanıcı stoğun girdiğini sanırdı.
   'envanter miktari',
+  // Eski açılış stoğu (devir) sütunları (PRD-26, K1): devir dosyadan artık
+  // yazılmıyor. Sessizce atlansaydı eski şablonu kullanan stoğun girdiğini sanırdı.
+  ...OPENING_HEADERS,
 ]
+
+/**
+ * Kullanıcının BİLEREK Gelen Miktar olarak seçebileceği okunmayan başlıklar
+ * (PRD-26 ek kabul kriteri: "Miktar" ya da "Adet"). Envanter miktarı (deponun
+ * toplamı) ve mevcut stok adları bilerek yok: onlar eklenecek değil eldeki
+ * miktar; eklenseydi stok ikilenirdi. Açılış stoğu da yok: eski kurulum
+ * dosyasının yeniden yüklenmesi stoğu ikilerdi.
+ */
+export const RECEIPT_MAPPABLE_HEADERS = ['miktar', 'adet', 'qty', 'quantity']
 
 /** Başlık satırından sütun indekslerini çıkarır; `strict`: 1. satırın altı, kısa adlar yok. */
 function mapColumns(headers: string[], strict: boolean): Partial<Record<ImportField, number>> {
@@ -159,8 +191,13 @@ export interface ParsedFile {
   headerRowNumber?: number
   /** Dosyada bulunan sütunlar. Ekranda "şunları gördüm" diye gösteriliyor. */
   columns: ImportField[]
-  /** Açılış stoğu sanılabilecek ama okunmayan başlıklar (dosyadaki yazımıyla). */
+  /** Gelen miktar sanılabilecek ama okunmayan başlıklar (dosyadaki yazımıyla). */
   ignoredQtyColumns?: string[]
+  /**
+   * Kullanıcının bilerek Gelen Miktar olarak seçtiği başlık (PRD-26); yoksa boş.
+   * Aktarım kaydına not olarak yazılıyor: raporda hangi sütunun eklendiği belli.
+   */
+  receiptQtyHeader?: string
   /**
    * Hiçbir alana eşlenmeyen başlıklar, dosyadaki yazımıyla (T247). Yalnız
    * BAŞLIK gidiyor, hücre değeri değil (envanter dosyasındaki gibi).
@@ -208,6 +245,14 @@ function unmappedHeaders(
 
 export interface ProductFileOptions {
   rowLimit?: number
+  /**
+   * Gelen Miktar olarak okunacak başlık, dosyadaki yazımıyla (PRD-26). Yalnız
+   * kullanıcının açık seçimi: otomatik eşleme yok. Başlık okunmayan miktar
+   * sütunlarından biri olmalı ve `RECEIPT_MAPPABLE_HEADERS`'ta bulunmalı;
+   * dosyada zaten Gelen Miktar sütunu varsa seçim reddediliyor (iki sütundan
+   * hangisinin ekleneceği belirsiz kalırdı).
+   */
+  receiptQtyHeader?: string
 }
 
 /**
@@ -252,6 +297,20 @@ export async function parseProductFile(
 
   const headerRow = header.row
   const columns = mapColumns(headerRow, header.index > 0)
+  const chosen = options.receiptQtyHeader?.trim()
+  if (chosen) {
+    const index = headerRow.findIndex((h) => h.trim() === chosen)
+    if (
+      index < 0 ||
+      columns.receiptQty !== undefined ||
+      !RECEIPT_MAPPABLE_HEADERS.includes(normalizeHeader(chosen))
+    ) {
+      throw new AppError('IMPORT_RECEIPT_COLUMN_INVALID', 'receipt qty header cannot be mapped', {
+        header: chosen.slice(0, IMPORT_HEADER_TEXT_LIMIT),
+      })
+    }
+    columns.receiptQty = index
+  }
   const rows: RawRow[] = []
   for (let i = header.index + 1; i < matrix.length; i += 1) {
     const raw = matrix[i]!
@@ -275,7 +334,7 @@ export async function parseProductFile(
 
   const ignoredQtyColumns = headerRow
     .map((h) => h.trim())
-    .filter((h) => AMBIGUOUS_QTY_HEADERS.includes(normalizeHeader(h)))
+    .filter((h) => h !== chosen && AMBIGUOUS_QTY_HEADERS.includes(normalizeHeader(h)))
   const { unread, duplicate } = unmappedHeaders(headerRow, header.index > 0, columns, ignoredQtyColumns)
 
   return {
@@ -283,6 +342,7 @@ export async function parseProductFile(
     headerRowNumber: header.index + 1,
     columns: Object.keys(columns) as ImportField[],
     ignoredQtyColumns,
+    ...(chosen ? { receiptQtyHeader: chosen } : {}),
     unreadColumns: unread,
     duplicateColumns: duplicate,
   }

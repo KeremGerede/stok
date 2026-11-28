@@ -11,6 +11,8 @@ import {
   multiplierCheckConstraint,
   priceOverrideReasonsCheckConstraint,
   priceSourcesCheckConstraint,
+  productPriceChangeSourceCheckConstraint,
+  productPriceFieldCheckConstraint,
   reasonsCheckConstraint,
   transferIdCheckConstraint,
   rolesCheckConstraint,
@@ -113,6 +115,10 @@ export const users = pgTable(
   },
   (t) => [
     uniqueIndex('users_tenant_email_uq').on(t.tenantId, t.email),
+    // Kiracıyla birleşik FK hedefi (T224, `DAT-29`): `id` zaten tekil; bu indeks
+    // `product_price_changes.changed_by`'ın aynı kiracının kullanıcısı olmasını
+    // veritabanında zorlayabilmek için. FK denetimi RLS'i atlıyor.
+    uniqueIndex('users_tenant_id_uq').on(t.tenantId, t.id),
     index('users_tenant_idx').on(t.tenantId),
     check('users_role_ck', sql.raw(rolesCheckConstraint('role'))),
   ],
@@ -228,9 +234,101 @@ export const products = pgTable(
   },
   (t) => [
     uniqueIndex('products_tenant_sku_uq').on(t.tenantId, t.sku),
+    // Kiracıyla birleşik FK hedefi (T224, `DAT-29`); `users_tenant_id_uq` ile aynı gerekçe.
+    uniqueIndex('products_tenant_id_uq').on(t.tenantId, t.id),
     index('products_tenant_idx').on(t.tenantId),
     check('products_unit_ck', sql.raw(unitsCheckConstraint('unit'))),
     check('products_min_stock_ck', sql`min_stock >= 0`),
+  ],
+)
+
+/**
+ * ÜRÜN FİYAT GEÇMİŞİ (T224 Dilim 1, `PRC-16`, `DAT-29`). Ürün kartındaki alış ya da satış
+ * fiyatının HER değişimi bir satır: alan, eski, yeni, kim, ne zaman, hangi akış.
+ *
+ * NEDEN AYRI TABLO, `products` ÜZERİNDE SÜTUN DEĞİL: fiyat yerinde
+ * güncelleniyor; geçmiş olmadan toplu bir dosya eski fiyatları geri dönülmez
+ * biçimde silerdi (T224'ün sebebi). Yazan tek yer `patchProduct` /
+ * `insertProduct`, fiyat değişikliğiyle AYNI transaction'da: biri yazılıp öteki
+ * düşerse geçmiş yalan söylerdi.
+ *
+ * APPEND-ONLY: `stok_app`'ten UPDATE/DELETE geri alınmış (migration 0017),
+ * `supplier_price_changes` ile aynı gerekçe. Geçmiş geriye dönük DOLDURULMAZ:
+ * bu tablodan önceki fiyatların ne zaman, kimce girildiği bilinmiyor; uydurulan
+ * satır kanıt değil, yanıltma olurdu.
+ *
+ * `old_price` boş = önceki değer yoktu (yeni ürün ya da boş fiyat); `new_price`
+ * boş = fiyat formdan temizlendi. Alış fiyatı satırı INV-10 kapsamında:
+ * okuma `price:read` ister.
+ */
+export const productPriceChanges = pgTable(
+  'product_price_changes',
+  {
+    id: pk(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    // Ürün ve kullanıcı FK'leri kiracıyla BİRLEŞİK (aşağıda): basit FK başka
+    // kiracının kimliğini kabul ediyordu, çünkü FK denetimi RLS'i atlıyor ve
+    // politika yalnız `tenant_id`'ye bakıyor (ölçüldü, 2026-11-27).
+    productId: uuid('product_id').notNull(),
+    field: text('field').notNull(),
+    oldPrice: moneyCol('old_price'),
+    newPrice: moneyCol('new_price'),
+    source: text('source').notNull(),
+    changedBy: uuid('changed_by').notNull(),
+    /**
+     * `clock_timestamp()`, `now()` DEĞİL: `now()` transaction'ın BAŞLANGIÇ
+     * anı. Aynı ürüne eşzamanlı iki güncellemede kilidi bekleyen ikinci
+     * transaction daha erken bir zaman alır ve geçmişin sırası uygulama
+     * sırasına ters düşerdi (eşzamanlılık testinde görüldü). Satır kilit
+     * altında yazıldığı için bu an uygulama sırasıyla aynı.
+     */
+    changedAt: timestamp('changed_at', { withTimezone: true })
+      .notNull()
+      .default(sql`clock_timestamp()`),
+    /**
+     * Değişikliği yazan toplu aktarım kaydı (T224 Dilim 2, migration 0018); formda
+     * ve eski tek istekli aktarımda boş. Bağlı kayıt 30 günlük temizlikte
+     * silinmiyor (DAT-25 deseni): "bu fiyat hangi dosyadan geldi" sorusunun cevabı.
+     */
+    importRunId: uuid('import_run_id'),
+  },
+  (t) => [
+    index('product_price_changes_product_idx').on(t.tenantId, t.productId, t.changedAt.desc()),
+    // Kiracıyla BİRLEŞİK: basit FK, kendi kiracısı adına yazılan satırı başka
+    // kiracının aktarım kaydına bağlayabilirdi (FK denetimi RLS'i atlıyor).
+    foreignKey({
+      name: 'product_price_changes_import_run_fk',
+      columns: [t.tenantId, t.importRunId],
+      foreignColumns: [importRuns.tenantId, importRuns.id],
+    }),
+    // Temizliğin `NOT EXISTS`'i ve FK'nin silme denetimi bu indeksi kullanıyor;
+    // olmasaydı her silinen aktarım için bütün geçmiş taranırdı. Kısmi: form
+    // değişiklikleri aktarıma bağlı değil.
+    index('product_price_changes_import_run_idx')
+      .on(t.tenantId, t.importRunId)
+      .where(sql`import_run_id IS NOT NULL`),
+    // Formdan gelen değişiklik bir dosyaya bağlanamaz: bağlansaydı rapor onu
+    // dosyanın değişikliği gibi gösterirdi.
+    check('product_price_changes_import_run_ck', sql`import_run_id IS NULL OR source <> 'FORM'`),
+    foreignKey({
+      name: 'product_price_changes_product_fk',
+      columns: [t.tenantId, t.productId],
+      foreignColumns: [products.tenantId, products.id],
+    }),
+    foreignKey({
+      name: 'product_price_changes_changed_by_fk',
+      columns: [t.tenantId, t.changedBy],
+      foreignColumns: [users.tenantId, users.id],
+    }),
+    check('product_price_changes_field_ck', sql.raw(productPriceFieldCheckConstraint('field'))),
+    check('product_price_changes_source_ck', sql.raw(productPriceChangeSourceCheckConstraint('source'))),
+    // DEĞİŞMEYEN FİYAT SATIR ÜRETMEZ. Uygulama farkı zaten süzüyor; kural
+    // burada da duruyor ki satırı kim yazarsa yazsın korunsun (§12.1).
+    check('product_price_changes_distinct_ck', sql`old_price IS DISTINCT FROM new_price`),
+    check('product_price_changes_old_price_ck', sql`old_price IS NULL OR old_price >= 0`),
+    check('product_price_changes_new_price_ck', sql`new_price IS NULL OR new_price >= 0`),
   ],
 )
 
@@ -820,6 +918,21 @@ export const importRuns = pgTable(
     leaseToken: uuid('lease_token'),
     /** İptal isteği. İşleyici her satırdan ÖNCE bakıyor; başlamış satır tamamlanıyor. */
     cancelRequestedAt: timestamp('cancel_requested_at', { withTimezone: true }),
+    /**
+     * Mevcut ürünlerin fiyatını güncelleme seçenekleri (T224, PRC-16): ÖNİZLEMEDE
+     * veriliyor, çünkü hangi fiyat hücresinin değerlendirileceği ve hangi satırın
+     * hatalı sayılacağı seçeneğe bağlı. Varsayılan kapalı (K1).
+     */
+    updatePurchasePrices: boolean('update_purchase_prices').notNull().default(false),
+    updateSalePrices: boolean('update_sale_prices').notNull().default(false),
+    /**
+     * Önizlemenin kimliği: her önizlemede (seçenek değişince de) yenisi. Fiyat
+     * onayı bu kimliğe bağlı; seçenek değişince eski onay geçersiz. Boşsa kayıt
+     * 0018'den önceki sürümün önizlemesi: yeni fiyat kurallarıyla hesaplanmadı.
+     */
+    previewToken: uuid('preview_token'),
+    /** Fiyat onayının sunucuda kabul edildiği an (`beginImportRun`). */
+    pricesConfirmedAt: timestamp('prices_confirmed_at', { withTimezone: true }),
     createdAt: createdAt(),
     previewedAt: timestamp('previewed_at', { withTimezone: true }),
     startedAt: timestamp('started_at', { withTimezone: true }),
@@ -834,6 +947,13 @@ export const importRuns = pgTable(
     check('import_runs_kind_ck', sql.raw(importRunKindCheckConstraint('kind'))),
     check('import_runs_status_ck', sql.raw(importRunStatusCheckConstraint('status'))),
     check('import_runs_total_rows_ck', sql`total_rows >= 0`),
+    // FİYAT SEÇENEĞİ AÇIK KAYIT ONAYSIZ İŞLENEMEZ (§12.1): onay kontrolü
+    // `beginImportRun`'da, ama kaydı RUNNING'e geçiren başka bir yol onu
+    // unutursa veritabanı reddediyor.
+    check(
+      'import_runs_price_confirmed_ck',
+      sql`NOT (update_purchase_prices OR update_sale_prices) OR status IN ('UPLOADING', 'PREVIEWED', 'CANCELLED') OR prices_confirmed_at IS NOT NULL`,
+    ),
   ],
 )
 
@@ -890,6 +1010,40 @@ export const importRunRows = pgTable(
   ],
 )
 
+// ---------------------------------------------------------------------------
+// İŞLETME VERİSİ TEMİZLEME KAYDI (T257, ADR-010)
+//
+// Temizleme defteri de sildiği için "kim, ne zaman, ne kadar sildi" sorusunun
+// TEK kanıtı bu satır. APPEND-ONLY: yalnız temizleme fonksiyonu
+// (`tenant_reset_data`, rol `stok_reset`) yazar; `stok_app` yazamaz, değiştiremez,
+// silemez (migration 0019). Satır, işletme ve kullanıcı korunduğu için kalıcı.
+// ---------------------------------------------------------------------------
+
+export const tenantResets = pgTable(
+  'tenant_resets',
+  {
+    id: pk(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    resetBy: uuid('reset_by').notNull(),
+    /** Silinen satır sayıları, tablo başına; tedarikçi eşleşmesi çözülen kalem sayısı. */
+    counts: jsonb('counts').$type<Record<string, number>>().notNull(),
+    resetAt: timestamp('reset_at', { withTimezone: true })
+      .notNull()
+      .default(sql`clock_timestamp()`),
+  },
+  (t) => [
+    index('tenant_resets_tenant_idx').on(t.tenantId, t.resetAt.desc()),
+    // Kiracıyla birleşik: kayıt başka işletmenin kullanıcısına bağlanamaz.
+    foreignKey({
+      name: 'tenant_resets_reset_by_fk',
+      columns: [t.tenantId, t.resetBy],
+      foreignColumns: [users.tenantId, users.id],
+    }),
+  ],
+)
+
 export const schema = {
   tenants,
   users,
@@ -904,4 +1058,5 @@ export const schema = {
   supplierPriceChanges,
   importRuns,
   importRunRows,
+  tenantResets,
 }

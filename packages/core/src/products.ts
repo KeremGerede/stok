@@ -3,6 +3,8 @@ import {
   AppError,
   type AddBarcodeInput,
   type BarcodeKind,
+  type ProductPriceChangeSource,
+  type ProductPriceField,
   type Unit,
   addBarcodeSchema,
   createProductSchema,
@@ -17,10 +19,12 @@ import {
   locations,
   pgConstraint,
   productBarcodes,
+  productPriceChanges,
   products,
+  users,
   withTenant,
 } from '@stok/db'
-import { and, asc, eq, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, sql } from 'drizzle-orm'
 import { type Actor, requirePermission } from './authz'
 import { formatScaled, parseScaled, scaledFromNumber, scaledToNumber } from './numeric'
 import { getProduct, type StockRow } from './stock'
@@ -51,6 +55,63 @@ import { parseOrThrow, validationError } from './validate'
 
 export interface ProductOptions {
   db?: Db
+  /**
+   * Fiyat geçmişine yazılacak kaynak (T224): değişikliğin hangi akıştan geldiği.
+   * Varsayılan `FORM`; toplu aktarım kendi kaynağını veriyor. Kullanıcı ayrı:
+   * her zaman `actor.userId`.
+   */
+  priceChangeSource?: ProductPriceChangeSource
+  /**
+   * Değişikliği yazan toplu aktarım kaydı (T224 Dilim 2). Geçmiş satırına fiyatla
+   * aynı transaction'da yazılıyor; kiracıyla birleşik FK başka kiracının kaydını
+   * reddediyor ve o zaman fiyat da geri alınıyor.
+   */
+  priceChangeImportRunId?: string
+  /**
+   * Yazımdan ÖNCE, aynı transaction'ın ilk adımı olarak çalışan kontrol (T224):
+   * toplu aktarım burada kirasını kilit altında doğruluyor. Ayrı transaction'da
+   * yapılsaydı kontrol ile yazım arasında iptal ya da kira devri araya girebilirdi.
+   * Atarsa transaction geri alınıyor: ad, fiyat ve geçmiş dahil hiçbir şey yazılmıyor.
+   */
+  guard?: (tx: Tx) => Promise<void>
+}
+
+interface PriceChange {
+  field: ProductPriceField
+  oldPrice: string | null
+  newPrice: string | null
+}
+
+/**
+ * Fiyat geçmişi satırlarını, fiyatı değiştiren transaction'ın İÇİNDE yazar (T224).
+ *
+ * Ayrı transaction'da yazılsaydı biri düşüp öteki kalabilirdi: geçmişsiz fiyat
+ * değişikliği ya da gerçekleşmemiş bir değişikliğin geçmişi. Değerler
+ * veritabanının `numeric` metni (aynı ölçek): eşit metin eşit fiyat demek;
+ * değişmeyen fiyat satır üretmez (DB'de de `product_price_changes_distinct_ck`).
+ */
+async function recordPriceChanges(
+  tx: Tx,
+  actor: Actor,
+  productId: string,
+  changes: PriceChange[],
+  options: ProductOptions,
+): Promise<void> {
+  const source = options.priceChangeSource ?? 'FORM'
+  const importRunId = options.priceChangeImportRunId ?? null
+  const rows = changes
+    .filter((c) => c.oldPrice !== c.newPrice)
+    .map((c) => ({
+      tenantId: actor.tenantId,
+      productId,
+      field: c.field,
+      oldPrice: c.oldPrice,
+      newPrice: c.newPrice,
+      source,
+      changedBy: actor.userId,
+      importRunId,
+    }))
+  if (rows.length > 0) await tx.insert(productPriceChanges).values(rows)
 }
 
 /**
@@ -220,6 +281,8 @@ export async function insertProduct(
   const productId = await withTenant(
     actor.tenantId,
     async (tx) => {
+      // İlk adım: kilit sırası her yerde önce aktarım kaydı, sonra ürün.
+      if (options.guard) await options.guard(tx)
       if (input.locationId) await assertLocation(tx, actor.tenantId, input.locationId)
 
       const [inserted] = await tx
@@ -237,12 +300,30 @@ export async function insertProduct(
           minStock: qty(input.minStock),
           locationId: input.locationId ?? null,
         })
-        .returning({ id: products.id })
+        .returning({
+          id: products.id,
+          purchasePrice: products.purchasePrice,
+          salePrice: products.salePrice,
+        })
         .catch((err: unknown) => {
           throw translateProductConflict(err, { sku: input.sku })
         })
 
       const id = inserted!.id
+
+      // Başlangıç fiyatı geçmişe giriyor (K3-A): önceki değer yok. Fiyatsız
+      // açılan ürün satır üretmiyor. Barkod INSERT'i aşağıda düşerse bu satır
+      // da geri alınıyor (aynı transaction).
+      await recordPriceChanges(
+        tx,
+        actor,
+        id,
+        [
+          { field: 'PURCHASE', oldPrice: null, newPrice: inserted!.purchasePrice },
+          { field: 'SALE', oldPrice: null, newPrice: inserted!.salePrice },
+        ],
+        options,
+      )
 
       // Boş listeyle INSERT çağrılamaz (drizzle `values([])` hata verir).
       if (input.barcodes.length === 0) return id
@@ -313,9 +394,25 @@ export async function patchProduct(
   await withTenant(
     actor.tenantId,
     async (tx) => {
+      // İlk adım: kilit sırası her yerde önce aktarım kaydı, sonra ürün.
+      if (options.guard) await options.guard(tx)
       if (typeof patch.locationId === 'string') {
         await assertLocation(tx, actor.tenantId, patch.locationId)
       }
+
+      // FİYAT GEÇMİŞİ İÇİN ESKİ DEĞER, KİLİT ALTINDA (T224). Satır kilitlenmeden
+      // okunsaydı aynı anda iki güncelleme aynı "eski" fiyatı görür ve geçmiş
+      // zincirinde bir değişiklik kaybolurdu. Kilit `xmin`'i değiştirmiyor;
+      // aşağıdaki sürüm karşılaştırması etkilenmiyor. Yalnız fiyat yamada
+      // varsa okunuyor: fiyatsız güncellemenin maliyeti değişmiyor.
+      const touchesPrice = 'purchasePrice' in patch || 'salePrice' in patch
+      const [before] = touchesPrice
+        ? await tx
+            .select({ purchasePrice: products.purchasePrice, salePrice: products.salePrice })
+            .from(products)
+            .where(and(eq(products.tenantId, actor.tenantId), eq(products.id, productId)))
+            .for('update')
+        : []
 
       const expected = options.expectedVersion
       const updated = await tx
@@ -330,10 +427,26 @@ export async function patchProduct(
             expected === undefined ? undefined : sql`${PRODUCT_VERSION} = ${expected}`,
           ),
         )
-        .returning({ id: products.id })
+        .returning({
+          id: products.id,
+          purchasePrice: products.purchasePrice,
+          salePrice: products.salePrice,
+        })
         .catch((err: unknown) => {
           throw translateProductConflict(err, { sku: String(patch.sku ?? '') })
         })
+
+      const [after] = updated
+      if (after && before) {
+        const changes: PriceChange[] = []
+        if ('purchasePrice' in patch) {
+          changes.push({ field: 'PURCHASE', oldPrice: before.purchasePrice, newPrice: after.purchasePrice })
+        }
+        if ('salePrice' in patch) {
+          changes.push({ field: 'SALE', oldPrice: before.salePrice, newPrice: after.salePrice })
+        }
+        await recordPriceChanges(tx, actor, productId, changes, options)
+      }
 
       if (updated.length === 0) {
         if (expected !== undefined) {
@@ -352,6 +465,59 @@ export async function patchProduct(
     },
     options.db,
   )
+}
+
+export interface ProductPriceChange {
+  field: ProductPriceField
+  oldPrice: number | null
+  newPrice: number | null
+  source: ProductPriceChangeSource
+  changedAt: Date
+  changedBy: { id: string; name: string }
+}
+
+/**
+ * Ürünün fiyat geçmişi, en yeni önce (T224). `price:read` ister: satırlar alış
+ * fiyatı taşıyor (INV-10), çalışana alan gizlenmiş bir okuma da yok. Başka
+ * kiracının ürünü RLS ile görünmüyor; boş liste döner, ürünün varlığı sızmıyor.
+ */
+export async function listProductPriceChanges(
+  actor: Actor,
+  productId: string,
+  options: ProductOptions & { limit?: number } = {},
+): Promise<ProductPriceChange[]> {
+  requirePermission(actor, 'price:read')
+  const limit = Math.min(Math.max(options.limit ?? 50, 1), 500)
+  const rows = await withTenant(
+    actor.tenantId,
+    (tx) =>
+      tx
+        .select({
+          field: productPriceChanges.field,
+          oldPrice: productPriceChanges.oldPrice,
+          newPrice: productPriceChanges.newPrice,
+          source: productPriceChanges.source,
+          changedAt: productPriceChanges.changedAt,
+          userId: users.id,
+          userName: users.name,
+        })
+        .from(productPriceChanges)
+        .innerJoin(users, eq(users.id, productPriceChanges.changedBy))
+        .where(
+          and(eq(productPriceChanges.tenantId, actor.tenantId), eq(productPriceChanges.productId, productId)),
+        )
+        .orderBy(desc(productPriceChanges.changedAt), desc(productPriceChanges.id))
+        .limit(limit),
+    options.db,
+  )
+  return rows.map((r) => ({
+    field: r.field as ProductPriceField,
+    oldPrice: r.oldPrice === null ? null : Number(r.oldPrice),
+    newPrice: r.newPrice === null ? null : Number(r.newPrice),
+    source: r.source as ProductPriceChangeSource,
+    changedAt: r.changedAt,
+    changedBy: { id: r.userId, name: r.userName },
+  }))
 }
 
 /**

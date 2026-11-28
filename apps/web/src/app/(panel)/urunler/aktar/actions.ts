@@ -47,13 +47,25 @@ export async function appendImportRowsAction(
   return guarded('import append', (actor, db) => appendImportRows(actor, runId, { rows }, { db }))
 }
 
-/** Önizleme: ürün ve stok verisine HİÇBİR ŞEY yazılmıyor. */
-export async function previewImportAction(runId: string): Promise<ActionResult<ImportRunPreview>> {
-  return guarded('import preview', (actor, db) => finalizeImportPreview(actor, runId, { db }))
+/**
+ * Önizleme: ürün ve stok verisine HİÇBİR ŞEY yazılmıyor. `priceOptions` fiyat
+ * seçim kutuları (T224, PRC-16); seçenek değişince önizleme yeniden hesaplanıyor.
+ * Doğrulama core'da (katı şema): burada ayrıca yapılsaydı iki kural ayrışırdı.
+ */
+export async function previewImportAction(
+  runId: string,
+  priceOptions?: unknown,
+): Promise<ActionResult<ImportRunPreview>> {
+  return guarded('import preview', (actor, db) => finalizeImportPreview(actor, runId, priceOptions ?? {}, { db }))
 }
 
-export async function beginImportAction(runId: string): Promise<ActionResult<ImportRunProgress>> {
-  return guarded('import begin', (actor, db) => beginImportRun(actor, runId, { db }))
+/**
+ * Onay: önizlemenin seçenekleri ve, bir fiyat seçeneği açıksa, ikinci onay
+ * penceresinden gelen önizleme kimliği (`priceConfirmation`). Sunucu ikisini
+ * kayıttaki önizlemeyle karşılaştırıyor; pencere atlanırsa aktarım başlamıyor.
+ */
+export async function beginImportAction(runId: string, input?: unknown): Promise<ActionResult<ImportRunProgress>> {
+  return guarded('import begin', (actor, db) => beginImportRun(actor, runId, input ?? {}, { db }))
 }
 
 /** Birkaç saniyelik satır grubu; istemci aktarım kapanana kadar çağırıyor. */

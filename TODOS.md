@@ -7,7 +7,7 @@ Gerçek iş listesi. **Güncel durum burada değil** (→ `CURRENT_STATE.md`),
 **Kurallar**
 
 - ID `T<n>`. Arşivdeki görevler numaralarını korur. Yeni görev en büyük
-  numaradan devam eder — **sıradaki boş numara: T250**. Numara yeniden
+  numaradan devam eder — **sıradaki boş numara: T259**. Numara yeniden
   kullanılmaz.
 - Biçim: `- [ ] **T<n> (P0–P3)** - <alan> - **Başlık**`. Altında kısa
   **Neden / Kanıt / Bağlı / Doğrula / Kaynak** satırları.
@@ -47,7 +47,10 @@ Gerçek iş listesi. **Güncel durum burada değil** (→ `CURRENT_STATE.md`),
   - Kapsam: yalnız `apps/web` `next` `^16.4.5` ve kilit. Kilitte değişen: `next` ve `@next/*` 16.4.5,
     `sharp` 0.35.5 (`@img/sharp-*`, libvips 1.3.4). React, TypeScript, vitest değişmedi; yapılandırma
     değişmedi. Diğer bağımlılık açıkları T249'da.
-  - Durum (2026-11-06): geliştirildi, commit edilmedi. Yerel kapılar: lint (izlenen yollar, T206) 268
+  - Durum (2026-11-26): `a23e3b2` olarak commit edildi, PR #22 ile `main`'e birleşti (2026-11-07,
+    `bf99ae7`); CI #135 (PR), #136 (`main`) ve #137 (`development`) yeşil. Lightsail `bf99ae7` imajını ve
+    Next.js 16.4.5'i çalıştırıyor (kullanıcı doğrulaması, 2026-11-26). CI denetim çıktısındaki `next`/`sharp` satırlarına bakılmadı.
+  - Commit öncesi (2026-11-06) yerel kapılar: lint (izlenen yollar, T206) 268
     dosya 0 tanı; typecheck (4 paket); test shared 84, db 327, web 191, core 853/854 (tek kırmızı T207,
     120 sn sınırla 34,4 sn'de geçti); drift "No schema changes"; `next build` 16.4.5 PASS, 29/29 sayfa,
     `zxing_reader.wasm` çıktıda; Playwright **52/52** (izole `stok_test_e2e_n165`, port 4100). Yerel
@@ -58,7 +61,7 @@ Gerçek iş listesi. **Güncel durum burada değil** (→ `CURRENT_STATE.md`),
     `previewSupplierRefresh` ile hesaplandı.
   - Doğrula: CI üç iş yeşil ve "Bağımlılık denetimi" çıktısında `next` ile `sharp` satırları yok;
     Lightsail'e dağıtım ayrı onayla (runbook L.3; 0016
-    geri dönüş sınırı geçerli). Lightsail 16.3.4 çalıştırıyor (CURRENT_STATE, kullanıcı bildirimi).
+    geri dönüş sınırı geçerli). Lightsail dağıtımı yapıldı (yukarıdaki Durum).
   - Kaynak: GitHub Advisory Database ve `vercel/next.js` depo advisory'leri, 2026-11-06.
 
 - [ ] **T244 (P1)** - core - **Stoğu 0 olan ürün kritik sayılıyordu; "Stok yok" ayrı değildi, çalışan eşiği değiştiremiyordu**
@@ -68,7 +71,8 @@ Gerçek iş listesi. **Güncel durum burada değil** (→ `CURRENT_STATE.md`),
     (`product:update`) değiştirebiliyordu.
   - Kanıt: kullanıcı geri bildirimi; kod okuması (`stock.ts`, `exports.ts`, `cron.ts`,
     `badge.tsx`, `roles.ts`).
-  - Durum (2026-11-06): geliştirildi, commit edilmedi; `PRD-25`; şema değişikliği yok. Kural tek
+  - Durum (2026-11-06): geliştirildi, `bdf749d` (CI #127); PR #20 ile `main`'de, Lightsail
+    `bf99ae7` imajında (kullanıcı doğrulaması, 2026-11-26); `PRD-25`; şema değişikliği yok. Kural tek
     kaynakta (`stock-levels.ts`, `stock-rules.ts`): stok ≤ 0 "Stok yok", 0 < stok ≤ eşik "Kritik".
     Panelde "Stok yok" kartı, stok listesinde "Sadece stok yok" süzgeci (Excel aynı koşul). Yeni
     ürün eşiği 3 (form, API, ürün dosyası, envanter dosyası). Çalışan ürün sayfasındaki dar formla
@@ -93,7 +97,8 @@ Gerçek iş listesi. **Güncel durum burada değil** (→ `CURRENT_STATE.md`),
     her okutmada yine "Satın alma" ile açılıyordu. Defterde düzeltme akışı yok (T127).
   - Kanıt: kullanıcı geri bildirimi; kod okuması (`hareket/page.tsx` `ReasonGroup`, `save`
     yönlendirmesi yalnız `urun/onceki/yeni` taşıyor; `movements.ts` `resolvePrice`).
-  - Durum (2026-11-06): geliştirildi, `development`'a commit edildi; dağıtılmadı; `PRD-24`. Varsayılan
+  - Durum (2026-11-06): geliştirildi, `8ca308a`; PR #20 ile `main`'de, Lightsail `bf99ae7`
+    imajında (kullanıcı doğrulaması, 2026-11-26); `PRD-24`. Varsayılan
     seçim kaldırıldı; `required` radyo grubu sebepsiz gönderimi tarayıcıda durduruyor; hata
     dönüşünde seçim korunuyor; başarılı kayıttan sonra hatırlanmıyor (K1); Atanmamış Stok seçeneği
     çıkış seçilene kadar gizli. Kanıt: e2e `t243-sebep-secimi.spec.ts` (boş açılış, Enter ve Kaydet
@@ -130,7 +135,8 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - Doğrula: fiyatsız stoklu ürün toplamı 0 yapmıyor ve sayıda görünüyor; çalışan alış fiyatı
     türevi bir değer görmüyor.
   - Durum (2026-11-02): değer kısmı kodda: `7fe8770`, CI #92 yeşil.
-  - Durum (2026-11-05): rozet geliştirildi, `development`'a commit edildi; dağıtılmadı. Ürün sayfasında
+  - Durum (2026-11-05): rozet geliştirildi, `bfda40f`; PR #20 ile `main`'de, Lightsail `bf99ae7`
+    imajında (kullanıcı doğrulaması, 2026-11-26). Ürün sayfasında
     depo dağılımı satırı ve T223 formu zaten vardı; eksik olan listede bulmaktı. Stok listesinde
     rozet ve süzgeç (`PRD-23` K1), Excel aynı koşulla (`awaitingAssignmentCondition`). Kanıt:
     `awaiting-assignment.test.ts` 7 test; `dogrula`: deposuz koşulu ve "yalnız artı" koşulu
@@ -249,8 +255,9 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - İlerleme (2026-10-28): S4.0 (log döndürme) ve S4.1 (`citech-infra` Caddy yapılandırması,
     yerelde doğrulandı) tamam; sunucuya kurulmadı. Kalan: genel DNS delegasyonunun düzelmesi,
     sunucuda Caddy kurulumu ve XFF'in sunucuda yeniden doğrulanması (runbook L.4).
-  - Durum (2026-11-05, kullanıcı bildirimi): Lightsail'de `7f04c2d` (`stok-web:7f04c2d`) çalışıyor;
-    dağıtım ve canlı UAT `CURRENT_STATE` "Deploy"da. Yedek ve kurtarma kalanı T129'da.
+  - Durum (2026-11-26, kullanıcı doğrulaması): Lightsail `bf99ae7` imajını çalıştırıyor (Next.js
+    16.4.5); önceki dağıtım `7f04c2d` (2026-11-05) ve canlı UAT `CURRENT_STATE` "Deploy"da. Yedek ve
+    kurtarma kalanı T129'da.
   - Kanıt (ölçüm, ortak Stok + Dosya Sistemi benchmarkı 2026-10-27; Linux container, ortak 2 vCPU,
     `3db7d81`): Stok boşta app ~100–150 MB, PG ~50–130 MB; 3 kullanıcılı normal kullanımda app
     ≤ 370 MB; 3 eşzamanlı Excel'de app kernel bellek tepesi 864 MB; aktarımda PG ≤ 407 MB. İki ürünün
@@ -381,14 +388,19 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - Kanıt: `reversesId` yalnız `schema.ts` ve `rls.test.ts`'te geçiyor.
   - Doğrula: ters hareket sonrası invariant ve kasa açığı raporu testleri.
 
-- [ ] **T129 (P1)** - operasyon - **Harici izleme ve yedek geri yükleme tatbikatı yok**
+- [ ] **T129 (P1)** - operasyon - **Harici izleme yok; yedek kurtarma kontrolünün kalanı açık**
   - Neden: `/api/v1/health`'i yoklayan uptime izleyici yok; cron'un 500'ü yalnız
     platform loglarında; hata takibi (Sentry vb.) yok. HEALTH_ALARM SMTP'ye bağlı:
-    SMTP bozuksa onu haber verecek alarm da gidemiyor. Geri yükleme tatbikatı hiç
-    yapılmadı (runbook §7).
+    SMTP bozuksa onu haber verecek alarm da gidemiyor. Kayıt açıldığında geri yükleme
+    tatbikatı yapılmamıştı (runbook §7); yapılan tatbikatlar aşağıdaki Durum satırlarında.
   - Durum (2026-11-05, kullanıcı bildirimi): Lightsail'de şifreli S3 yedeği alınıyor; izole
-    ortamda geri yükleme testleri geçti. Kalan: ayrı S3 okuma hesabıyla kurtarma kontrolü; ilk
-    zamanlanmış günlük yedeğin (5 Kasım 04.30 TSİ) doğrulanması; uptime izleme ve hata takibi.
+    ortamda geri yükleme testleri geçti.
+  - Durum (2026-11-25, kullanıcı doğrulaması): şifreli S3 yedeği indirildi, SHA-256 doğrulandı,
+    izole PostgreSQL 17 ortamına hatasız geri yüklendi; 15 tablo, temel kayıtlar ve yabancı
+    anahtarların doğrulanma durumu kontrol edildi; test ortamı temizlendi.
+  - Kalan: harici uptime izleme (tamamlanmadı, kullanıcı bildirimi 2026-11-26) ve hata takibi.
+    Ayrı S3 okuma hesabıyla kurtarma kontrolü ve ilk zamanlanmış günlük yedeğin (5 Kasım 04.30
+    TSİ) doğrulanması kullanıcı bildiriminde yok; açık.
   - Bağlı: T42.
 
 - [ ] **T167 (P1)** - güvenlik - **Telefon tarama pilotunun tüneli bütün uygulamayı internete açıyor**
@@ -430,7 +442,44 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     (critical ×2), `vite`, `source-map-js`, `brace-expansion`.
   - Yapılacak: her paket için uygulanabilirlik ve yamalı sürüm; en küçük güvenli yükseltme ya da
     gerekçeli kabul. Denetim adımının bloklayıcı olup olmayacağı ayrı karar.
-  - Doğrula: CI denetim çıktısında ilgili satırlar yok ya da kabul gerekçesi kayıtlı.
+  - Durum (2026-11-26): Dilim 1–4 `development`'a push edildi; `main`'de ve Lightsail'de yok.
+    CI #141 (`b1f569f`, Dilim 1–3 + belge) ve #143 (`1b70fac`, Dilim 4) yeşil, üç iş.
+    - Dilim 1 `bfdde11`: `brace-expansion` 1.1.22 / 2.1.8 / 5.1.0, `source-map-js` 1.2.4 (yalnız kilit).
+    - Dilim 2 `ea568e3`: `nodemailer` 10.6.1; `@types/nodemailer` kaldırıldı (paket kendi tiplerini
+      getiriyor). Yerel sahte SMTP sunucusuyla gönderim, ek ve red yolu (`MAIL_DELIVERY_FAILED`) denendi.
+    - Dilim 3 `5cf4b3f`: `zod` 4.6.7. `error` parametresiyle Türkçe mesajlar korundu; boş zorunlu
+      sayı alanı artık Türkçe mesaj veriyor. Tedarikçi hücreleri `z.partialRecord` (zod 4'te enum
+      anahtarlı `z.record` eksik sütunlu dosyayı reddediyordu; `dogrula` ile 4 test kırmızı).
+      Tedarikçi "Güncelleme Zamanı" alanında `+0300` doğrulamadan önce `+03:00`'a çevriliyor; uygulama
+      tarihleri zod 4'ün sıkı denetiminde. Sıkı `.uuid()` korunuyor: yerel üç veritabanında 165.075
+      kimlikte uyumsuz değer yok; Lightsail verisi taranmadı.
+    - Dilim 3 kapıları (commit öncesi, yerel): typecheck, lint (proje klasörleri, T206), test shared
+      109, db 327, web 191, core 854/855 (tek kırmızı T207; 120 sn sınırla 34,2 sn'de geçti), drift
+      "No schema changes", `next build` 29/29, Playwright **52/52** (izole `stok_test_e2e_t249c`, port 4100).
+    - Dilim 4 `1b70fac`: `vitest` ve `@vitest/coverage-v8` 4.1.12 (`tinypool` ve `test-exclude`
+      kilitten çıktı). Kökte `vite` `^7.3.8` devDependency: `vitest` 4 `vite`'ı peer olarak istiyor;
+      kökten çözülmezse pnpm 8.x'i (Rolldown, yeni major) seçerdi (K3, 7.x hattı). `singleFork`
+      yerine `maxWorkers: 1`, izolasyon varsayılanda (K1): ölçümde her dosya ayrı süreçte, aynı anda
+      tek çalışan; `dogrula`: core'da koruma kaldırılınca `rate-limit.test.ts` 2 test kırmızı, db'de
+      yeşil kaldı (gereklilik db için kanıtlanmadı, koruma korunuyor). `coverage.include: ['src/**']`
+      (K2): Vitest 4 varsayılanı test edilmeyen dosyaları rapordan düşürüyordu; shared için yalnız bu
+      ayarı içeren yapılandırma eklendi. Kapsam yüzdeleri yeni eşleme yöntemiyle değişti (eşik yok).
+      Test sayıları aynı; CI #143'te 1.482/1.482 (T207 dahil). Süre: yerelde core +%37, web +%141
+      (dosya başına süreç); CI'da "Testler (kapsamla)" 156 → 134 sn (#141 → #143).
+  - Denetim: başlangıçta yerel 39 bulgu (11 high). Dilim 4 sonrası yerel ve CI #143: 0 critical,
+    0 high, 2 moderate; `--prod` 1 moderate. Kalanlar:
+    - `esbuild` (moderate, yalnız geliştirme, `drizzle-kit > @esbuild-kit`) ve `uuid` (moderate,
+      `exceljs` üzerinden, üretimde): gerekçeyle kabul edildi, kullanım yolları ve yeniden
+      değerlendirme tetikleyicileri `SEC-15`'te (kullanıcı kararı K1, 2026-11-26).
+  - CI politikası (K2-A, `SEC-15`): `test` işine bloklayıcı "Üretim bağımlılık denetimi" adımı
+    (`pnpm audit --prod --audit-level=high`); bütün bağımlılıkların denetimi bilgi amaçlı kaldı.
+    Yerel çıkış kodları: `--prod --audit-level=high` 0, `--prod --audit-level=moderate` 1 (eşik
+    çalışıyor). CI #146 (`9ea548c`) yeşil: bloklayıcı adım "1 moderate", bilgi adımı "2 moderate".
+  - Geliştirme ve CI doğrulaması tamamlandı (Dilim 1–4, CI #145; bloklayıcı adım CI #146). Açık
+    kalma gerekçesi (K3): `main` PR'ı (ertelendi) ve Lightsail dağıtımının doğrulanması.
+  - Doğrula: CI denetim çıktısında ilgili satırlar yok ya da kabul gerekçesi kayıtlı (karşılandı:
+    CI #145, `SEC-15`); bloklayıcı denetim adımı CI'da yeşil (karşılandı: CI #146); değişiklikler
+    `main`'de ve Lightsail'de doğrulandı (K3).
   - Bağlı: T248, T140. Kaynak: T248 PLAN incelemesi, 2026-11-06.
 
 - [ ] **T234 (P2)** - import - **Ürün aktarımı önizlemesi, çok depolu işletmede yazılamayacak açılış stoğunu yazılacak gibi gösteriyor**
@@ -444,7 +493,8 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - Bağlı: T218, T171, `DAT-23`, F-02.
   - Doğrula: birden çok depolu kiracıda devirli ürün dosyasının önizlemesi devrin yazılmayacağını ve
     Envanteri Güncelle yolunu gösteriyor; tek depolu ve depolu olmayan kiracıda önizleme değişmiyor.
-  - Durum (2026-11-05): geliştirildi, `development`'a commit edildi; dağıtılmadı. Önizleme depo kuralını
+  - Durum (2026-11-05): geliştirildi, `bfda40f`; PR #20 ile `main`'de, Lightsail `bf99ae7`
+    imajında (kullanıcı doğrulaması, 2026-11-26). Önizleme depo kuralını
     yazma kapısından alıyor (`implicitDepot` → `resolveDepot`); çok depoda satır uyarısı ve
     "atlanacak", sonuç `SKIPPED` (yalnız `DEPOT_REQUIRED`); tek depoda depo adı (`PRD-23` K2, K3).
     Kanıt: `opening-import.test.ts` (çok depo, tek depo, önizlemeden sonra açılan ikinci depo,
@@ -463,7 +513,8 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - Kanıt: kod okuması (`import.ts` `evaluateRow`, `updatePatch`, `applyRow`;
     `product-file.ts` `mapColumns`); `import.test.ts` "kayıt sırasında çıkan çakışma" testi
     önizlemeden önce var olan barkodu kayıtta yakalıyordu. Toplu ürün aktarımı PLAN'ı, 2026-11-06.
-  - Durum (2026-11-06): geliştirildi, commit edilmedi; şema değişikliği yok; K1 kararı: boş hücre
+  - Durum (2026-11-06): geliştirildi, `d72e7f4` (CI #128); PR #20 ile `main`'de, Lightsail
+    `bf99ae7` imajında (kullanıcı doğrulaması, 2026-11-26); şema değişikliği yok; K1 kararı: boş hücre
     korunur (`DAT-28`). (1) Boş Kategori, Marka ve Görsel hücresi güncellemede dokunulmuyor.
     (2) Okunmayan ve tekrar eden başlıklar önizleme notu; o zaman okunan sütunlar da yazılıyor;
     yalnız başlıklar sunucuya gidiyor. (3) Başka ürüne ait aktif barkod ve dosyada iki stok koduna
@@ -492,7 +543,8 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     yapıyordu; ürün ne açılıyor ne güncelleniyordu.
   - Kanıt: kod okuması (`schemas.ts:82–86`, `import.ts` `evaluateRow`); geçmiş kullanıcı bildirimi
     (30 Ekim ERP testi, 1.268 ürün atlandı; kaynak dosya görülmedi, sayı doğrulanmadı).
-  - Durum (2026-11-06): geliştirildi, `development`'a commit edildi; dağıtılmadı; `PRC-15`. Ürün dosyasında
+  - Durum (2026-11-06): geliştirildi, `0ceeea0`; PR #20 ile `main`'de, Lightsail `bf99ae7`
+    imajında (kullanıcı doğrulaması, 2026-11-26); `PRC-15`. Ürün dosyasında
     alış ve satış fiyatı kuruşa yarım yukarı (metin/tamsayı, `roundTurkishPriceToCents`); önizlemede
     hücre sayısı, kaynak → kaydedilecek değer ve ERP farkı notu; 0,00'a inen pozitif fiyat satır
     hatası. Kanıt: `price-rounding.test.ts` 8, `price-rounding-import.test.ts` 7 test (tek istek ve
@@ -524,6 +576,13 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - Kanıt: UAT U11 ~25 dk (kullanıcı bildirimi, 2026-11-03); çekirdekte doğrudan ölçüm 1.353 sn
     (~23 dk, T171, `CURRENT_STATE`). Envanter dosyası hattının (T218) süresi ölçülmedi. Lightsail
     konteyner sınırları içinde ölçülmedi (T171 kalanı).
+  - Kullanıcı kararı (2026-11-28): geliştirme dilimlerinde 20.000 satırlık performans testi
+    çalıştırılmaz; ölçüm gerekirse en fazla 2.000 satır ve gereksiz tekrar yok. Mevcut performans
+    testleri silinmez; büyük veri testleri nihai yayın öncesi değerlendirmede (bu görevin kapanışı).
+    Fonksiyonel, veri bütünlüğü, kiracı izolasyonu, stok ve envanter değeri testleri eksiksiz sürer.
+  - Mal kabulü (2026-11-28, `PRD-26` Dilim 1, M1): devir kalktı, Gelen Miktar satır başına ~45 ms
+    ekliyor (2.000 satır 78,9 → 168,7 sn); 20.000 satırlık mal kabulü bu oranla ~28 dk olur
+    (doğrudan ölçülmedi).
   - Yapılacak (onaylanmadı): önce darboğazı ölçmek (satır başına transaction, kilit, parça boyu);
     tek kapı kuralı (INV-1/2/3) ve satır bazlı hata korunur. Yalnız `IMPORT_ROW_LIMIT`'e dokunmak
     çözüm değil.
@@ -540,7 +599,8 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - Bağlı: T220, `PRD-17`, `DAT-23`.
   - Doğrula: girişte seçenek yok; çıkışta var; sunucu reddi korunuyor (koruma kaldırılmadan yalnız
     arayüz değişiyor).
-  - Durum (2026-11-05): geliştirildi, `development`'a commit edildi; dağıtılmadı. `unassigned-option.tsx`:
+  - Durum (2026-11-05): geliştirildi, `bfda40f`; PR #20 ile `main`'de, Lightsail `bf99ae7`
+    imajında (kullanıcı doğrulaması, 2026-11-26). `unassigned-option.tsx`:
     giriş sebebinde gizli ve `disabled`, çıkıştan girişe geçince seçim temizleniyor; sunucu reddi
     yerinde (`depots.test.ts`). Kanıt: e2e `t220-depo-hareket.spec.ts` (arayüzden giriş + Atanmamış
     yolu artık yok; test "girişte seçilemiyor, çıkışta çalışıyor"a döndü); `dogrula`: gizleme ve
@@ -557,7 +617,8 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     yalnız eskiyen cümleleri düzeltmek.
   - Bağlı: T219, T220, T234.
   - Doğrula: tarama listesi; düzeltilen ekranlar tarayıcıda (`demo-testi`).
-  - Durum (2026-11-05): geliştirildi, `development`'a commit edildi; dağıtılmadı. Tarama (arayüz metinleri
+  - Durum (2026-11-05): geliştirildi, `bfda40f`; PR #20 ile `main`'de, Lightsail `bf99ae7`
+    imajında (kullanıcı doğrulaması, 2026-11-26). Tarama (arayüz metinleri
     ve kod yorumları, `apps/web/src`, `packages/*/src`): eskiyen 3 metin. Envanter ekranı uyarısı
     (depo seçimi cümlesi kalktı), envanter satırı notu ve `STOCK_CHANGED` metni (ikisi yalnız
     yöneticiye; ürün sayfasından depoya atama yolu eklendi, `PRD-23` K4). Kod yorumlarında eskiyen
@@ -614,7 +675,9 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     görüldü: "depoya atanmamış eski stok depoya taşınamıyor" (2026-10-31).
   - Doğrula: atama sonrası `current_stock` aynı, depolar doğru; atanmamışı aşan atama reddi
     (`dogrula`); defter = projeksiyon.
-  - Durum (2026-11-05): geliştirme tamamlandı, `development`'a commit edildi; dağıtılmadı. Kararlar
+  - Durum (2026-11-05): geliştirme tamamlandı, `25b8023`; PR #20 ile `main`'de, Lightsail `bf99ae7`
+    imajında (kullanıcı doğrulaması, 2026-11-26); migration 0016'nın sunucuda uygulandığı
+    doğrulanmadı. Kararlar
     `DAT-26` (iki yazma kapısı, DAT-02'nin yerine), `DAT-27` (transfer modeli), `PRD-21` (arayüz);
     migration 0016. Kanıt: `transfers.test.ts` 13 test (kısmi/tam atama, yetersiz ve eksi kaynak,
     yetki, kiracı, kilit altında araya giren çıkış, sıralı ve eşzamanlı çift gönderim, atomiklik,
@@ -635,7 +698,8 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - Bağlı: T223, T232, `PRD-17`, `DAT-21`, `DAT-23`, INV-9 (yeni sebepler tek kaynaktan).
   - Doğrula: kaynak depo yetmezse red; toplam `current_stock` aynı, iki depo doğru; iki satır
     aynı transfer kimliğiyle bağlı; yarıda kalan transfer yok (`dogrula`).
-  - Durum (2026-11-05): geliştirme tamamlandı, `development`'a commit edildi; dağıtılmadı; yeni
+  - Durum (2026-11-05): geliştirme tamamlandı, `8ab49cd`; PR #20 ile `main`'de, Lightsail `bf99ae7`
+    imajında (kullanıcı doğrulaması, 2026-11-26); yeni
     migration yok. Kanıt: `transfers.test.ts` T233 bölümü 12 test (kısmi/tam, aynı kaynak-hedef
     reddi, toplam yetse de kaynak depo yetersiz ve eksi kaynak, yetki ve kiracı, sıralı ve eşzamanlı
     çift gönderim, aynı kaynaktan eşzamanlı iki transfer, kilit altında araya giren çıkış,
@@ -655,20 +719,342 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     sıfırlayan, elle seçilemeyen bir düzeltme). Çözüm T223 kapsamında değil.
   - Bağlı: T223, T232, `DAT-08`, `DAT-23`, INV-1.
   - Kaynak: T223 BUILD onayı, ek koşul 1, 2026-11-05.
-- [ ] **T224 (P2)** - core - **Çok depo Dilim 8: fiyat geçmişi, ardından isteğe bağlı toplu satış fiyatı güncellemesi**
+- [x] **T224 (P2)** - core - **Çok depo Dilim 8: fiyat geçmişi, ardından isteğe bağlı toplu satış fiyatı güncellemesi**
   - Neden: `PRC-13` onaylı ama ürün fiyatı yerinde güncelleniyor, geçmiş yok; geçmiş olmadan
     toplu değişiklik eski fiyatları geri dönülmez biçimde kaybettirir.
   - Kapsam: önce yalnız ekleme yapılan fiyat değişikliği kaydı (ürün, alan, eski, yeni,
     kullanıcı, zaman, kaynak), `patchProduct` içinde yazılır; sonra toplu satış fiyatı (`PRC-13`).
     Boş fiyat hücresi kararı verildi ve ayrı uygulandı (2026-11-05, `PRC-14`): boş hücre mevcut
     fiyatı silmiyor. Bu iş açık: fiyat geçmişi ve toplu satış fiyatı kalıyor.
-  - Bağlı: `PRC-13`, F-02, F-04. Cuma için zorunlu değil.
-  - Kaynak: depo bazlı envanter PLAN'ı §3.6, 2026-10-27.
-- [ ] **T225 (P2)** - core - **Çok depo Dilim 9: dosyayla toplu mal kabulü (Stoğa Ekle)**
+  - Kapsam güncellemesi (2026-11-27, kullanıcı onayı): `PRC-13` yerine `PRC-16` (alış ve satış,
+    iki ekran, K1–K6); geçmiş modeli `DAT-29`, ADR-009; özellik kaydı F-16. Beş dilim: 1 geçmiş
+    çekirdeği, 2 ürün aktarımı çekirdeği, 3 ürün aktarımı arayüzü, 4 Envanteri Güncelle, 5 ürün
+    sayfasında geçmiş. Ek güvenlik koşulları: fiyat ve geçmiş aynı transaction'da; önizlemeden
+    sonra seçenek değişirse onay geçersiz; onay sunucuda önizleme ve seçeneklerle ilişkili; eski
+    aktarım kayıtları uyumlu; eski fiyatlar için geçmiş uydurulmaz.
+  - Durum (2026-11-27): Dilim 1 `94dee2e`, CI #149 yeşil. Migration 0017
+    `product_price_changes` (FORCE RLS, `REVOKE UPDATE, DELETE`, değişmeyen fiyat CHECK'i,
+    `clock_timestamp()`, ürün ve kullanıcıya kiracıyla birleşik FK; hedef indeksler
+    `products_tenant_id_uq`, `users_tenant_id_uq`); `patchProduct` eski fiyatı `FOR UPDATE`
+    altında okuyup aynı transaction'da yazıyor, `insertProduct` başlangıç fiyatını yazıyor; ürün
+    aktarımı kaynağı `PRODUCT_IMPORT`; `listProductPriceChanges` (`price:read`). Kullanıcı
+    davranışı değişmedi. Kanıt: `price-history.test.ts` 19 test (gerçek PostgreSQL). `dogrula`:
+    kilit kaldırılınca zincir testi 3/3 koşuda kırmızı; geçmiş yazımı kaldırılınca 6 test kırmızı;
+    RLS ve `REVOKE` kaldırılınca 3 test kırmızı; birleşik FK'ler kaldırılınca 2 test kırmızı;
+    `now()` ile zincir testi kırmızıydı (bu yüzden `clock_timestamp()`). Veri içeren kopyada
+    (`stok_test_mig_t224b`, 0016'dan) migration: ürün, kullanıcı, aktarım, aktarım satırı, alış ve
+    satış toplamı, hareket ve stok toplamı önce ve sonra aynı; 0 geçmiş satırı; başka kiracının
+    ürünü ve kullanıcısıyla doğrudan INSERT `23503`.
+  - PLAN'dan bilinçli sapmalar (kullanıcı onayı 2026-11-27): `import_run_id` Dilim 1'de yok
+    (aşağıda Dilim 2); birleşik FK ilk BUILD'de atlanmıştı, REVIEW'da eklendi.
+  - Dilim 2 kabul kriterlerine eklenenler: geçmiş satırı aktarım kaydına bağlı (`import_run_id`,
+    kiracıyla birleşik FK, kısmi indeks); fiyat geçmişine bağlı aktarım kaydı 30 günlük temizlikte
+    silinmiyor (`DAT-25` deseni, test); M1: fiyat sütunlu ürün aktarımında ek kilitli okuma ve
+    geçmiş yazımının süreye etkisi ölçülür (en az 2.000 satır, seçenek kapalı ve açık, Dilim 1
+    öncesiyle karşılaştırma).
+  - Dilim 5 kabul kriterine eklenen: `listProductPriceChanges` kimlik biçimini doğrular ya da
+    sayfa doğrular; UUID olmayan kimlik 500 değil anlaşılır hata (REVIEW L3).
+  - Durum Dilim 2 (2026-11-27): `839d680`, CI #150 yeşil (1.548/1.548 test, E2E 52/52, üç iş).
+    Migration 0018; ayrıntı F-16.
+    Ekranda seçenek yok: bugün ürün aktarımı mevcut ürünlerin fiyatını güncellemiyor (önizleme
+    notu söylüyor); Dilim 3 olmadan `main`'e gitmez.
+    - Kanıt: `price-import.test.ts` 28 test; tam `pnpm test` 1.534/1.535 (tek kırmızı
+      `invariant.test.ts` 30 sn zaman aşımı, T207; `94dee2e` kopyasında da kırmızı, 120 sn sınırla
+      yeşil); E2E 52/52 izole DB'de (`E2E_IZOLE_DB=1`, 3100); lint (izlenen dosyalar), typecheck,
+      drift ("No schema changes"), build temiz. Lint izlenmeyen `~/` klasöründe 97 hata buluyor;
+      klasör repoya ait değil, dokunulmadı.
+    - `dogrula` (kaldır → kırmızı → geri koy, dosyalar bayt bayt aynı): token kontrolü 3 test;
+      seçenek eşleşmesi 1; yamadan fiyat çıkarma 2; onaylı kayıt filtresi 1; temizlikte bağlı kayıt
+      dışlama 5 (FK silmeyi reddetti); bağlı kaydın satır temizliği 2; eski PREVIEWED ve RUNNING
+      korumaları 2; birleşik FK, onay CHECK'i ve `FORM` CHECK'i 3; sütunsuz seçenek 1.
+    - Migration 0018 veri içeren kopyada (`stok_test_mig_t224d2`: `stok` dökümü, 0017'ye
+      yükseltildi, 1 RUNNING kayıt ve 3 geçmiş satırı eklendi, `drizzle-kit migrate`): ürün,
+      kullanıcı, aktarım, aktarım satırı, hareket, stok, fiyat toplamı ve geçmiş özetleri (ürün ve
+      aktarım `xmin` dahil) önce ve sonra aynı; mevcut kayıtlar seçenek kapalı, token boş; üç kısıt
+      doğrulanmış; FK, onay CHECK'i ve `FORM` CHECK'i geri alınan transaction'da reddetti.
+    - M1 (2.000 satır, 3 tekrar, medyan, her tekrar taze kiracı ve aynı dosya; Windows + Docker
+      Desktop): güncelleme uygulaması `bc356fd` 57,9 sn; `94dee2e` 73,4 sn; Dilim 2 kapalı 78,0 sn;
+      Dilim 2 açık 94,2 sn. Yeni ürün uygulaması 58,1 / 66,8 / 67,7 / 67,9 sn; önizleme 0,2 sn,
+      fark yok. Ayrıştırma (yalnız ölçüm kopyasında): satır başına `confirmedPriceUpdates`
+      SELECT'i kaldırılınca açık seçenek 73,0 sn (≈ Dilim 1); yani Dilim 2'nin ek maliyetinin
+      tamamı bu SELECT (~21 sn / 2.000 satır, ~10 ms/satır, seçenek kapalıyken de çalışıyor).
+      Parça başına `stopOutdatedRun` UPDATE'i kaldırılınca 94,2 sn: ölçülebilir etkisi yok.
+    - Düzeltme (kullanıcı onayı 2026-11-27): seçenekler artık satırı alan kira yenilemesinin
+      (`renewLease`) RETURNING'inden geliyor ve `applyRow`'a yalnız `run-grant.ts`'in ürettiği
+      onay nesnesiyle geçiyor; `confirmedPriceUpdates` ve ayrı transaction'ı kaldırıldı. Yeniden
+      ölçüm (aynı koşullar): seçenekler açık 73,1 sn (önce 94,2; eşik ≤ 76), kapalı 57,7 sn (önce
+      78,0; Dilim 1 öncesiyle aynı); fiyat toplamları ve geçmiş satırı sayıları önceki ölçümle
+      aynı. Testler: `price-import.test.ts` 31 (taklit ve başka kaydın onayı, kirası başkasında
+      kayıt, RUNNING kaydın seçenek değişmezliği eklendi); tam `pnpm test` 1.537/1.538 (yalnız
+      T207). `dogrula`: üretilmiş-nesne kontrolü ve kayıt eşleşmesi kaldırılınca taklit/başka kayıt
+      testi kırmızı; onay anı şartı DB CHECK'in arkasında ikinci kat: tek başına kaldırılınca 31/31
+      yeşil (beklenen), CHECK de kaldırılınca geçici testte onaysız RUNNING kayıt fiyat yazdı
+      (kırmızı), şart yerindeyken yazmadı.
+    - Commit öncesi doğrulama: `price-import.test.ts` 33 (onay nesnesi değiştirilemiyor, kopyası
+      işe yaramıyor; başka kiracının onayı fiyat yazdırmıyor, birleşik FK `FAILED` ve geri alma);
+      `dogrula`: `Object.freeze` kaldırılınca değiştirme testi kırmızı. E2E 52/52 izole DB'de.
+    - Claim–apply yarışı düzeltmesi (kullanıcı onayı 2026-11-27, D seçeneği): ürün yazımı
+      transaction'ının ilk adımında önce ürün satırı `FOR UPDATE`, sonra kayıt `FOR SHARE` ile
+      `RUNNING` + kira token'ı kontrolü (`leaseGuard`, `IMPORT_RUN_LEASE_LOST`); kira kaybında satır
+      `PENDING`'e dönüyor. İlk sürüm (önce `FOR SHARE`) mevcut kira/iptal testlerini kilitte
+      takıyordu; sıra `products` → `import_runs` yapıldı. Kanıt: `price-import.test.ts` 41,
+      `import-runs.test.ts` 32 (kira devri testinin beklentisi değişti: takılı satır artık yazılmıyor,
+      `PENDING`); tam `pnpm test` 1.547/1.548 (yalnız T207); E2E 52/52 izole DB'de. `dogrula`:
+      kontrol `patchProduct`'tan kaldırılınca 6, `insertProduct`'tan 1, `FOR SHARE` kaldırılınca 2,
+      ürün kilidi kaldırılınca 1 test kırmızı. M1 yeniden ölçüm (aynı koşullar): seçenekler açık
+      83,9 sn (önce 73,1; eşik ≤ 78 TUTMADI), kapalı 70,3 sn (önce 57,7; eşik ≤ 63 TUTMADI), yeni
+      ürün 76,4 / 71,8 sn (önce ~66,8). Sebep doğrulanmadı (olası: satır kilidi satıra yazıyor, satır
+      başına 1–2 ek tur). Kullanıcı kararı 2026-11-27: maliyet kabul edildi (doğruluk önce); advisory
+      kilit varyantı denenmedi.
+    - REVIEW bulgusu (yukarıdaki düzeltmeyle kapandı): onay claim anında üretiliyor; eski kod durumu
+      apply anında okuyordu. Satır alındıktan sonra işleyici kira süresini (30 sn) aşacak kadar
+      durursa ve bu arada iptal kaydı hemen `CANCELLED` yaparsa, yeni kod o satırın onaylı fiyatını
+      yazıyor; eski kod fiyatı yazmıyor ama ad, kategori gibi alanları yine yazıyordu (geçici
+      gözlem testi, iki sürüm; kalıcı test eklenmedi). Kira başka işleyiciye geçtiğinde ve kira
+      doluyken iptal isteğinde iki sürüm aynı: fiyat yazılıyor ("başlamış satır tamamlanır").
+  - Dilim 3 kabul kriterlerine eklenenler: `IMPORT_PREVIEW_OUTDATED` alan kullanıcıya yeniden
+    önizleme yolu; eski sürüm yüzünden iptal edilen aktarımın sebebi (`OUTDATED_RUN_NOTICE`)
+    sonuç ekranında ve raporda gösterilir.
+  - Durum Dilim 3 (2026-11-27): `39b0391`, CI #152 yeşil (1.552/1.552 test, E2E 57/57, üç iş;
+    üretim denetiminde high/critical yok, 1 moderate `uuid` `SEC-15` kabulünde); ayrıntı F-16. Kullanıcı kararları:
+    K1 modal onay, K2 bir seçenek açıksa her zaman onay, K3 sonuçta gerçekleşen sayılar (fiyat
+    geçmişinden), K4 eski sürüm iptali core testi ve elle arayüz doğrulamasıyla. Core'a
+    `ImportRunProgress.priceOptions`, `priceUpdated`, `stopReason` ve raporda iptal sebebi eklendi.
+    Kanıt: E2E 57/57 izole DB'de (yeni `t224-fiyat-aktarim.spec.ts` 5 test: varsayılan kapalı,
+    yalnız satış + Vazgeç/Escape/Tab, sütunsuz fiyat, 0,00 + 375 px modal, aç-kapat); core
+    `price-import.test.ts` 44 (gerçekleşen sayılar: çakışan satır ve yeni ürün sayılmıyor; iptal
+    sebebi ve rapor metni); `actions.test.ts` 6; tam `pnpm test` 1.551/1.552 (yalnız T207).
+    `dogrula`: sayımdaki "yalnız güncellenen ürün" süzgeci kaldırılınca 2 test kırmızı. K4 elle:
+    800 satırlık aktarım sürerken izole DB'de kayıt eski sürüm yapıldı; sonuç ekranı "uygulama
+    güncellendiği için durduruldu… 754 satır işlenmedi" ve rapor satırları sebebi gösterdi
+    (ekran görüntüsüyle, 2026-11-27).
+  - Kapsam güncellemesi (2026-11-28, kullanıcı onayı, `PRD-26`): aktarım iki işlem türüne iniyor
+    (Mal Kabul, Envanteri Güncelle), tek ekran. Eski Dilim 4 ve T225 bunun içinde. Yeni dilimler,
+    her biri ayrı onayla: 0 `createMovement` kira kontrolü (T254); 1 Mal Kabul çekirdeği (Gelen
+    Miktar, hedef depo, aynı içerik onayı); 2 Envanteri Güncelle çekirdeği (stok sütunu isteğe
+    bağlı, ürün alanları, fiyat seçenekleri); 3 tek ekran ve E2E; 4 belgeler. Dilim 5 (geçmiş
+    ekranı) ertelendi. Açık: sütun eşleştirme ekranı yok (T229); Gelen Miktar seçimi ayrıştırıcıda
+    (`receiptQtyHeader`); ekrandaki seçim kutusu Dilim 3'ten çıkarıldı, T229'a ertelendi (kullanıcı
+    kararı 2026-11-28, Dilim 3 PLAN karar 3).
+  - Dilim 0 bitti: `0de4558`, CI #154 yeşil (1.562/1.562 test, E2E 57/57; denetim: high/critical
+    yok, 2 moderate `SEC-15` kapsamında). Kanıt T254'te.
+  - Dilim 1 PLAN kararları (2026-11-28, kullanıcı onayı): migration yok, hedef depo onayda satır
+    verisine (`receiptDepotId`); aynı içerik izi yalnız stok kodu + Gelen Miktar (depo dahil değil);
+    devir kullanan E2E'ler Gelen Miktar'a geçecek, `t221`'in çok depoda devir testi kalkacak; Dilim
+    1–3 arası çok depolu işletmede bugünkü ekran depo gönderemiyor (kabul edildi). Ek kabul
+    kriterleri: hedef depo başladıktan sonra değişmez ve kiracı içinde; teknik tekrar ve kesinti
+    mükerrer hareket üretmez; stok, alış fiyatı ve panel değeri gerçek PG ile; eski devir kayıtları
+    uyumlu.
+  - **Dilim 1 DURUMU (2026-11-28): `4451283`, CI #155 yeşil** (1.549/1.549 test, E2E 56/56,
+    denetimde high/critical yok). Genel hedef depo Dilim 2'de kaldırıldı (aşağıda). Yazılanlar:
+    ayrıştırıcı (Gelen Miktar, açık seçim `receiptQtyHeader`, Açılış Stoğu okunmuyor ve
+    yönlendiriliyor); önizleme (hücre kuralları, boş ad mevcut üründe korunuyor, arşivli ürün
+    hatası, içerik izi, `receipt`/`repeatOf` alanları); onay (`targetDepotId`, `confirmRepeat`,
+    `resolveDepot` ile kiracı içinde depo sabitleme, başlamış aktarımda depo kilidi
+    `IMPORT_RECEIPT_DEPOT_LOCKED`, devir planlı önizleme `IMPORT_PREVIEW_OUTDATED`); uygulama
+    (`writeReceipt`: `PURCHASE`, anahtar `receiptKey`, kira kontrolü, fiyat K7); kesinti doğrulaması
+    (hareket anahtarıyla DONE, yoksa Belirsiz + stok FAILED); temizlik; `commitImport` reddi; yeni
+    hata kodları; ekranda en küçük değişiklik (önizleme satırı, sonuç kutuları). Testler:
+    `receipt-import.test.ts` 22 yeni test; eski devir testleri Gelen Miktar'a çevrildi;
+    `opening-import.test.ts` silindi (yerini `receipt-import.test.ts` aldı). Çalıştırılan: yeni dosya
+    22/22, etkilenen 8 core test dosyası 217/217, typecheck ve lint yeşil.
+  - **Dilim 1 kanıtı (2026-11-28, ikinci oturum):**
+    - `dogrula` (her koruma kaldırıldı, kırmızı görüldü, geri kondu): hareketin kira kontrolü → 1
+      kırmızı (iptalden sonra stok ekleniyordu); aynı içerik onayı → 2; onaydaki depo çözümü → 3
+      (tek depo sabitlenmiyor, yabancı depo onayda reddedilmiyor, çok depoda zorunluluk yok; kapı
+      içindeki ikinci savunma testi yeşil kaldı); depo kilidi → 1; hareket fiyatsız → 3; hareket
+      seçilmemiş dosya fiyatını alırsa → 5; kesintide hareket kanıtı → 1.
+    - E2E uyarlandı: `birim-ve-devir`, `t232-stok-duzeltme`, `t243-sebep-secimi` Gelen Miktar'a
+      geçti; `t221-atama-bekleyen`'in çok depoda devir testi kalktı. İzole DB'de (`stok_test_e2e_pr26d1`,
+      port 3100, `E2E_IZOLE_DB=1`) 56/56, atlanan yok.
+    - Tam `pnpm test` 1.548/1.549 (yalnız T207 zaman aşımı; 120 sn sınırla yeşil): shared 109, db
+      327, core 918, web 195. Lint, typecheck, drift ("No schema changes"), web build yeşil.
+    - M1 (2.000 satır, 3 tekrar, medyan): Gelen Miktar'sız yeni ürün 80,0 sn / güncelleme 78,9 sn;
+      Gelen Miktar'lı 170,6 / 168,7 sn (satır başına ~45 ms; ürün yazımı + fiyat okuması + hareket
+      transaction'ı). Veri doğru: 4.000 hareket, toplam 10.000. Optimize edilmedi (T235).
+    - Ekran değişikliği gerçek tarayıcıda: `birim-ve-devir` önizlemenin "Mal kabulü…" satırını ve
+      sonuçtaki "Stok eklendi" kutusunu doğruluyor.
+  - Dilim 2 PLAN kararları (2026-11-28, kullanıcı onayı): Karar 2 (önizlemeden sonra değişen ürün
+    → `Çakışma`, stok da yazılmaz), Karar 3 (atanmamış stoklu üründe ürün güncellenir, stok satırı
+    atlanır), Karar 4 (boş hücre çelişmez; farklı dolu değer kodun bütün satırlarını hatalı yapar),
+    K4 (boş miktar stoğu değiştirmez), K5 (ad, kategori, marka, görsel, kritik seviye; birim ve
+    barkod değişmez). Depo kararı: iki tür aynı kuralı kullanır, genel hedef depo yok, Ambar satır
+    satır; çok depoda boş Ambar stoğu değiştirmez ve önizlemede bildirilir; Y1 (dosyadaki yeni depo
+    onayda açılır, önizlemede "yeni"); Y2 (tek depo ve deposuz işletmede `DAT-23`).
+  - **Dilim 2 DURUMU (2026-11-28): `b370dfd`, CI #156 yeşil** (1.567/1.567 test: shared 109, db
+    327, core 936, web 195; E2E 56/56; üç iş). Ayrıntı F-15, F-02, S21,
+    S22. Ortak depo kuralı `depot-keys.ts`; Mal Kabul'den `targetDepotId`, depo kilidi ve
+    `IMPORT_RECEIPT_DEPOT_LOCKED` kalktı. Envanteri Güncelle: Malzeme Kodu tek zorunlu sütun; ürün
+    adımı `applyProductStep` (ürün aktarımıyla ortak), fiyat onayı `checkPriceConfirmation` (ortak),
+    `priceSummary` ortak. Ekranda en küçük değişiklik (önizleme kutuları ve "stoğu değişmeyecek
+    satırlar" tabloları); fiyat kutuları Dilim 3'te.
+    - Testler: `inventory-update.test.ts` 15 yeni test; `receipt-import.test.ts` 25 (ortak depo
+      kuralına göre yeniden yazıldı); `inventory-runs.test.ts` 24, `header-row.test.ts`, web
+      `stok/envanter/actions.test.ts` ve E2E `t219-envanter` yeni kurala uyarlandı (Ambar ve miktar
+      zorunlu değil, boş miktar hata değil).
+    - Bulunan ve düzeltilen: zorunlu sütun bire inince Malzeme Kodu'suz dosyada hata mesajı rapor
+      başlığını "bulunan sütunlar" diye gösteriyordu; skor eşitlikte tanınan sütun sayısına bakıyor
+      (`inventory-file.ts`). Eski skorla `header-row.test.ts` kırmızı.
+    - `dogrula` (kaldır → kırmızı → geri koy): envanter fiyat onayı → 1; seçilmeyen fiyat seçilmiş
+      sayılırsa → 1 (değer testi yeşil kaldı: yetki nesnesi ikinci kat); ürün adımı kirası → 3;
+      depo satırları arası çelişki → 1; çok depo boş Ambar kuralı (iki tür) → 6; değişmeyen ürün
+      atlama → 4; kesinti sürüm kontrolü → 1. Geri konduktan sonra ilgili 151 test yeşil.
+    - Tam `pnpm test`: shared 109, db 327, core 934/936 (T207 zaman aşımı, 120 sn sınırla 2/2
+      yeşil; `header-row` yukarıdaki düzeltmeyle yeşil, envanter ve mal kabulü dosyaları yeniden
+      74/74), web 195/195. Lint (değişen dosyalar), typecheck, drift ("No schema changes"), web
+      build yeşil. E2E izole DB'de (`stok_test_e2e_pr26d2b`, port 3100, `E2E_IZOLE_DB=1`, son
+      değişiklikten sonra yeniden build) 56/56, atlanan yok. İlk deneme (`stok_test_e2e_pr26d2`)
+      eski build'le başladığı için durduruldu; o DB kısmen yazılmış durumda.
+    - Performans ölçümü yapılmadı (kullanıcı kuralı: en çok 2.000 satır, gerekmedikçe yok; T235).
+  - Dilim 3 PLAN kararları (2026-11-28, kullanıcı onayı): 1 `/urunler/aktar` ortak ekran,
+    `/stok/envanter` → `?tur=envanter`; 2 varsayılan tür yok; 3 Gelen Miktar seçim kutusu T229'a;
+    4 stok sayfasında tek "Dosyadan Aktar" butonu. Ek: yüklemeden sonra tür değişmez; envanterde
+    fiyat kutuları varsayılan kapalı ve onay penceresi; Mal Kabul'de aynı içerik onayı; dört ana kutu
+    her zaman, ikincil kutu yalnız sıfırdan büyükse.
+  - **Dilim 3 DURUMU (2026-11-28): `cab08f8`, CI #157 yeşil** (1.568/1.568 test: shared 109, db
+    327, core 936, web 196; E2E 58/58; üç iş). Ayrıntı F-15 "Ekran".
+    Yeni `transfer-screen.tsx` (tür seçimi, kilit); `urunler/aktar/page.tsx` iki türün açıklamasını
+    ve son envanter dosyasını gösteriyor; `stok/envanter/page.tsx` yalnız yönlendirme. Ortak
+    bileşenler `wizard.tsx`'ten: `usePriceApproval` (fiyat seçimi, yeniden önizleme, onay
+    penceresi durumu; iki önizleme panelinde tek kopya), `PriceOptionsPanel`, `PriceConfirmDialog`,
+    `PriceResult` (`PricePreview` alanlarıyla). Envanter eylemleri fiyat seçeneklerini ve onay
+    girdisini (nesne) taşıyor. Migration ve core değişikliği yok. Eski metinler güncellendi
+    ("açılış stoğu barkodsuz da yazılır", "fiyatlar değişmez", "ürün aktarımı açılış stoğu
+    yazmaz" kalktı). Mal Kabul kutularının etiketleri korundu.
+    - Testler: yeni e2e `prd26-dosyadan-aktar.spec.ts` 2 test (tür seçimi, kilit, yönlendirme, tek
+      buton; mal kabulü → fiyat onaylı sayım → onaylı tekrar: kategori stok değeri 50 → 96 → 156 ₺,
+      seçilmemiş dosya fiyatı ürüne yazılmıyor); web `stok/envanter/actions.test.ts` +1 (açık
+      seçenek onay kimliği olmadan başlamıyor). 8 e2e dosyası ortak ekrana uyarlandı
+      (`?tur=mal-kabul`; t219 tek buton; t221 eski uyarı cümlesi).
+    - `dogrula`: envanter önizleme eylemi fiyat seçeneklerini geçirmeyince yeni eylem testi kırmızı;
+      geri konunca 5/5.
+    - Kapılar: typecheck yeşil; lint proje klasörlerinde (`apps packages scripts`) temiz (kök `pnpm
+      lint` yalnız izlenmeyen `~/.claude/skills/gstack` yüzünden kırmızı, T206); `pnpm test`: shared
+      109, db 327, core 935/936 (T207 zaman aşımı; 120 sn sınırla 2/2 yeşil), web 196/196; drift "No
+      schema changes"; web build yeşil. E2E izole DB'de (`stok_test_e2e_pr26d3b`, port 3100,
+      `E2E_IZOLE_DB=1`) 58/58, atlanan yok. İlk tam koşu (`stok_test_e2e_pr26d3`) 57/58: t221 eski
+      cümleyi arıyordu, test düzeltildi.
+    - Bulgu (değişiklik yapılmadı): Envanteri Güncelle'de içerik izi fiyatı kapsamıyor; yalnız
+      fiyatı değişen ve miktarları aynı dosya "yeni sayım" onayı istiyor. Miktarların yeniden
+      uygulanması sonraki hareketleri geri alabildiği için doğru davranış.
+  - **Dilim 4 ve KAPANIŞ (2026-11-28):** belge senkronu (CI #157 kanıtı). T224 ve `PRD-26`'nın
+    onaylı işleri bitti; açık kalanlar ayrı kayıtlarda: fiyat geçmişi ekranı T255, sütun
+    eşleştirme ve Gelen Miktar seçim kutusu T229, büyük dosya süresi T235; bağlı açıklar T253,
+    T227 (doğrulanmadı: ERP sıfır stoğu boş hücre olarak yazıyorsa bu stoklar artık sıfırlanmaz,
+    eski değerde kalır). T225 `PRD-26` Mal Kabul'le kapandı.
+    - Test sayısı (CI log'undaki test adlarıyla doğrulandı): #154 → #155 core 931 → 918 (−13):
+      `opening-import.test.ts` silindi (36 test; dosyadan devir kalktı, `PRD-26` K1),
+      `receipt-import.test.ts` eklendi (22), `import-runs.test.ts` +1. E2E 57 → 56: `t221`'in çok
+      depoda devir testi kalktı (devir yok). Kapsam kaybı değil: devrin yerine Gelen Miktar; eski
+      devir kayıtlarının yolu `receipt-import.test.ts` "eski devir kayıtları" bölümünde (3 test).
+      Sonra #156 core 936 (Dilim 2), #157 web 196 ve E2E 58 (Dilim 3).
+    - Kabul kriterleri ve kanıt: `PRC-16` (seçenekler, sunucu onayı, kimlik, seçenek değişince
+      geçersiz, sayılar, yeni ürün, boş/0/hatalı fiyat, çakışma, `import_run_id`, temizlik, eski
+      kayıtlar) → `price-import.test.ts`, `price-rounding-import.test.ts`, e2e
+      `t224-fiyat-aktarim`, `prd26-dosyadan-aktar`; Mal Kabul (Gelen Miktar, Açılış Stoğu ve
+      "Miktar" okunmuyor, K7 hareket fiyatı, aynı içerik onayı, ortak depo kuralı, kısmi satırda veri
+      = rapor, panel değeri) → `receipt-import.test.ts`, `price-import.test.ts`; Envanteri Güncelle
+      (stok sütunu isteğe bağlı, boş miktar, K5 alanları, çelişen bilgi, fiyat onayı, Çakışma,
+      kesinti, depo kuralı, panel değeri) → `inventory-update.test.ts`, `inventory-runs.test.ts`,
+      web `stok/envanter/actions.test.ts`, e2e `t219-envanter`; kira (K6) → T254 testleri; tek ekran
+      → e2e `prd26-dosyadan-aktar`. Ölçülmeyen: Envanteri Güncelle süresi (T235); fiyatlı ama stok
+      sütunsuz dosyanın tekrarı yalnız kod okumasıyla (`contentHashOf` miktarsız dosyada iz
+      üretmiyor; stoksuz ve fiyatsız tekrar `inventory-update.test.ts`'te sınanıyor).
+  - Bağlı: `PRC-16`, `DAT-29`, `PRD-26`, ADR-009, F-16, F-02, F-15, F-04.
+  - Kaynak: depo bazlı envanter PLAN'ı §3.6, 2026-10-27; fiyat güncelleme PLAN'ı, 2026-11-27.
+- [ ] **T255 (P3)** - web - **Ürün sayfasında fiyat geçmişi ekranı (T224'ün ertelenen Dilim 5'i, `PRC-16` K4-A)**
+  - Neden: fiyat geçmişi yazılıyor (`DAT-29`; form, Mal Kabul, Envanteri Güncelle) ama ekranda
+    görünmüyor; yönetici kimin, ne zaman, neyi neye değiştirdiğini göremiyor.
+  - Kapsam: ürün sayfasında yalnız yöneticiye son değişiklikler (alan, eski → yeni, kaynak,
+    kullanıcı, zaman). Okuma `listProductPriceChanges` (`price:read`, INV-10) hazır.
+  - Kabul kriteri (T224 REVIEW L3): `listProductPriceChanges` kimlik biçimini doğrular ya da sayfa
+    doğrular; UUID olmayan kimlik 500 değil anlaşılır hata. Çalışanın sayfasında fiyat geçmişi yok
+    (e2e).
+  - Bağlı: T224, `PRC-16`, `DAT-29`, ADR-009, F-16.
+  - Kaynak: T224 kapsam güncellemesi (2026-11-27) ve `PRD-26` sadeleştirmesi (2026-11-28; Dilim 5
+    ertelendi).
+- [ ] **T256 (P2)** - web - **Panelde toplam stok miktarı (ürün çeşidinden bağımsız)**
+  - Neden: panel ürün çeşidi sayısını gösteriyor ("Toplam ürün"), stoktaki toplam miktarı
+    göstermiyor; A'dan 10, B'den 5 varken kullanıcı 15'i göremiyor.
+  - Kapsam (kullanıcı kararı 2026-11-28, K1-B, K2-A): "Özet" şeridinde ayrı kart; birime göre ayrı
+    toplamlar (yalnız adetli ürün varsa tek toplam); eksi stok gerçek değeriyle; arşivli ürün hariç.
+    Hesap `current_stock` (depolar + atanmamış = ürün toplamı, mükerrer yok); transfer toplamı
+    değiştirmez. Migration, refactor ve performans ölçümü yok.
+  - Kabul: A 10 + B 5 = 15; depolar ve atanmamış stok bir kez; hareketten sonra güncel; transfer
+    toplamı değiştirmez; kiracı izolasyonu; mevcut panel bileşeni (`KpiCard`) ve sayaç sorgusu.
+  - Durum (2026-11-28): `56a339e`, CI #159 yeşil (1.572/1.572 test, E2E 58/58); manuel kabul
+    bekliyor (aşağıda M1, M2). Core `dashboardSummary().stockTotals`
+    (birime göre `SUM(current_stock.qty)`, arşiv hariç, `UNIT_VALUES` sırası); panel "Toplam stok"
+    kartı (`KpiCard`): büyük sayı ilk birim (varsa adet), öteki birimler alt satırda; "Özet"
+    ızgarası 2 → 3 (lg) → 5 (2xl) sütun.
+    - Testler: `stock.test.ts` 4 yeni (A 10 + B 5 = 15 ve tek toplam; arşivli ürün ve başka kiracı
+      sayılmıyor; birimler ayrı, eksi stok gerçek değeriyle, hareketten sonra güncel; depolar ve
+      atanmamış stok bir kez; boş kiracı ve çalışan); `transfers.test.ts` iki "göstergeler"
+      testinde transferden önce ve sonra `stockTotals` aynı; e2e `prd26-dosyadan-aktar` panel
+      toplamı işlemler sonunda tam +13.
+    - `dogrula`: toplam sorgusunda arşiv süzmesi kaldırılınca 1 test kırmızı; geri konunca 85/85.
+    - Kapılar: typecheck, lint (proje klasörleri), drift "No schema changes", web build yeşil;
+      `pnpm test` shared 109, db 327, core 939/940 (T207 zaman aşımı, 120 sn ile 2/2), web 196;
+      E2E izole DB'de (`stok_test_e2e_t256`, port 3100) 58/58. Ekran görüntüsü 1440 ve 1920 px
+      (yalnız adetli demo verisi; çok birimli kart yalnız core testiyle sınandı).
+  - Manuel kabul (bekliyor; kullanıcı kararı 2026-11-28):
+    - M1 karışık birimler: adet, kg ve metre ürünleri olan işletmede kartın büyük sayısı adet
+      toplamı, alt satırı "Ayrıca … kg · … m"; birimler toplanmıyor; ondalık birimin hassasiyetinde.
+    - M2 adetsiz işletme: yalnız kg, metre ya da litre birimli ürün varken büyük sayı ilk birimin
+      toplamı ve birimi (ör. "34,5 kg"), "adet" yazmıyor; öteki birimler alt satırda.
+  - Kaynak: kullanıcı isteği, 2026-11-28 (Jira bağlayıcısı bu oturumda yok; durum yalnız burada).
+- [ ] **T257 (P2)** - web - **Tek butonla veri temizleme**
+  - Neden: kullanıcı isteği; T256'dan sonraki iş (2026-11-28).
+  - Kapsam (kullanıcı kararı 2026-11-28): K1-A fiziksel silme (INV-2/DAT-10'un tek istisnası,
+    `DAT-30`, ADR-010), K2 tedarikçiler kalır ve eşleşmeler çözülür, K3 `tenant_resets` kaydı, K4
+    işlenmekte olan aktarım varken ret, K5 konumlar silinir. Güvenlik ekleri: istisna taklit
+    edilemez (rol, oturum değişkeni değil), aynı işletmenin yazmaları sıralanır, öteki işletmeler
+    etkilenmez, SECURITY DEFINER yetkileri ve search_path doğrulanır, sunucuda yetki ve onay,
+    geri alınamazlık açıkça söylenir.
+  - Durum (2026-11-28): `632fe6e` + `ac6cfeb`, CI #161 yeşil (1.591/1.591 test, E2E 60/60);
+    #160 yalnız yeni E2E'nin kurulumunda kırmızıydı ("Invalid URL": demo yolu işinde
+    `MIGRATION_DATABASE_URL` Playwright sürecine gelmiyordu; kök `.env` dotenv ile yükleniyor).
+    Kullanıcı kabulü ve canlıya geçiş bekliyor. Migration 0019 (`stok_reset` rolü,
+    `tenant_resets`, defter tetikleyicisi istisnası, `tenant_reset_data`); core `resetTenantData`,
+    izin `data:reset`; Ayarlar'da yalnız yöneticiye bölüm ve modal onay. Ayrıntı F-17, S23.
+    - Testler: `tenant-reset.test.ts` 14 (temizlik ve korunanlar, öteki işletme aynı, panel sıfır,
+      aynı stok koduyla yeniden kurulum; çalışan ve onaysız ret; RUNNING ret; commit edilmemiş ürün
+      ve hareket kalmıyor; bekleyen ürün oluşturma temizlikten sonra sıralanıyor, öteki işletme
+      beklemiyor; PREVIEWED aktarım RUNNING'e geçemiyor; onayın commit anıyla yarış; uygulama ve
+      sahip rolüyle DELETE reddi; bağlamsız çağrı; `tenant_resets` yazılamıyor; fonksiyon sahibi,
+      SECURITY DEFINER, search_path, ACL; rol bayrakları); web `ayarlar/actions.test.ts` 2; e2e
+      `t257-veri-temizleme` 2 (kendi açtığı işletmede: çalışan bölümü görmüyor; kutucuk
+      işaretlenmeden silme pasif, vazgeç siliyor değil, onayla silince panel sıfır); rol matrisi +1
+      satır; `rls.test.ts` politika listesi; `wipe-guard.ts` bilinen rol ve tablo listeleri.
+    - `dogrula` (yalnız `stok_test_core`): işletme satırı kilidi → 2 kırmızı; aktarım kaydı kilidi
+      → 1 (ilk denemede yeşil kaldı; onayın commit anıyla yarışan test eklendi, sonra kırmızı);
+      tetikleyici rol koşulu → 1; RUNNING reddi → 1; yetki → 1; sunucu onayı → 1. Geri konunca
+      14/14; dosyalar yedekle birebir aynı.
+    - Kritik diff incelemesi (commit öncesi) bulgusu ve düzeltmesi: `search_path`'te `pg_temp`
+      yazılı değildi; PostgreSQL tabloları önce oturumun geçici şemasında aradığı için `stok_app`
+      (TEMPORARY yetkisi var) aynı adlı geçici tabloyla kilidi atlatıp silmeyi yarım bırakabilirdi.
+      `pg_temp` sona eklendi; test eklendi (geçici `tenants`, `current_stock`, `products` ile çağrı
+      yine her şeyi siliyor). `dogrula`: `pg_temp` kaldırılınca 2 kırmızı; geri konunca 15/15.
+    - Kapılar: typecheck, lint (proje klasörleri), drift "No schema changes", web build yeşil;
+      `pnpm test` shared 109, db 327, core 953/954 (T207 zaman aşımı, 120 sn ile yeşil), web 198;
+      E2E izole DB'de (`stok_test_e2e_t257`, port 3100) 60/60. Performans ölçümü yapılmadı.
+    - Bulunan ve düzeltilen: `db:reset` kapısı (`wipe-guard.ts`) yeni rolü ve tabloyu tanımadığı
+      için reddediyordu (7 test kırmızı); listeler güncellendi.
+  - Kaynak: kullanıcı isteği, 2026-11-28.
+- [ ] **T258 (P3)** - web - **Enter gerektirmeyen ürün arama (yazarken sonuç)**
+  - Neden: arama bugün Enter ya da düğmeyle çalışıyor.
+  - Kapsam: yayından sonra (kullanıcı kararı 2026-11-28); PLAN yok.
+  - Kaynak: kullanıcı isteği, 2026-11-28.
+- [x] **T225 (P2)** - core - **Çok depo Dilim 9: dosyayla toplu mal kabulü (Stoğa Ekle)**
   - Neden: `PRD-18`'in Stoğa Ekle tarafı yalnız manuel; dosyayla toplu giriş yok.
   - Kapsam: aynı aktarım hattı, ayrı tür; miktar topladığı için aynı içerik açık onay olmadan
     uygulanmaz; mevcut fiyatlar değişmez; depo seçilir.
   - Bağlı: T218 (hat ve parmak izi), T220.
+  - Yeni kapsam (2026-11-28): `PRD-26` Mal Kabul olarak T224'ün yeni Dilim 1'inde yapılacak.
+  - Kapandı (2026-11-28): `PRD-26` Mal Kabul — Gelen Miktar mevcut stoğa `PURCHASE`, aynı içerik
+    açık onayla, depo ortak kuraldan (`4451283` CI #155, `b370dfd` CI #156, ekran `cab08f8` CI
+    #157). Kapsamdaki "mevcut fiyatlar değişmez" yerine `PRC-16` geçerli: fiyat yalnız seçilip
+    onaylanırsa. Kanıt `receipt-import.test.ts`, e2e `prd26-dosyadan-aktar`.
   - Kaynak: depo bazlı envanter PLAN'ı, 2026-10-27.
 - [ ] **T227 (P2)** - import - **ERP envanter çıktısı stoğu sıfır olan ürünleri atlıyorsa toplam sessizce şişer**
   - Neden: `PRD-18` gereği dosyada olmayan ürün değişmez. Stoğu sıfıra düşen ürün dosyada hiç yer
@@ -677,6 +1063,9 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     örnek bekleniyor).
   - Kapsam: önizlemede "bu depoda stoğu olup dosyada olmayan N ürün" bilgisi ertelendi (CEO-7);
     otomatik sıfırlama yok. Örnek dosya sıfır satırları atlıyorsa öncelik yükselir.
+  - Ek (2026-11-28, `PRD-26` Dilim 2, K4): boş Envanter Miktarı artık stoğu değiştirmiyor (önce
+    satır hatalıydı). ERP sıfır stoğu boş hücreyle yazıyorsa aynı şişme bu yoldan da olur; önizleme
+    "Miktarı boş (stok değişmez)" sayısını gösteriyor. Örnek dosyada bu da kontrol edilecek.
   - Bağlı: T218, T219.
   - Kaynak: CEO Review bulgu 6 ve CEO-7, 2026-10-27.
 - [ ] **T216 (P2)** - cron - **Kuyruğa alınan büyük dışa aktarma hiç çalışmıyor: cron'da `STOCK_EXPORT`/`MOVEMENT_EXPORT` işleyicisi yok**
@@ -713,27 +1102,6 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     yeniden ölçülmesi (benchmark araçları repo dışında, T144'teki kanıt klasörü).
   - Kaynak: ortak benchmark D1, D1 4 vCPU, E4a, E4c, 2026-10-27. Yerel kayıtta numarası T218'di;
     çakışma yüzünden T231 oldu (Faz 0.2, 2026-11-02).
-- [ ] **T204 (P2)** - güvenlik - **Web eylemleri ham hatayı logluyor; Drizzle hata mesajı sorgu parametrelerini (fiyat, barkod) taşıyor**
-  - Neden: beklenmeyen bir veritabanı hatasında Drizzle'ın hata mesajı `Failed query: …` ile
-    birlikte `params: [...]` satırını da içeriyor. `console.error('[import action]', err)` gibi
-    ham hata loglayan bir eylem, içe aktarılan alış/satış fiyatlarını ve barkodları stdout'a, oradan
-    log toplayıcıya yazar. `PROJECT_BRAIN` §12.7 ve `observability.ts` "fiyat ve barkod loglanmaz"
-    diyor; INV-10'un log yolu bu durumda açık.
-  - Kanıt: T200 1a'da `dogrula` sırasında fark filtresi kaldırılınca `suppliers.test.ts` hata
-    çıktısında `params: [{"supplier_code":"A","barcode":"sup-P-1-U",…,"price":"9.0000",…}]`
-    görüldü (2026-10-19). Ham hata loglayan yerler: `apps/web/src/app/(panel)/urunler/aktar/actions.ts:45`,
-    `hareket/phone-scan-actions.ts:35`, `server/export.ts:26`, `server/form.ts` (`errorQuery`), `server/http.ts:35`.
-    Hangisinin fiyat taşıyan sorguya ulaştığı tek tek doğrulanmadı.
-  - Yapılacak: beklenmeyen hatada yalnız SQLSTATE/constraint ve hata sınıfı loglanır
-    (`pgErrorCode`, `pgConstraint`).
-  - İlerleme (T200 1b, 2026-10-20): tedarikçi eylemleri bu kuralla yazıldı
-    (`server/safe-log.ts` `logUnexpected`, `server/form.ts` `safeErrorQuery`; `safe-log.test.ts`,
-    `dogrula` ile kırmızısı görüldü). PostgreSQL'in "Failing row contains (…)" ayrıntısı da satır
-    değerlerini taşıyor; testte o da var. Kalan ham yerler yukarıdakiler; `errorQuery` öteki
-    sayfaların formlarında hâlâ ham yazıyor.
-  - Bağlı: S7, INV-10, T200.
-  - Doğrula: kayıtta DB hatası üreten bir test, log yazıcısında fiyat ve barkod geçmediğini sınar.
-  - Kaynak: T200 Dilim 1a, `dogrula`, 2026-10-19.
 - [ ] **T205 (P2)** - core - **Virgülsüz noktalı sayı ("1.234") ondalık okunuyor; Türkçe binlik ayırıcı olabilir**
   - Neden: `parseTurkishNumber` virgül yoksa noktayı ondalık sayıyor. Türkçe hazırlanmış bir CSV'de
     "1.234" bin iki yüz otuz dört demek olabilir; fiyat bin kat düşük, sessizce kaydedilir. xlsx'in
@@ -757,6 +1125,8 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - Yapılacak: bu teste açık bir zaman sınırı mı, hareket başına maliyetin ölçümü mü (ör. T171 ile
     ortak darboğaz) karar. Kararsız test sayıp kapı dışına almak YOK (T109).
   - Doğrula: yerel `pnpm --filter @stok/core run test` yeşil; süre ölçümü kayıtlı.
+  - Yeniden görüldü (2026-11-27, T224 Dilim 2 kapıları): çalışma ağacında ve `94dee2e` kopyasında
+    30,0 sn'de kırmızı; 120 sn sınırla yeşil (invariant tutuyor).
   - Kaynak: T200 Dilim 1a kapıları, 2026-10-19.
 - [ ] **T190 (P2)** - operasyon - **Zamanlanmış yedekten (WS-1.3b) önce: kuşak koruması ve `pg_dump` bekleme sınırı**
   - Neden: WS-1.3a'nın saklaması volume kuşağı ayırmıyor; kazara `db:reset` (ya da Docker Desktop
@@ -838,8 +1208,16 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - Durum (2026-11-03): dal koruması kuruldu (`OPS-13`): `main` PR + üç zorunlu CI işi + silme
     ve force-push yasağı; `development` ve `backup/*` silme ve force-push yasağı. `development`'a
     doğrudan push serbest, zorunlu CI kuralı bilinçli olarak yok (`OPS-13` koruma modeli). Üç ruleset'in
-    bypass listesi boş (kullanıcı API kontrolü). Kalan: eski 8 Dependabot PR'ı (#2, #3, #7–#10, #13, #14; hepsi
-    `main`'i hedefliyor), tag/release, CODEOWNERS, SECURITY.md.
+    bypass listesi boş (kullanıcı API kontrolü). Kalan: eski Dependabot PR'ları (güncel liste
+    aşağıda), tag/release, CODEOWNERS, SECURITY.md.
+  - Dependabot (2026-11-26, GitHub): `main`'i hedefleyen 7 eski PR açık (#2, #7–#10, #13, #14);
+    #3 kapandı. #7 (`nodemailer` 10.0.7) ve #8 (`zod` 4.6.2) T249 Dilim 2–3 ile gereksizleşti; #8'in
+    sürümü açığı da kapatmıyor (yama 4.6.6). `development`'ı hedefleyen #23 (`pnpm/action-setup`
+    6.1.1) ve #24 (`minor-ve-yama`, 16 güncelleme) açık, CI yeşil; #15 ve #21 kapandı.
+    T249 Dilim 4 (`vitest` 4.1.12) sonrası #9 (`@vitest/coverage-v8` 5.0.0) gereksizleşti ve
+    GitHub'da çakışmalı (`CONFLICTING`); `coverage-v8` 5, `vitest` 4 ile eşleşmez. #24 `vitest`
+    satırına dokunmuyor, GitHub `MERGEABLE` gösteriyor; kilit yeniden üretilmeden doğrulanmadı.
+    Kapatma kararı kullanıcıda.
   - Bağlı: T120.
 
 - [ ] **T141 (P2)** - denetim - **Admin eylemleri için audit log yok**
@@ -947,7 +1325,91 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     (`exports.test.ts`). Tarayıcıda `/stok?ara=86910000150` Mavi Klasör'ü gösterir.
   - Kaynak: T200 UAT Senaryo 2, 2026-10-20.
 
+- [ ] **T250 (P2)** - güvenlik - **Yakalanmamış sunucu hatalarını Next.js ham yazıyor; Drizzle mesajı sorgu parametrelerini taşır**
+  - Neden: T204 uygulamanın kendi `console.error` yollarını kapattı. Bir sunucu bileşeninin
+    render'ında ya da `try/catch` olmayan bir eylemde DB hatası yakalanmazsa hatayı Next.js kendi
+    logunda yazar; `DrizzleQueryError` mesajı `Failed query: … params: [...]` ile sorgu
+    değerlerini (barkod, arama metni, fiyat) taşır. Bağlantı kopması ya da zaman aşımı da bu hatayı
+    üretir. Yazma eylemleri `errorQuery` / `guarded` / `safeErrorQuery` ile yakalanıyor; açık kalan
+    yol çoğunlukla okuma.
+  - Kanıt: `drizzle-orm` 0.45.2 `errors.js` (`DrizzleQueryError` mesajı ve numaralandırılabilir
+    `params`); T204 gerçek PG testi ham hatada işaretleyicileri gördü. Next.js'in üretimde bu
+    hatayı tam olarak hangi biçimde yazdığı bu projede gözlenmedi (tahmini bulgu); yakalanmayan
+    yolların listesi çıkarılmadı.
+  - Bilerek yapılmayan: `instrumentation.ts`'de global `console.error` sarmalaması (T204 K1-A,
+    kullanıcı kararı 2026-11-27): gizli davranış ekler, Next'in kendi konsol yamasıyla etkileşimi
+    belirsiz.
+  - Doğrula: `next start` altında yakalanmamış bir DB hatası üretilir (izole veritabanı, sahte
+    değerler); sunucu çıktısında değerler görünmüyor.
+  - Bağlı: T204, S7, INV-10.
+  - Kaynak: T204 PLAN, 2026-11-26.
+
+- [ ] **T251 (P2)** - core - **`failJob` ham hata mesajını `background_jobs.last_error_message` sütununa yazıyor**
+  - Neden: `packages/core/src/jobs.ts` `failJob` `err.message`'ın ilk 500 karakterini saklıyor.
+    Bir arka plan işi (rapor, dışa aktarma) DB hatasıyla düşerse Drizzle mesajındaki sorgu
+    parametreleri (fiyat, barkod) tabloya girer. Bu log değil, kiracının kendi satırı (RLS); bugün
+    hiçbir ekran bu sütunu göstermiyor. Bir panel onu gösterirse alış fiyatı çalışana ulaşabilir
+    (INV-10). E-posta hataları T204'ten sonra adres taşımıyor (`mail.ts`).
+  - Kanıt: `jobs.ts:267-278`; sütunu okuyan web kodu yok (`grep lastErrorMessage`, 2026-11-26).
+  - Doğrula: DB hatasıyla düşen işin `last_error_message` değerinde sorgu değeri yok; kod ve
+    SQLSTATE var.
+  - Bağlı: T204, INV-10, T126.
+  - Kaynak: T204 PLAN, 2026-11-26.
+
 ## P3
+
+- [x] **T254 (P3)** - core - **Envanter aktarımında claim ile apply arasında kira kaybı ya da iptal: geç kalan işleyici yine yazıyor**
+  - Kapandı (2026-11-28, T224 sadeleştirme Dilim 0, kırmızı çizgi kullanıcı onayıyla; `0de4558`,
+    CI #154 yeşil: 1.562/1.562 test, E2E 57/57): `createMovement`'a sunucuya özel `guard` seçeneği, stok satırı kilitlendikten hemen
+    sonra (kilit sırası `current_stock` → `import_runs`); envanterde ürün açılışı `insertProduct`
+    `guard`'ıyla. `RunPriceGrant` kayıt türünü taşıyor. Ürünü açtıktan sonra kira kaybedilen satır
+    `FAILED` "ürün eklendi, stok yazılmadı". Kanıt: `inventory-lease.test.ts` 10 test (gerçek PG).
+    `dogrula`: hareket kontrolü kaldırılınca 7 kırmızı; kilitten önceye alınınca kilit sırası testi
+    kırmızı (iptal 30 sn bekledi); ürün açılış kontrolü kaldırılınca 1 kırmızı; "ürün eklendi" dalı
+    kaldırılınca 1 kırmızı. Tam `pnpm test` 1.561/1.562 (yalnız T207 zaman aşımı; 120 sn sınırla
+    yeşil), lint, typecheck, drift ("No schema changes"), web build yeşil.
+  - Neden: aktarım satırı claim transaction'ında alınıyor, `applyInventoryRow` ayrı transaction'da
+    yazıyor. İşleyici satırı aldıktan sonra kira süresini (30 sn) aşacak kadar durursa ve bu arada
+    iptal kaydı `CANCELLED` yaparsa ya da kira başka işleyiciye geçerse, geç kalan işleyici sayım
+    düzeltmesini (`COUNT_ADJUST`, defter) yine yazıyor. Ürün aktarımında T224 Dilim 2 bunu ürün
+    yazımında kira kontrolüyle (`leaseGuard`, `FOR SHARE`) kapattı; envanter tarafı kapsam dışı.
+  - Kanıt: kod okuması, `packages/core/src/inventory-import.ts` `applyInventoryRow`,
+    `import-runs.ts` `runChunk`. Envanterde test edilmedi. Olası hafifletici (doğrulanmadı):
+    yazım beklenen depo miktarına bağlı (`DAT-24`, `STOCK_CHANGED`), aynı satırın iki kez
+    yazılması bu yüzden zor olabilir; iptal edilmiş kayda yazımı engellemiyor.
+  - Dikkat: düzeltme defterin tek yazma kapısına (`createMovement`, INV-1/2/3, `DAT-26`)
+    dokunacaksa önce kullanıcı kararı gerekir.
+  - Bağlı: T224, T171, `ARC-15`, `DAT-24`, `DAT-26`.
+  - Doğrula: claim sonrası kayıt `CANCELLED` iken envanter satırı uygulanınca hareket yazılmıyor
+    (gerçek PostgreSQL, deterministik kilit sırası; `price-import.test.ts`'teki yarış testleri gibi).
+  - Kaynak: T224 Dilim 2 claim–apply yarışı PLAN'ı, 2026-11-27.
+
+- [ ] **T253 (P3)** - core - **Terk edilmiş (RUNNING kalan) ürün aktarımı fiyat geçmişine bağlıysa ham satırları süresiz saklanıyor**
+  - Neden: aktarımı kullanıcının sekmesi sürüyor (`ARC-15`); sekme kapanırsa kayıt `RUNNING`
+    kalıyor, kayıt durumları arasında FAILED yok. T224 Dilim 2'den önce böyle bir kayıt 30 gün sonra
+    başlığı ve satırlarıyla siliniyordu. Dilim 2'de fiyat geçmişine bağlı kayıt (fiyatlı yeni ürün
+    açan ya da fiyat güncelleyen her aktarım) silinmiyor; ham satırları yalnız `DONE`/`CANCELLED`
+    ise 30 gün sonra siliniyor. Terk edilmiş bağlı kaydın satırları, yani dosyadaki alış fiyatları
+    (S21, INV-10), kiracının yöneticilerine süresiz açık kalıyor. Kiracılar arası sızıntı yok (FORCE RLS).
+  - Kanıt: kod okuması, `packages/core/src/import-runs.ts` `pruneImportRuns` (satır temizliği
+    `inArray(status, ['DONE', 'CANCELLED'])`). Test yok; gerçek ortamda böyle bir kayıt sayılmadı.
+  - Bilerek yapılmayan: otomatik iptal ya da silme mekanizması T224 kapsamında geliştirilmedi
+    (kullanıcı kararı 2026-11-27). Seçenekler: süresi dolmuş `RUNNING` kaydı temizlikte iptal
+    sayıp satırlarını silmek; ya da terk edilmiş kaydı kullanıcıya gösterip kapatmasını istemek.
+    Karar gerekiyor; işlenmiş satırların raporu ve kesinti doğrulaması (`UNCERTAIN`) korunmalı.
+  - Bağlı: T224, T171, `ARC-15`, `DAT-25`, `DAT-29`, S21.
+  - Doğrula: 31 günlük, fiyat geçmişine bağlı `RUNNING` kayıt için temizlikten sonra ham satır
+    sayısı (beklenen davranış kararına göre), başlık ve geçmiş satırı yerinde (gerçek PostgreSQL).
+  - Kaynak: T224 Dilim 2 durum tespiti, 2026-11-27.
+
+- [ ] **T252 (P3)** - altyapı - **`seed.ts` beklenmeyen hatayı ham yazıyor**
+  - Neden: `packages/db/src/seed.ts:620` `console.error(err)`. Yalnız geliştirme ve demo verisiyle
+    elle çalıştırılan bir CLI; çıktı operatörün terminaline gidiyor, log toplayıcıya değil. Risk
+    düşük; tutarlılık için kayıtlı.
+  - Kanıt: `seed.ts:620` (T204 taraması, 2026-11-26).
+  - Doğrula: seed hatasında çıktıda sorgu değeri yok.
+  - Bağlı: T204.
+  - Kaynak: T204 PLAN, 2026-11-26.
 
 - [ ] **T246 (P3)** - db - **Demo seed çıktısındaki "Kritik seviyedeki ürün" sayısı uygulamanın kuralından farklı**
   - Neden: `packages/db/src/seed.ts:583` `cs.qty < p.min_stock` sayıyor; uygulama `PRD-25` ile
@@ -991,7 +1453,10 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
 - [ ] **T229 (P3)** - import - **Envanter dosyasında manuel sütun eşleştirme**
   - Neden: ilk sürüm gerçek dosyanın başlıklarını otomatik tanıyor (S4); farklı başlıklı dosya
     kritik sütun eksik diye reddedilir.
-  - Bağlı: T218. Cuma'dan sonra (S4).
+  - Kapsam eki (2026-11-28, `PRD-26` Dilim 3 PLAN karar 3): Mal Kabul'de okunmayan "Miktar" /
+    "Adet" sütununu bilerek Gelen Miktar seçme kutusu da burada. Çekirdek hazır
+    (`receiptQtyHeader`, ayrıştırıcıda); ortak "Dosyadan aktar" ekranında kutu yok.
+  - Bağlı: T218, `PRD-26`. Cuma'dan sonra (S4).
   - Kaynak: depo bazlı envanter PLAN'ı, 2026-10-27.
 - [ ] **T209 (P3)** - web - **Başarısız kayıttan sonra hata, yeni önizlemede de görünüyor (tedarikçi sihirbazı)**
   - Neden: `tedarikciler/[id]/refresh-wizard.tsx` hata metnini `sizeError ?? saved.error ??
@@ -1111,6 +1576,19 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
 - [ ] **T151 (P3)** - test - `pnpm test` `stok_test_*` veritabanlarını silmeden bırakıyor (zararsız).
 - [ ] **T152 (P3)** - repo - `.claude/gstack-main/bin/gstack-global-discover.ts` lisanssız artık üçüncü taraf dosyası; 32 MB'lık vendor kopyası git geçmişinde.
 - [ ] **T153 (P3)** - db - FK'lar kiracı-bileşik değil (RI kontrolü RLS'i atlıyor); bugün uygulama kontrolleriyle kapalı, savunma derinliği yok.
+  - Ölçüm (2026-11-27, T224 REVIEW): basit FK'li `product_price_changes`'a, kendi kiracısının
+    bağlamında başka kiracının ürün ve kullanıcı kimliğiyle doğrudan INSERT kabul edildi
+    (`INSERT 0 1`, geri alınan transaction). Bu tablo 0017'de birleşik FK'ye geçti; hedef indeksler
+    `products_tenant_id_uq` ve `users_tenant_id_uq` artık var.
+  - Kalan, öncelikli: `stock_movements` (`product_id`, `user_id`, `barcode_id`, `location_id`,
+    `depot_id` basit FK; migration 0001 ve 0014). Defter append-only (INV-1): yanlış bağlanan satır
+    düzeltilemez. Bugünkü güvence tek yazma kapısı (`DAT-26`) ve depo kontrolü (`DAT-23`).
+    `stock_movements` için ayrıca denenmedi; öteki tablolar incelenmedi.
+  - Yapılacak: hedef tablolarda `(tenant_id, id)` tekil indeksleri ve birleşik FK; canlı veride
+    önce tutarsız satır taraması (varsa migration düşer). T224 kapsamında düzeltilmedi
+    (kullanıcı kararı 2026-11-27).
+  - Doğrula: başka kiracının ürün, kullanıcı, barkod ve depo kimliğiyle hareket INSERT'i `23503`;
+    `dogrula`.
 - [ ] **T154 (P3)** - bakım - Satır içi action'lı çok büyük sayfa dosyaları (ör. `hareket/page.tsx` 549 satır). Yalnız ilgili işe dokunulurken ele alınır.
 - [ ] **T78 (P3)** - performans - Aylık stok değeri özet tablosu. BLOKE: `DAT-15`.
 - [ ] **T166 (P3)** - operasyon - Kalan `openssl` önerileri: `CRON_SECRET` uyarısı (`apps/web/src/server/config.ts:173`, `.env.example:72`) ve runbook'taki `stok_app` parolası (`docs/uretim-runbook.md:47`). openssl Windows'ta varsayılan olarak yok; `AUTH_SECRET` için node komutuna geçildi (T133), bunlar WS-A kapsamı dışında kaldı.
@@ -1313,6 +1791,46 @@ FIFO maliyet.
 ## Kapananlar
 
 _(Bu dosyada açılıp kapanan görevler buraya iner. T1–T119'un kapanış kayıtları arşivde.)_
+
+- [x] **T204 (P2)** - güvenlik - **Web eylemleri ham hatayı logluyor; Drizzle hata mesajı sorgu parametrelerini (fiyat, barkod) taşıyor**
+  - Neden: beklenmeyen bir veritabanı hatasında Drizzle'ın hata mesajı `Failed query: …` ile
+    birlikte `params: [...]` satırını da içeriyor. `console.error('[import action]', err)` gibi
+    ham hata loglayan bir eylem, içe aktarılan alış/satış fiyatlarını ve barkodları stdout'a, oradan
+    log toplayıcıya yazar. `PROJECT_BRAIN` §12.7 ve `observability.ts` "fiyat ve barkod loglanmaz"
+    diyor; INV-10'un log yolu bu durumda açık.
+  - Kanıt: T200 1a'da `dogrula` sırasında fark filtresi kaldırılınca `suppliers.test.ts` hata
+    çıktısında `params: [{"supplier_code":"A","barcode":"sup-P-1-U",…,"price":"9.0000",…}]`
+    görüldü (2026-10-19). Ham hata loglayan yerler: `apps/web/src/app/(panel)/urunler/aktar/actions.ts:45`,
+    `hareket/phone-scan-actions.ts:35`, `server/export.ts:26`, `server/form.ts` (`errorQuery`), `server/http.ts:35`.
+    Hangisinin fiyat taşıyan sorguya ulaştığı tek tek doğrulanmadı.
+  - Yapılacak: beklenmeyen hatada yalnız SQLSTATE/constraint ve hata sınıfı loglanır
+    (`pgErrorCode`, `pgConstraint`).
+  - İlerleme (T200 1b, 2026-10-20): tedarikçi eylemleri bu kuralla yazıldı
+    (`server/safe-log.ts` `logUnexpected`, `server/form.ts` `safeErrorQuery`; `safe-log.test.ts`,
+    `dogrula` ile kırmızısı görüldü). PostgreSQL'in "Failing row contains (…)" ayrıntısı da satır
+    değerlerini taşıyor; testte o da var. Kalan ham yerler yukarıdakiler; `errorQuery` öteki
+    sayfaların formlarında hâlâ ham yazıyor.
+  - Kapandı (2026-11-27): `5d64af7`, CI #147 yeşil (üç iş; shared 109, db 327, core 858, web 194).
+    `main`'de ve Lightsail'de yok. `urunler/aktar` zaten `guarded` →
+    `logUnexpected` kullanıyordu. Kalan dört yol `logUnexpected`'e bağlandı: `errorQuery`
+    (18 form çağrısı), `errorResponse` (API uçları), `exportPlanFor`, telefon tarama `fail`.
+    Kullanıcı çıktıları aynı (`hata=SERVER_ERROR`, 500 gövdesi, Türkçe metinler). Cron yanıtındaki
+    kiracı hatası artık `AppError` kodu ya da sınıf + SQLSTATE + constraint (`cron.ts`
+    `tenantErrorSummary`). `mail.ts`: `MAIL_DELIVERY_FAILED` mesajı ve ayrıntısı alıcı adresi
+    taşımıyor (yalnız SMTP kodu, yanıt kodu, reddedilen sayısı); `logServerFault` ve `failJob` bu
+    hatayı yazıyordu. Özet yığın ve ham mesaj içermiyor (K2-A).
+  - Kanıt: `safe-log.test.ts` gerçek PostgreSQL hatası (`stok_test_web`, 22P02 önkoşulu, ham hatada
+    işaretleyiciler var) `errorQuery` ve `errorResponse`'tan geçince logda değer ve `Failed query`
+    yok; kaynak taraması (`console.error` yalnız `safe-log.ts`, `logServerFault`, `instrumentation.ts`);
+    `cron.test.ts` gerçek parametreli 22P02 hatasında yanıt gövdesinde değer yok; `mail.test.ts`
+    süreç içi SMTP sunucusuyla iki red yolunda adres yok. `dogrula`: `errorQuery`, `errorResponse`,
+    `cron.ts` ve `mail.ts` eski hale döndürülünce 6 test kırmızı; hepsi geri kondu.
+  - Kapsam dışı (K1-A, K3-A): T250 (Next.js'in yakalanmamış hata logu), T251 (`failJob` DB
+    sütunu), T252 (`seed.ts` CLI).
+  - Bağlı: S7, INV-10, T200, T250, T251, T252.
+  - Doğrula: kayıtta DB hatası üreten bir test, log yazıcısında fiyat ve barkod geçmediğini sınar
+    (karşılandı, yukarıdaki kanıt); CI yeşil (karşılandı, CI #147).
+  - Kaynak: T200 Dilim 1a, `dogrula`, 2026-10-19.
 
 - [x] **T232 (P1)** - web - **Ürün detayından manuel stok/sayım düzeltmesi yok; tek ürünün miktarı yalnız dosyayla düzeltilebiliyor**
   - Neden: sayılan miktarı tek ürün için girmenin yolu yoktu; `COUNT_ADJUST` yalnız envanter

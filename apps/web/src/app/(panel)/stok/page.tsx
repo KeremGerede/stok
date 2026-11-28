@@ -183,20 +183,13 @@ export default async function StockPage({
             error={exportError}
             queueAction={queueExport}
           />
+          {/* PRD-26: Mal Kabul ve Envanteri Güncelle tek ekranda; tür orada seçiliyor. */}
           <Link
             href="/urunler/aktar"
             className="h-14 rounded-control border border-line-control bg-surface px-5 text-base font-medium leading-[3.5rem] hover:bg-surface-2"
           >
-            Toplu aktar
+            Dosyadan Aktar
           </Link>
-          {actorCan(actor, 'count:approve') ? (
-            <Link
-              href="/stok/envanter"
-              className="h-14 rounded-control border border-line-control bg-surface px-5 text-base font-medium leading-[3.5rem] hover:bg-surface-2"
-            >
-              Envanteri güncelle
-            </Link>
-          ) : null}
           <Link
             href="/urunler/yeni"
             className="h-14 rounded-control bg-accent px-6 text-base font-medium leading-[3.5rem] text-accent-ink hover:brightness-110"

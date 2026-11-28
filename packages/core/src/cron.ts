@@ -1,5 +1,5 @@
 import { AppError, type MovementReason, TRANSFER_REASONS, formatQty, reasonLabel, type Unit } from '@stok/shared'
-import { type Db, appDb, withTenant } from '@stok/db'
+import { type Db, appDb, pgConstraint, pgErrorCode, withTenant } from '@stok/db'
 import { sql } from 'drizzle-orm'
 import type { Actor } from './authz'
 import { XLSX_CONTENT_TYPE, type MailTransport } from './mail'
@@ -577,11 +577,28 @@ export async function runCron(
 // ÇOK KİRACILI GİRİŞ
 // ---------------------------------------------------------------------------
 
+/** `TenantCronResult.error` metni: içerik taşımayan özet (T204). */
+function tenantErrorSummary(err: unknown): string {
+  if (err instanceof AppError) return err.code
+  const parts = [err instanceof Error ? err.name : typeof err]
+  const code = pgErrorCode(err)
+  const constraint = pgConstraint(err)
+  if (code) parts.push(`sqlstate=${code}`)
+  if (constraint) parts.push(`constraint=${constraint}`)
+  return parts.join(' ')
+}
+
 export interface TenantCronResult {
   tenantId: string
   /** Tur tamamlandıysa sonuç; tenant'ın turu düştüyse `undefined`. */
   result?: CronResult
-  /** Tur düştüyse sebebi. Yutulmuyor, çağırana çıkıyor. */
+  /**
+   * Tur düştüyse sebebi. Yutulmuyor, çağırana çıkıyor; ama ham mesaj DEĞİL
+   * (T204): bu alan cron ucunun HTTP gövdesine giriyor ve zamanlayıcı onu
+   * loglayabiliyor. Drizzle mesajı sorgu parametrelerini (fiyat, barkod),
+   * e-posta hatası alıcı adreslerini taşırdı. `AppError`'da kod, öteki
+   * hatalarda sınıf + SQLSTATE + constraint.
+   */
   error?: string
 }
 
@@ -629,10 +646,7 @@ export async function runCronAllTenants(
     try {
       tenants.push({ tenantId: row.tenant_id, result: await runCron(actor, handlers, options) })
     } catch (err) {
-      tenants.push({
-        tenantId: row.tenant_id,
-        error: err instanceof Error ? err.message : String(err),
-      })
+      tenants.push({ tenantId: row.tenant_id, error: tenantErrorSummary(err) })
     }
   }
 

@@ -118,6 +118,30 @@ export function priceSourcesCheckConstraint(column = 'price_source'): string {
 }
 
 /**
+ * ÜRÜN FİYAT GEÇMİŞİ SÖZLÜKLERİ (T224, Dilim 1). Ürün kartındaki alış ve satış
+ * fiyatının her değişimi `product_price_changes`'a bir satır yazar; alan ve
+ * kaynak listeleri tek yerde (INV-9), DB CHECK'i de buradan üretiliyor.
+ *
+ * Kaynak, değişikliğin HANGİ AKIŞTAN geldiğini söyler; kullanıcı ayrı sütunda.
+ * `INVENTORY_IMPORT` bugün yazılmıyor (envanter dosyası fiyat okumuyor,
+ * `PRD-18`); Dilim 4'te kullanılacak, sonradan CHECK değiştirmek için
+ * migration gerekmesin diye şimdiden listede.
+ */
+export const PRODUCT_PRICE_FIELD_VALUES = ['PURCHASE', 'SALE'] as const
+export type ProductPriceField = (typeof PRODUCT_PRICE_FIELD_VALUES)[number]
+
+export const PRODUCT_PRICE_CHANGE_SOURCE_VALUES = ['FORM', 'PRODUCT_IMPORT', 'INVENTORY_IMPORT'] as const
+export type ProductPriceChangeSource = (typeof PRODUCT_PRICE_CHANGE_SOURCE_VALUES)[number]
+
+export function productPriceFieldCheckConstraint(column = 'field'): string {
+  return `${column} IN (${PRODUCT_PRICE_FIELD_VALUES.map((v) => `'${v}'`).join(', ')})`
+}
+
+export function productPriceChangeSourceCheckConstraint(column = 'source'): string {
+  return `${column} IN (${PRODUCT_PRICE_CHANGE_SOURCE_VALUES.map((v) => `'${v}'`).join(', ')})`
+}
+
+/**
  * SAPMA SEBEBİ ZORUNLU MU?
  *
  * Veritabanındaki `movements_price_override_ck` ile AYNI mantık, kasten

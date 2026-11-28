@@ -97,13 +97,13 @@ export const DEFAULT_MIN_STOCK = 3
  */
 /**
  * `.finite()` YOK — `qtySchema`'daki ile aynı gerekçe ve aynı mutasyon
- * testiyle bulundu: `+Infinity`'yi `.max()`, `-Infinity`'yi
- * `.nonnegative()`, `NaN`'ı zod'un kendisi zaten reddediyor. Hiç
- * ateşlenmeyen bir koruma, kaldırıldığında hiçbir testi kırmıyor ve
- * komşusunu kaldıran birine yanlış güven veriyor.
+ * testiyle bulundu: zod 4'te `±Infinity` ve `NaN`'ı `z.number()`'ın tip
+ * kontrolü zaten reddediyor (zod 3'te `+Infinity`'yi `.max()`, `-Infinity`'yi
+ * `.nonnegative()` reddediyordu). Hiç ateşlenmeyen bir koruma, kaldırıldığında
+ * hiçbir testi kırmıyor ve komşusunu kaldıran birine yanlış güven veriyor.
  */
 const moneySchema = z
-  .number({ invalid_type_error: 'Tutar sayı olmalı' })
+  .number({ error: 'Tutar sayı olmalı' })
   .nonnegative()
   .max(99_999_999.99)
   .refine((n) => decimalsOf(n) <= 2, { message: 'En fazla 2 ondalık basamak (kuruş)' })
@@ -112,22 +112,22 @@ const moneySchema = z
  * Miktar. Kullanıcı HER ZAMAN pozitif girer; işareti sebep belirler.
  *
  * Düşman QA testleri (PLAN.md T39) bu şemaya çarpar:
- *   1e999   → Infinity → .max() reddeder (Infinity her sonlu üst sınırdan büyük)
- *   -1e999  → -Infinity → .positive() reddeder
+ *   1e999   → Infinity → z.number() reddeder (zod 4; zod 3'te .max() reddediyordu)
+ *   -1e999  → -Infinity → z.number() reddeder (zod 4; zod 3'te .positive())
  *   NaN     → z.number() reddeder (emoji/harf `Number()`'dan NaN olarak gelir)
  *   -5, 0   → .positive() reddeder
  *   0.0001  → precision refine reddeder
  *   "12"    → z.number() reddeder (coerce YOK, bilerek)
  *
  * `.finite()` YOK, bilerek — ve bir mutasyon testiyle kaldırıldı (T39).
- * Kaldırıldığında HİÇBİR test kırmızı yanmıyordu: `+Infinity`'yi `.max()`,
- * `-Infinity`'yi `.positive()`, `NaN`'ı zod'un kendisi zaten reddediyor.
- * Yani hiç ateşlenmeyen bir koruma duruyordu. Zararsız görünüyor ama
- * değil: bir gün biri `.max()`'ı kaldırırken "`.finite()` nasılsa tutuyor"
- * diye düşünebilir. İspatlanamayan koruma, yanlış güven üretiyor.
+ * Kaldırıldığında HİÇBİR test kırmızı yanmıyordu: zod 3'te `+Infinity`'yi
+ * `.max()`, `-Infinity`'yi `.positive()` reddediyordu; zod 4'te üçünü de
+ * tip kontrolü reddediyor. Yani hiç ateşlenmeyen bir koruma duruyordu.
+ * Zararsız görünüyor ama değil: bir gün biri `.max()`'ı kaldırırken
+ * "`.finite()` nasılsa tutuyor" diye düşünebilir. İspatlanamayan koruma, yanlış güven üretiyor.
  */
 export const qtySchema = z
-  .number({ invalid_type_error: 'Miktar sayı olmalı' })
+  .number({ error: 'Miktar sayı olmalı' })
   // Mesajlar Türkçe ve açık: `INVALID_QUANTITY` metni bunlardan üretiliyor
   // (errors.ts). Varsayılan bırakılsaydı ekrana zod'un İngilizcesi düşerdi.
   .positive('Miktar sıfırdan büyük olmalı')
@@ -274,12 +274,12 @@ export const inventoryAdjustmentSchema = z.object({
   // (depoya atanmamış) stok (T232, DAT-24). Depolu işletmede kapı reddediyor.
   depotId: z.string().uuid().nullable(),
   expectedQty: z
-    .number({ invalid_type_error: 'Miktar sayı olmalı' })
+    .number({ error: 'Miktar sayı olmalı' })
     .min(-1_000_000_000)
     .max(1_000_000_000)
     .refine(hasValidPrecision, { message: `En fazla ${MAX_DECIMALS} ondalık basamak` }),
   targetQty: z
-    .number({ invalid_type_error: 'Miktar sayı olmalı' })
+    .number({ error: 'Miktar sayı olmalı' })
     .nonnegative('Envanter miktarı negatif olamaz')
     .max(1_000_000, 'Miktar en fazla 1.000.000 olabilir')
     .refine(hasValidPrecision, { message: `En fazla ${MAX_DECIMALS} ondalık basamak` }),
@@ -304,7 +304,7 @@ export const stockTransferSchema = z
     fromDepotId: z.string().uuid().nullable(),
     toDepotId: z.string().uuid(),
     qty: z
-      .number({ invalid_type_error: 'Miktar sayı olmalı' })
+      .number({ error: 'Miktar sayı olmalı' })
       .positive('Miktar sıfırdan büyük olmalı')
       .max(1_000_000, 'Miktar en fazla 1.000.000 olabilir')
       .refine(hasValidPrecision, { message: `En fazla ${MAX_DECIMALS} ondalık basamak` }),
@@ -438,7 +438,7 @@ export const createProductSchema = z.object({
     product.barcodes.forEach((barcode, index) => {
       if (!Number.isInteger(barcode.qtyMultiplier)) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: 'custom',
           message: ADET_MULTIPLIER_MESSAGE,
           path: ['barcodes', index, 'qtyMultiplier'],
         })
@@ -498,14 +498,14 @@ export type ProductThresholdInput = z.infer<typeof productThresholdSchema>
 // Mesajlar Türkçe: formda boş bırakılan seçim alanında zod'un İngilizce
 // "Invalid enum value" metni ekrana düşerdi (VALIDATION_FAILED ilk mesajı gösterir).
 const currencyEnum = z.enum(CURRENCY_VALUES as [Currency, ...Currency[]], {
-  errorMap: () => ({ message: 'Para birimini seçin' }),
+  error: 'Para birimini seçin',
 })
 const taxModeEnum = z.enum(TAX_MODE_VALUES as [TaxMode, ...TaxMode[]], {
-  errorMap: () => ({ message: 'KDV durumunu seçin' }),
+  error: 'KDV durumunu seçin',
 })
 const supplierPriceTypeEnum = z.enum(
   SUPPLIER_PRICE_TYPE_VALUES as [SupplierPriceType, ...SupplierPriceType[]],
-  { errorMap: () => ({ message: 'Fiyat türünü seçin' }) },
+  { error: 'Fiyat türünü seçin' },
 )
 
 /**
@@ -518,14 +518,14 @@ const supplierPriceTypeEnum = z.enum(
  * NUMERIC(14,4)'ün tavanının altında: `toFixed(4)` bu büyüklükte tam.
  */
 export const supplierPriceSchema = z
-  .number({ invalid_type_error: 'Fiyat sayı olmalı' })
+  .number({ error: 'Fiyat sayı olmalı' })
   .positive('Fiyat sıfırdan büyük olmalı')
   .max(99_999_999.9999, 'Fiyat en fazla 99.999.999,9999 olabilir')
   .refine((n) => decimalsOf(n) <= 4, { message: 'Fiyatta en fazla 4 ondalık basamak olabilir' })
 
 /** Tedarikçi stoğu. Eksi stok veri hatası: satır reddedilir. */
 const supplierStockSchema = z
-  .number({ invalid_type_error: 'Stok sayı olmalı' })
+  .number({ error: 'Stok sayı olmalı' })
   .nonnegative('Stok eksi olamaz')
   .max(9_999_999_999.999, 'Stok en fazla 9.999.999.999,999 olabilir')
   .refine(hasValidPrecision, { message: `Stokta en fazla ${MAX_DECIMALS} ondalık basamak` })
@@ -568,6 +568,15 @@ export const updateSupplierSchema = createSupplierSchema
 export type UpdateSupplierInput = z.infer<typeof updateSupplierSchema>
 
 /**
+ * `…T09:00:00+0300` → `…T09:00:00+03:00`. Yalnız saatten hemen sonra gelen
+ * dört haneli ofseti çeviriyor; ofsetsiz tarih ofsetsiz kalıyor ve reddediliyor
+ * (saat dilimi uydurulmaz: hangi saat olduğu belirsizleşirdi).
+ */
+function normalizeCompactOffset(value: string): string {
+  return value.replace(/(T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?[+-]\d{2})(\d{2})$/, '$1:$2')
+}
+
+/**
  * Tedarikçi kaynağından gelen TEK kalem, varsayılanlar uygulandıktan sonra.
  * Dosya (xlsx/csv) ve JSON sözleşmesi aynı şemaya iner; T201'in HTTP kaynağı
  * da buraya yazacak. Kaynağa göre ayrı doğrulama, bir yolda geçip ötekinde
@@ -593,8 +602,16 @@ export const supplierFeedItemSchema = z.object({
   priceType: supplierPriceTypeEnum,
   priceQty: qtySchema.optional(),
   stockQty: supplierStockSchema.optional(),
+  // T249: zod 4 `datetime({offset:true})` iki noktasız ofseti (`+0300`) artık
+  // reddediyor; zod 3 kabul ediyordu. Bu alan DIŞ kaynaktan (tedarikçi CSV/JSON)
+  // metin olarak geliyor; o biçimde yazan bir tedarikçinin satırları yükseltmeyle
+  // birden hataya düşerdi. Gevşetme yalnız burada: uygulamanın kendi ürettiği
+  // tarihler (`clientCreatedAt`, rapor aralığı) `toISOString()` ile `Z` yazıyor
+  // ve zod 4'ün sıkı denetiminde kalıyor. Normalize edilmiş biçim saklanıyor ki
+  // aynı an iki farklı metinle kayda geçmesin.
   sourceUpdatedAt: z
     .string()
+    .overwrite(normalizeCompactOffset)
     .datetime({ offset: true, message: 'Güncelleme zamanı saat dilimli ISO 8601 olmalı' })
     .optional(),
 })

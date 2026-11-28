@@ -4,6 +4,7 @@ import { requirePermission } from '@stok/core'
 import { AppError, errorText } from '@stok/shared'
 import { renderSVG } from 'uqr'
 import { phoneScannerEnabled } from '@/server/config'
+import { logUnexpected } from '@/server/safe-log'
 import {
   closeForOwner,
   openSession,
@@ -32,7 +33,8 @@ export type StartPhoneScanResult =
 
 function fail(err: unknown): { ok: false; error: string } {
   if (err instanceof AppError) return { ok: false, error: errorText(err.code, err.details) }
-  console.error('[phone scan action]', err)
+  // Ham hata log'a yazılmıyor (T204): sorgu parametreleri sızardı.
+  logUnexpected('phone scan action', err)
   return { ok: false, error: errorText('SERVER_ERROR') }
 }
 
