@@ -1011,7 +1011,10 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     edilemez (rol, oturum değişkeni değil), aynı işletmenin yazmaları sıralanır, öteki işletmeler
     etkilenmez, SECURITY DEFINER yetkileri ve search_path doğrulanır, sunucuda yetki ve onay,
     geri alınamazlık açıkça söylenir.
-  - Durum (2026-11-28): BUILD bitti, commit onayı bekliyor. Migration 0019 (`stok_reset` rolü,
+  - Durum (2026-11-28): `632fe6e` + `ac6cfeb`, CI #161 yeşil (1.591/1.591 test, E2E 60/60);
+    #160 yalnız yeni E2E'nin kurulumunda kırmızıydı ("Invalid URL": demo yolu işinde
+    `MIGRATION_DATABASE_URL` Playwright sürecine gelmiyordu; kök `.env` dotenv ile yükleniyor).
+    Kullanıcı kabulü ve canlıya geçiş bekliyor. Migration 0019 (`stok_reset` rolü,
     `tenant_resets`, defter tetikleyicisi istisnası, `tenant_reset_data`); core `resetTenantData`,
     izin `data:reset`; Ayarlar'da yalnız yöneticiye bölüm ve modal onay. Ayrıntı F-17, S23.
     - Testler: `tenant-reset.test.ts` 14 (temizlik ve korunanlar, öteki işletme aynı, panel sıfır,

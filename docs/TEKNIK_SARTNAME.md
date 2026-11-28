@@ -51,7 +51,7 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
 | F-13 | İnternetten erişilebilir test ortamı | **Geliştiriliyor** (S1 imajı ve compose kodda; Lightsail staging/demo'da çalışıyor (kullanıcı bildirimi, `OPS-14`); sunucu `development` dalında, Git HEAD `f64e716`; çalışan imajın commit'i ve otomatik dağıtım yokluğu kanıtlanmadı) |
 | F-15 | Envanteri Güncelle: depo bazlı envanter dosyası ve tek dosyayla ilk kurulum | **Geliştiriliyor** (Dilim 1–4 kabul edildi 2026-11-03; T232 kabul edildi 2026-11-05; T223 ve T233 geliştirildi, manuel kabul bekliyor; kalan T221 rozeti; `PRD-26` Envanteri Güncelle ve tek ekran CI #157) |
 | F-16 | Excel ile kontrollü alış ve satış fiyatı güncellemesi ve fiyat geçmişi | **Uygulandı** (Dilim 1 fiyat geçmişi çekirdeği, CI #149; Dilim 2 ürün aktarımı çekirdeği, CI #150; Dilim 3 ürün aktarımı arayüzü, CI #152; Envanteri Güncelle `PRD-26`, CI #156–#157. Geçmiş ekranı ertelendi: T255) |
-| F-17 | Tüm verileri temizleme (işletme verisini sıfırlama) | **Geliştiriliyor** (T257 BUILD bitti, commit bekliyor; ADR-010) |
+| F-17 | Tüm verileri temizleme (işletme verisini sıfırlama) | **Uygulandı** (T257 `632fe6e`, CI #161; kullanıcı kabulü bekliyor; ADR-010) |
 
 ---
 
@@ -247,7 +247,7 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
   (`packages/shared/src/stock-levels.ts`, `packages/core/src/stock-rules.ts`). Yeni ürünün eşiği 3
   (yalnız yeni ürünler); çalışan eşiği ürün sayfasındaki dar formdan değiştirir (`PRD-25`; T244,
   manuel kabul bekliyor).
-  "Toplam stok" kartı (T256, 2026-11-28; commit bekliyor): ürün çeşidinden bağımsız toplam miktar,
+  "Toplam stok" kartı (T256, 2026-11-28; `56a339e`, CI #159): ürün çeşidinden bağımsız toplam miktar,
   birime göre ayrı (adet ile kg toplanmaz; yalnız adetli ürün varsa tek toplam, öteki birimler
   kartın alt satırında). Kaynak `current_stock` (depolar + atanmamış = ürün toplamı, mükerrer yok;
   transfer değiştirmez), arşivli ürün hariç, eksi stok gerçek değeriyle; miktar olduğu için çalışana
@@ -633,7 +633,7 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
 - **Sınırlar:** eski fiyata dönüş ve saklama süresi yok; işletmeye özel şablon yok.
   Tehdit ve korumalar `SECURITY_MODEL` S7 ve S21.
 
-### F-17 — Tüm verileri temizleme (Geliştiriliyor: T257, commit bekliyor)
+### F-17 — Tüm verileri temizleme (Uygulandı: T257, CI #161; kullanıcı kabulü bekliyor)
 - **İhtiyaç:** deneme verisiyle başlayan yönetici, işletmesinin stok verisini tek işlemle silip
   aynı dosyalarla sıfırdan kurabilsin; kullanıcılar ve işletme kalsın.
 - **Kararlar:** `DAT-30` (INV-2 ve DAT-10'un tek istisnası), ADR-010; kullanıcı kararları K1-A
