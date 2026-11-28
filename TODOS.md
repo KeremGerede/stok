@@ -7,7 +7,7 @@ Gerçek iş listesi. **Güncel durum burada değil** (→ `CURRENT_STATE.md`),
 **Kurallar**
 
 - ID `T<n>`. Arşivdeki görevler numaralarını korur. Yeni görev en büyük
-  numaradan devam eder — **sıradaki boş numara: T255**. Numara yeniden
+  numaradan devam eder — **sıradaki boş numara: T256**. Numara yeniden
   kullanılmaz.
 - Biçim: `- [ ] **T<n> (P0–P3)** - <alan> - **Başlık**`. Altında kısa
   **Neden / Kanıt / Bağlı / Doğrula / Kaynak** satırları.
@@ -719,7 +719,7 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     sıfırlayan, elle seçilemeyen bir düzeltme). Çözüm T223 kapsamında değil.
   - Bağlı: T223, T232, `DAT-08`, `DAT-23`, INV-1.
   - Kaynak: T223 BUILD onayı, ek koşul 1, 2026-11-05.
-- [ ] **T224 (P2)** - core - **Çok depo Dilim 8: fiyat geçmişi, ardından isteğe bağlı toplu satış fiyatı güncellemesi**
+- [x] **T224 (P2)** - core - **Çok depo Dilim 8: fiyat geçmişi, ardından isteğe bağlı toplu satış fiyatı güncellemesi**
   - Neden: `PRC-13` onaylı ama ürün fiyatı yerinde güncelleniyor, geçmiş yok; geçmiş olmadan
     toplu değişiklik eski fiyatları geri dönülmez biçimde kaybettirir.
   - Kapsam: önce yalnız ekleme yapılan fiyat değişikliği kaydı (ürün, alan, eski, yeni,
@@ -911,7 +911,8 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     4 stok sayfasında tek "Dosyadan Aktar" butonu. Ek: yüklemeden sonra tür değişmez; envanterde
     fiyat kutuları varsayılan kapalı ve onay penceresi; Mal Kabul'de aynı içerik onayı; dört ana kutu
     her zaman, ikincil kutu yalnız sıfırdan büyükse.
-  - **Dilim 3 DURUMU (2026-11-28): BUILD bitti, commit onayı bekliyor.** Ayrıntı F-15 "Ekran".
+  - **Dilim 3 DURUMU (2026-11-28): `cab08f8`, CI #157 yeşil** (1.568/1.568 test: shared 109, db
+    327, core 936, web 196; E2E 58/58; üç iş). Ayrıntı F-15 "Ekran".
     Yeni `transfer-screen.tsx` (tür seçimi, kilit); `urunler/aktar/page.tsx` iki türün açıklamasını
     ve son envanter dosyasını gösteriyor; `stok/envanter/page.tsx` yalnız yönlendirme. Ortak
     bileşenler `wizard.tsx`'ten: `usePriceApproval` (fiyat seçimi, yeniden önizleme, onay
@@ -936,17 +937,52 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     - Bulgu (değişiklik yapılmadı): Envanteri Güncelle'de içerik izi fiyatı kapsamıyor; yalnız
       fiyatı değişen ve miktarları aynı dosya "yeni sayım" onayı istiyor. Miktarların yeniden
       uygulanması sonraki hareketleri geri alabildiği için doğru davranış.
-  - Kalan: Dilim 3 commit onayı; sonra Dilim 4 (belgeler, ayrı onayla). Bağlı açık: T253, T235,
+  - **Dilim 4 ve KAPANIŞ (2026-11-28):** belge senkronu (CI #157 kanıtı). T224 ve `PRD-26`'nın
+    onaylı işleri bitti; açık kalanlar ayrı kayıtlarda: fiyat geçmişi ekranı T255, sütun
+    eşleştirme ve Gelen Miktar seçim kutusu T229, büyük dosya süresi T235; bağlı açıklar T253,
     T227 (doğrulanmadı: ERP sıfır stoğu boş hücre olarak yazıyorsa bu stoklar artık sıfırlanmaz,
-    eski değerde kalır).
+    eski değerde kalır). T225 `PRD-26` Mal Kabul'le kapandı.
+    - Test sayısı (CI log'undaki test adlarıyla doğrulandı): #154 → #155 core 931 → 918 (−13):
+      `opening-import.test.ts` silindi (36 test; dosyadan devir kalktı, `PRD-26` K1),
+      `receipt-import.test.ts` eklendi (22), `import-runs.test.ts` +1. E2E 57 → 56: `t221`'in çok
+      depoda devir testi kalktı (devir yok). Kapsam kaybı değil: devrin yerine Gelen Miktar; eski
+      devir kayıtlarının yolu `receipt-import.test.ts` "eski devir kayıtları" bölümünde (3 test).
+      Sonra #156 core 936 (Dilim 2), #157 web 196 ve E2E 58 (Dilim 3).
+    - Kabul kriterleri ve kanıt: `PRC-16` (seçenekler, sunucu onayı, kimlik, seçenek değişince
+      geçersiz, sayılar, yeni ürün, boş/0/hatalı fiyat, çakışma, `import_run_id`, temizlik, eski
+      kayıtlar) → `price-import.test.ts`, `price-rounding-import.test.ts`, e2e
+      `t224-fiyat-aktarim`, `prd26-dosyadan-aktar`; Mal Kabul (Gelen Miktar, Açılış Stoğu ve
+      "Miktar" okunmuyor, K7 hareket fiyatı, aynı içerik onayı, ortak depo kuralı, kısmi satırda veri
+      = rapor, panel değeri) → `receipt-import.test.ts`, `price-import.test.ts`; Envanteri Güncelle
+      (stok sütunu isteğe bağlı, boş miktar, K5 alanları, çelişen bilgi, fiyat onayı, Çakışma,
+      kesinti, depo kuralı, panel değeri) → `inventory-update.test.ts`, `inventory-runs.test.ts`,
+      web `stok/envanter/actions.test.ts`, e2e `t219-envanter`; kira (K6) → T254 testleri; tek ekran
+      → e2e `prd26-dosyadan-aktar`. Ölçülmeyen: Envanteri Güncelle süresi (T235); fiyatlı ama stok
+      sütunsuz dosyanın tekrarı yalnız kod okumasıyla (`contentHashOf` miktarsız dosyada iz
+      üretmiyor; stoksuz ve fiyatsız tekrar `inventory-update.test.ts`'te sınanıyor).
   - Bağlı: `PRC-16`, `DAT-29`, `PRD-26`, ADR-009, F-16, F-02, F-15, F-04.
   - Kaynak: depo bazlı envanter PLAN'ı §3.6, 2026-10-27; fiyat güncelleme PLAN'ı, 2026-11-27.
-- [ ] **T225 (P2)** - core - **Çok depo Dilim 9: dosyayla toplu mal kabulü (Stoğa Ekle)**
+- [ ] **T255 (P3)** - web - **Ürün sayfasında fiyat geçmişi ekranı (T224'ün ertelenen Dilim 5'i, `PRC-16` K4-A)**
+  - Neden: fiyat geçmişi yazılıyor (`DAT-29`; form, Mal Kabul, Envanteri Güncelle) ama ekranda
+    görünmüyor; yönetici kimin, ne zaman, neyi neye değiştirdiğini göremiyor.
+  - Kapsam: ürün sayfasında yalnız yöneticiye son değişiklikler (alan, eski → yeni, kaynak,
+    kullanıcı, zaman). Okuma `listProductPriceChanges` (`price:read`, INV-10) hazır.
+  - Kabul kriteri (T224 REVIEW L3): `listProductPriceChanges` kimlik biçimini doğrular ya da sayfa
+    doğrular; UUID olmayan kimlik 500 değil anlaşılır hata. Çalışanın sayfasında fiyat geçmişi yok
+    (e2e).
+  - Bağlı: T224, `PRC-16`, `DAT-29`, ADR-009, F-16.
+  - Kaynak: T224 kapsam güncellemesi (2026-11-27) ve `PRD-26` sadeleştirmesi (2026-11-28; Dilim 5
+    ertelendi).
+- [x] **T225 (P2)** - core - **Çok depo Dilim 9: dosyayla toplu mal kabulü (Stoğa Ekle)**
   - Neden: `PRD-18`'in Stoğa Ekle tarafı yalnız manuel; dosyayla toplu giriş yok.
   - Kapsam: aynı aktarım hattı, ayrı tür; miktar topladığı için aynı içerik açık onay olmadan
     uygulanmaz; mevcut fiyatlar değişmez; depo seçilir.
   - Bağlı: T218 (hat ve parmak izi), T220.
   - Yeni kapsam (2026-11-28): `PRD-26` Mal Kabul olarak T224'ün yeni Dilim 1'inde yapılacak.
+  - Kapandı (2026-11-28): `PRD-26` Mal Kabul — Gelen Miktar mevcut stoğa `PURCHASE`, aynı içerik
+    açık onayla, depo ortak kuraldan (`4451283` CI #155, `b370dfd` CI #156, ekran `cab08f8` CI
+    #157). Kapsamdaki "mevcut fiyatlar değişmez" yerine `PRC-16` geçerli: fiyat yalnız seçilip
+    onaylanırsa. Kanıt `receipt-import.test.ts`, e2e `prd26-dosyadan-aktar`.
   - Kaynak: depo bazlı envanter PLAN'ı, 2026-10-27.
 - [ ] **T227 (P2)** - import - **ERP envanter çıktısı stoğu sıfır olan ürünleri atlıyorsa toplam sessizce şişer**
   - Neden: `PRD-18` gereği dosyada olmayan ürün değişmez. Stoğu sıfıra düşen ürün dosyada hiç yer

@@ -14,9 +14,9 @@ T224 Dilim 1–3 (`94dee2e`, `839d680`, `39b0391`; CI #152 yeşil), `PRD-26` Dil
 yok; ölçüm en fazla 2.000 satır, gereksiz tekrar yok; büyük veri testleri yayın öncesi (T235).
 `PRD-26` Dilim 1 (Mal Kabul çekirdeği) `4451283`, CI #155 yeşil (1.549/1.549 test, E2E 56/56);
 Dilim 2 (Envanteri Güncelle ve ortak depo kuralı) `b370dfd`, CI #156 yeşil (1.567/1.567 test,
-E2E 56/56). `origin/development` = `b370dfd`.
-**Çalışma ağacında commit'lenmemiş iş:** `PRD-26` Dilim 3 (tek "Dosyadan aktar" ekranı), BUILD
-bitti, commit onayı bekliyor; durum TODOS T224'te. Dal modeli `OPS-13`: `master` fast-forward ile ilerletilip `main` olarak yeniden
+E2E 56/56); Dilim 3 (tek "Dosyadan aktar" ekranı) `cab08f8`, CI #157 yeşil (1.568/1.568 test,
+E2E 58/58, üç iş). `origin/development` = `cab08f8`. T224 ve `PRD-26` kapandı (TODOS T224);
+açık kalanlar T255 (fiyat geçmişi ekranı), T229, T235. Dal modeli `OPS-13`: `master` fast-forward ile ilerletilip `main` olarak yeniden
 adlandırıldı; `development` → `main` PR'ları merge commit ile birleşir. Ruleset'ler: `main` PR, üç zorunlu CI işi, silme ve force-push yasağı; `development`
 silme ve force-push yasağı; `backup/*` silme ve force-push yasağı. Yedek dallar
 `backup/master-pre-migration` (`dac05ff`) ve `backup/development-pre-migration` (`5199069`).
@@ -161,8 +161,9 @@ sınırından geçti). Önizleme yanıtı blob'u tarayıcıya taşıyor (uzun: 3
 görünüyor. 4 MiB − 2 KB dosya eyleme ulaştı; tam 4 MiB dosya istemci denetimini geçip Next'in
 gövde sınırına çarptı (500, genel hata ekranı; T208); 4 MiB + 1 B istemcide durdu.
 
-GitHub CI (2026-11-26): son `development` koşusu #143 (`1b70fac`, T249 Dilim 4) yeşil, üç iş;
-öncesinde #141 (`b1f569f`) yeşil. Son `main` koşusu #136 (`bf99ae7`, PR #22, 2026-11-07) yeşil.
+GitHub CI (2026-11-28): son `development` koşusu #157 (`cab08f8`, `PRD-26` Dilim 3) yeşil, üç iş
+(1.568/1.568 test, E2E 58/58); öncesinde #156 (`b370dfd`) ve #155 (`4451283`) yeşil. 2026-11-26
+kaydı: #143 (`1b70fac`, T249 Dilim 4) ve #141 (`b1f569f`) yeşil. Son `main` koşusu #136 (`bf99ae7`, PR #22, 2026-11-07) yeşil.
 #138–#140 yalnız Dependabot PR'ları için, yeşil. Önceki kayıt: #104 (`6ac17a7`, `main` push, PR #16, 2026-11-03) yeşil; #102 (`3297af9`,
 `development`) ikinci denemede yeşil (T230). #101 (`c2f9805`, `main` push) yeşil; #98 (`c2f9805`,
 `development`) yeşil, #99 (`c2f9805`, `master`) ikinci denemede yeşil. #97 (`311c39d`, CI
@@ -232,7 +233,7 @@ bekleyen yok. Çok depo ve Envanteri Güncelle (F-15) manuel kabul testinde kabu
   bilinmeyen ürünü 0 saymıyor, sayısını gösteriyor. PR #20 ile `main`'de ve Lightsail'deki
   `bf99ae7` imajında: tek ürün sayım düzeltmesi (T232, kabul edildi); depoya atama (T223), depolar
   arası transfer (T233), stok listesinde "Depoya atama bekliyor" rozeti ve süzgeci (T221) (manuel
-  kabul bekliyor). Yok: elle depo açma/arşivleme (T226), toplu mal kabulü (T225).
+  kabul bekliyor). Yok: elle depo açma/arşivleme (T226). Dosyayla toplu mal kabulü `PRD-26` Mal Kabul (T225 kapandı).
 - **Fiyat geçmişi ve dosyadan fiyat güncellemesi (T224, F-16)**: yalnız `development`'ta.
   Dilim 1 (geçmiş çekirdeği) `94dee2e`, CI #149. Dilim 2 (ürün aktarımı çekirdeği, migration
   0018) `839d680`, CI #150. Dilim 3 (Ürün Toplu Aktarma ekranında fiyat kutuları, önizleme, modal
@@ -246,9 +247,11 @@ bekleyen yok. Çok depo ve Envanteri Güncelle (F-15) manuel kabul testinde kabu
   seçilen fiyatlar; genel hedef depo seçimi kalktı, iki tür ortak satır depo kuralını kullanıyor)
   `b370dfd`, CI #156 (1.567/1.567 test, E2E 56/56). Dilim 3 (tek "Dosyadan aktar" ekranı
   `/urunler/aktar`: varsayılansız tür seçimi, yüklemeden sonra kilit; `/stok/envanter` yönleniyor;
-  Envanteri Güncelle'de fiyat kutuları ve onay penceresi; Mal Kabul'de aynı içerik onayı) çalışma
-  ağacında; BUILD bitti, commit onayı bekliyor (kanıt TODOS T224). Sütun eşleştirme ve Gelen
-  Miktar seçim kutusu yok (T229). Dilim 4 (belgeler) başlamadı.
+  Envanteri Güncelle'de fiyat kutuları ve onay penceresi; Mal Kabul'de aynı içerik onayı)
+  `cab08f8`, CI #157 (1.568/1.568 test, E2E 58/58). Dilim 4 (belge senkronu) yapıldı; T224 ve
+  T225 kapandı. Yok: sütun eşleştirme ve Gelen Miktar seçim kutusu (T229), fiyat geçmişi ekranı
+  (T255); büyük dosya süresi ölçülmedi (T235). Yalnız `development`'ta; `main` PR'ı ve deploy
+  ayrı onayla.
 - **Ürün görseli**: yalnız URL; yükleme yok (T136).
 - **Kritik stok**: yalnız e-posta, push yok.
 - **Konum yönetimi**: arayüz yok.

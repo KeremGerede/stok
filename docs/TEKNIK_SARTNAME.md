@@ -36,7 +36,7 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
 | ID | Özellik | Durum |
 |---|---|---|
 | F-01 | Ürün, barkod ve kategori yönetimi | Uygulandı |
-| F-02 | Excel/CSV toplu ürün aktarma | Uygulandı (T171: 20.000 satır, kabul 2026-11-03; Lightsail ölçümü açık) |
+| F-02 | Excel/CSV toplu ürün aktarma | Uygulandı (T171: 20.000 satır, kabul 2026-11-03; Lightsail ölçümü açık). `PRD-26` ile Mal Kabul, tek "Dosyadan aktar" ekranında (CI #157) |
 | F-03 | Stok hareketleri ve append-only defter | Uygulandı |
 | F-04 | Fiyat defteri ve kasa açığı | Uygulandı (kısmi) |
 | F-05 | Çok kiracılılık ve RLS | Uygulandı |
@@ -49,8 +49,8 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
 | F-14 | Windows tek tıkla başlatma (`BASLAT.bat`) | Uygulandı |
 | F-12 | B2B tedarikçi verisi V1 | **Geliştiriliyor** (Dilim 1 bitti, UAT kabul 2026-10-22; Dilim 2 T201'den sonra) |
 | F-13 | İnternetten erişilebilir test ortamı | **Geliştiriliyor** (S1 imajı ve compose kodda; Lightsail staging/demo'da çalışıyor (kullanıcı bildirimi, `OPS-14`); sunucu `development` dalında, Git HEAD `f64e716`; çalışan imajın commit'i ve otomatik dağıtım yokluğu kanıtlanmadı) |
-| F-15 | Envanteri Güncelle: depo bazlı envanter dosyası ve tek dosyayla ilk kurulum | **Geliştiriliyor** (Dilim 1–4 kabul edildi 2026-11-03; T232 kabul edildi 2026-11-05; T223 ve T233 geliştirildi, manuel kabul bekliyor; kalan T221 rozeti) |
-| F-16 | Excel ile kontrollü alış ve satış fiyatı güncellemesi ve fiyat geçmişi | **Geliştiriliyor** (Dilim 1 fiyat geçmişi çekirdeği, CI #149; Dilim 2 ürün aktarımı çekirdeği, CI #150; Dilim 3 ürün aktarımı arayüzü, CI #152; Dilim 4–5 planlandı) |
+| F-15 | Envanteri Güncelle: depo bazlı envanter dosyası ve tek dosyayla ilk kurulum | **Geliştiriliyor** (Dilim 1–4 kabul edildi 2026-11-03; T232 kabul edildi 2026-11-05; T223 ve T233 geliştirildi, manuel kabul bekliyor; kalan T221 rozeti; `PRD-26` Envanteri Güncelle ve tek ekran CI #157) |
+| F-16 | Excel ile kontrollü alış ve satış fiyatı güncellemesi ve fiyat geçmişi | **Uygulandı** (Dilim 1 fiyat geçmişi çekirdeği, CI #149; Dilim 2 ürün aktarımı çekirdeği, CI #150; Dilim 3 ürün aktarımı arayüzü, CI #152; Envanteri Güncelle `PRD-26`, CI #156–#157. Geçmiş ekranı ertelendi: T255) |
 
 ---
 
@@ -500,7 +500,7 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
     `Belirsiz`. Stoğa dokunmayan dosyada "yeni sayım" sorusu yok (içerik izi yok).
   - Ekranda fiyat kutuları ve onay penceresi (Dilim 3); ikisi de varsayılan kapalı.
   - Kanıt `inventory-update.test.ts`, `inventory-runs.test.ts` (gerçek PostgreSQL, `dogrula`).
-- **Ekran (`PRD-26` Dilim 3, 2026-11-28; commit bekliyor):** Mal Kabul (F-02) ve Envanteri
+- **Ekran (`PRD-26` Dilim 3, 2026-11-28; `cab08f8`, CI #157):** Mal Kabul (F-02) ve Envanteri
   Güncelle tek "Dosyadan aktar" ekranında (`/urunler/aktar`, `transfer-screen.tsx`). Varsayılan
   tür yok; tür seçilmeden dosya seçilemez, yüklemeden sonra tür kilitli. `/stok/envanter` ve
   `?tur=envanter` türü seçili açar; stok sayfasında tek "Dosyadan Aktar" butonu. Envanteri
@@ -525,10 +525,10 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
   Dilim 6 (T222) test notu bekliyor. Tek ürün sayım düzeltmesi (T232) kabul edildi. Eski stoğun
   depoya atanması (T223), depolar arası transfer (T233), stok listesinde "Depoya atama bekliyor"
   rozeti ve süzgeci (T221), aktarım önizlemesinde devrin deposu (T234) ve T236/T237 geliştirildi;
-  manuel kabulleri birlikte yapılacak. Kalan: T224–T225.
+  manuel kabulleri birlikte yapılacak. T224 ve T225 `PRD-26` ile kapandı.
   Tehdit ve korumalar `SECURITY_MODEL` S22.
 
-### F-16 — Excel ile kontrollü alış ve satış fiyatı güncellemesi ve fiyat geçmişi (Geliştiriliyor: Dilim 1–3)
+### F-16 — Excel ile kontrollü alış ve satış fiyatı güncellemesi ve fiyat geçmişi (Uygulandı; geçmiş ekranı T255)
 - **İhtiyaç:** fiyatları dosyayla toplu ve bilerek güncellemek; yanlış bir dosyanın eski fiyatları
   geri dönülmez biçimde silmesini önlemek; kimin, ne zaman, neyi neye değiştirdiğini görmek.
 - **Onaylı ürün kararları:** `PRC-16` (seçenekler, ikinci onay, K1–K6), `DAT-29` ve ADR-009 (geçmiş
@@ -537,7 +537,7 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
   (Mal Kabul, Envanteri Güncelle) dönüştü; dilimler TODOS T224'te. Dilim 5 (geçmiş ekranı) ertelendi.
   Dilim 0 (`0de4558`, T254), Dilim 1 (Mal Kabul çekirdeği, F-02; `4451283`, CI #155) ve Dilim 2
   (Envanteri Güncelle çekirdeği ve ortak depo kuralı, F-15; `b370dfd`, CI #156) yapıldı. Dilim 3
-  (tek "Dosyadan aktar" ekranı) BUILD bitti, commit bekliyor (aşağıda "Ekran"). Aşağıdaki
+  (tek "Dosyadan aktar" ekranı, F-15 "Ekran") `cab08f8`, CI #157. T224 kapandı. Aşağıdaki
   Dilim 2'nin devir fiyatı kuralı artık mal kabulü hareketinde: birim fiyat ürün adımından sonraki
   alış fiyatı, seçilmemiş dosya fiyatı deftere girmez (K7); dosyadan devir yok.
 - **Dilimler:** 1 geçmiş çekirdeği; 2 ürün aktarımı çekirdeği (seçenekler ve onay sunucuda, aktarım
