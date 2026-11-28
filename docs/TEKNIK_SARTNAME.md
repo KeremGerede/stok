@@ -87,17 +87,17 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
     "Kabul Miktarı", "Giriş Miktarı") mevcut stoğa eklenir. "Miktar", "Stok", "Adet" otomatik
     okunmaz; okunmayan "Miktar" ya da "Adet" sütunu yalnız açık seçimle Gelen Miktar olur
     (`receiptQtyHeader`; seçim kayıt notunda). Boş ya da 0 stoğu değiştirmez; eksi, belirsiz,
-    kesirli adet ve arşivli ürün satır hatası. Hedef depo onayda `resolveDepot` kuralıyla kiracı
-    içinde çözülür ve satır verisine sabitlenir (`receiptDepotId`): çok depoda zorunlu, tek depoda
-    o depo, deposuzda atanmamış; başlamış aktarımın deposu değişmez. Aynı içerik (stok kodu + Gelen
+    kesirli adet ve arşivli ürün satır hatası. Depo ortak kuraldan (`PRD-26`, Dilim 2;
+    `depot-keys.ts`): Ambar dolu satır o depoya, dosyadaki yeni depo onayda açılır; Ambar boşsa
+    deposuzda atanmamış, tek depoda o depo, çok depoda stok eklenmez ve önizleme listeler (ürün yine
+    yazılır). Genel hedef depo seçimi yok (Dilim 1'deki onayda seçim kaldırıldı). Aynı içerik (stok kodu + Gelen
     Miktar; depo dahil değil) açık onay (`confirmRepeat`) olmadan başlamaz. Hareket anahtarı
     (aktarım, satır); kesintide hareket varsa satır `DONE`. Hareketin birim fiyatı ürün adımından
     sonraki alış fiyatı; seçilmemiş dosya fiyatı deftere girmez; fiyat yoksa fiyatsız. Stoğu
     eklenemeyen satır "yeniden yükleyin" demez (eklenmiş satırlar ikilenirdi). Tek istekli
     `commitImport` Gelen Miktar satırını reddeder. Açılış Stoğu sütunu okunmaz ve yönlendirilir;
     devir planlı eski önizleme başlamaz, başlamış eski kayıt eski yolla (`writeOpening`) biter.
-    Güncellemede boş Ürün Adı mevcut adı korur. Hedef depo seçimi ve aynı içerik onayı ekranı
-    Dilim 3'te.
+    Güncellemede boş Ürün Adı mevcut adı korur. Aynı içerik onay kutusu Dilim 3'te.
   - Satır bazlı hata; güncellemede dosyada olmayan sütuna dokunulmaz.
   - Boş hücre mevcut değeri değiştirmez: alış ve satış fiyatı (`PRC-14`), kritik seviye, kategori,
     marka ve görsel (`DAT-28`, T247). `0` fiyatı sıfıra günceller. İlgili sütun varsa önizleme
@@ -168,8 +168,8 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
   ikinci işleyici onu yeniden deneyebilir: veri bozulmaz, sonucu `Çakışma` görünebilir (ADR-007).
   Barkod isteğe bağlı (PRD-19, T228): barkodsuz ürün stok koduyla tanınır; mal kabulü ürün
   kimliğiyle yazılır. Barkodsuz satırda Barkod Türü ya da Koli İçi Adet doluysa satır hatadır.
-  Bugünkü ekran hedef depo gönderemiyor: çok depolu işletmede Gelen Miktar'lı dosya başlamaz
-  (`DEPOT_REQUIRED`) ve aynı içerik onayı verilemez; seçim ekranı Dilim 3'te (kabul edildi).
+  Bugünkü ekran aynı içerik onayını gönderemiyor (Dilim 3). Ambar adı yanlış yazılırsa yeni depo
+  açılır; önizleme bunu "yeni depo" diye gösterir.
   Mal kabulü satırının ürün yazımı ile hareketi ayrı transaction: arada kira kaybedilirse ürün
   yazılmış, stok eklenmemiş kalır ve sonuç bunu söyler.
   20.000 satır ~25 dk sürüyor (T235). Deftere bağlı aktarım kaydı 30 günde silinmez
@@ -481,11 +481,32 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
   yeterliliği yalnız kaynak depoda, ürün kilidi altında. Dosyalar `urunler/[id]/page.tsx`,
   `transfer-form.tsx`, `packages/shared/src/schemas.ts` (not öneki ve payı form ile sunucu için tek
   yerde); testler `transfers.test.ts` (T233 bölümü), e2e `t233-depo-transferi.spec.ts`.
+- **Uygulanan (`PRD-26` Dilim 2, 2026-11-28; commit bekliyor):** Envanteri Güncelle stok, ürün
+  bilgisi ve fiyatı birlikte güncelliyor.
+  - Gerekli sütun yalnız Malzeme Kodu. Envanter Miktarı yoksa yalnız ürün bilgisi ve fiyat; Ambar
+    sütunu okunmaz. Boş miktar stoğu değiştirmez (K4), 0 sıfırlar.
+  - Ürün alanları Malzeme Açıklaması, Kategori, Marka, Görsel URL, Kritik Seviye; Birim ve barkod
+    değişmez (K5). Fiyat yalnız açık "Alış Fiyatı" / "Satış Fiyatı" sütunlarından, ürün aktarımının
+    seçenek, önizleme kimliği ve sunucu onayıyla (`PRC-16`); geçmiş `INVENTORY_IMPORT` kaynağıyla
+    kayda bağlı. Ortalama Değer ve Envanter Tutarı okunmaz.
+  - Ürün adımı ürün aktarımının kendisi (`previewImport`, `applyProductStep`): boş hücre, kuruşa
+    yuvarlama, kira ve sürüm şartı aynı. Kodun satırlarındaki çelişmeyen dolu bilgiler birleşir;
+    çelişen bilgi kodun bütün satırlarını hatalı yapar. Değişmeyen ürün yazılmaz. Ürün önizlemeden
+    sonra değiştiyse satır `Çakışma`, stok da yazılmaz.
+  - Depo ortak kuraldan (F-02, `depot-keys.ts`): boş Ambar deposuzda toplam, tek depoda o depo, çok
+    depoda stok değişmez ve önizleme listeler. Atanmamış stoklu üründe ürün güncellenir, stok satırı
+    yazılmaz.
+  - Kesinti: hareket varsa `DONE`; ürün adımlı satırda sürüm aynıysa yeniden dene, değiştiyse
+    `Belirsiz`. Stoğa dokunmayan dosyada "yeni sayım" sorusu yok (içerik izi yok).
+  - Ekranda fiyat kutuları ve onay penceresi Dilim 3'te; bugün seçenekler kapalı.
+  - Kanıt `inventory-update.test.ts`, `inventory-runs.test.ts` (gerçek PostgreSQL, `dogrula`).
 - **Sınırlar:** deposu bilinmeyen eski stoğu olan ürünün envanter satırı yazılmaz ve ürün
   sayfasından düzeltilemez; önce depoya atanır (T223). Eksi atanmamış stok atanamaz (T239);
   dosyada olmayan stoklu ürün sayısı gösterilmez ve ERP çıktısının sıfır satırları atlama riski
-  açık (T227); manuel sütun eşleştirme yok (T229); depo silme ya da arşivleme yok (T226); satış
-  fiyatı güncellemesi yok (`PRC-13`, T224); sekme kapanırsa aktarım durur (`ARC-15`).
+  açık (T227; ERP sıfırı boş hücreyle yazıyorsa o stok artık eski değerde kalır, doğrulanmadı);
+  manuel sütun eşleştirme yok (T229);
+  depo silme ya da arşivleme yok (T226); ERP açıklaması uygulamada düzeltilmiş adın üzerine yazılır
+  (K5); sekme kapanırsa aktarım durur (`ARC-15`).
 - **Kabul durumu:** manuel kabul testi 2026-11-03, U0–U12 13/13 geçti (kullanıcının testi; izole
   `stok_uat`, taze sentetik kiracı; 22.006 üründe defter = projeksiyon). Sapmalar: girişte görünen
   Atanmamış Stok seçeneği (T236) ve eski depo uyarısı (T237); ikisi de `development`'ta düzeltildi,
@@ -504,7 +525,8 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
   modeli). `PRC-14` (boş hücre) ve `PRC-15` (kuruşa yuvarlama) aynen geçerli.
 - **Sadeleştirme (2026-11-28, `PRD-26`):** Dilim 4 ve T225, iki işlem türlü tek aktarım ekranına
   (Mal Kabul, Envanteri Güncelle) dönüştü; dilimler TODOS T224'te. Dilim 5 (geçmiş ekranı) ertelendi.
-  Dilim 0 (`0de4558`, T254) ve Dilim 1 (Mal Kabul çekirdeği, F-02; commit bekliyor) yapıldı. Aşağıdaki
+  Dilim 0 (`0de4558`, T254), Dilim 1 (Mal Kabul çekirdeği, F-02; `4451283`, CI #155) ve Dilim 2
+  (Envanteri Güncelle çekirdeği ve ortak depo kuralı, F-15; commit bekliyor) yapıldı. Aşağıdaki
   Dilim 2'nin devir fiyatı kuralı artık mal kabulü hareketinde: birim fiyat ürün adımından sonraki
   alış fiyatı, seçilmemiş dosya fiyatı deftere girmez (K7); dosyadan devir yok.
 - **Dilimler:** 1 geçmiş çekirdeği; 2 ürün aktarımı çekirdeği (seçenekler ve onay sunucuda, aktarım

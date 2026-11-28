@@ -576,6 +576,10 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - Kanıt: UAT U11 ~25 dk (kullanıcı bildirimi, 2026-11-03); çekirdekte doğrudan ölçüm 1.353 sn
     (~23 dk, T171, `CURRENT_STATE`). Envanter dosyası hattının (T218) süresi ölçülmedi. Lightsail
     konteyner sınırları içinde ölçülmedi (T171 kalanı).
+  - Kullanıcı kararı (2026-11-28): geliştirme dilimlerinde 20.000 satırlık performans testi
+    çalıştırılmaz; ölçüm gerekirse en fazla 2.000 satır ve gereksiz tekrar yok. Mevcut performans
+    testleri silinmez; büyük veri testleri nihai yayın öncesi değerlendirmede (bu görevin kapanışı).
+    Fonksiyonel, veri bütünlüğü, kiracı izolasyonu, stok ve envanter değeri testleri eksiksiz sürer.
   - Mal kabulü (2026-11-28, `PRD-26` Dilim 1, M1): devir kalktı, Gelen Miktar satır başına ~45 ms
     ekliyor (2.000 satır 78,9 → 168,7 sn); 20.000 satırlık mal kabulü bu oranla ~28 dk olur
     (doğrudan ölçülmedi).
@@ -840,7 +844,8 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     kriterleri: hedef depo başladıktan sonra değişmez ve kiracı içinde; teknik tekrar ve kesinti
     mükerrer hareket üretmez; stok, alış fiyatı ve panel değeri gerçek PG ile; eski devir kayıtları
     uyumlu.
-  - **Dilim 1 DURUMU (2026-11-28): BUILD bitti, commit onayı bekliyor.** Çalışma ağacında yazıldı:
+  - **Dilim 1 DURUMU (2026-11-28): `4451283`, CI #155 yeşil** (1.549/1.549 test, E2E 56/56,
+    denetimde high/critical yok). Genel hedef depo Dilim 2'de kaldırıldı (aşağıda). Yazılanlar:
     ayrıştırıcı (Gelen Miktar, açık seçim `receiptQtyHeader`, Açılış Stoğu okunmuyor ve
     yönlendiriliyor); önizleme (hücre kuralları, boş ad mevcut üründe korunuyor, arşivli ürün
     hatası, içerik izi, `receipt`/`repeatOf` alanları); onay (`targetDepotId`, `confirmRepeat`,
@@ -868,7 +873,40 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
       transaction'ı). Veri doğru: 4.000 hareket, toplam 10.000. Optimize edilmedi (T235).
     - Ekran değişikliği gerçek tarayıcıda: `birim-ve-devir` önizlemenin "Mal kabulü…" satırını ve
       sonuçtaki "Stok eklendi" kutusunu doğruluyor.
-  - Kalan: commit onayı; sonra Dilim 2–4 (her biri ayrı onayla). Bağlı açık: T253, T235.
+  - Dilim 2 PLAN kararları (2026-11-28, kullanıcı onayı): Karar 2 (önizlemeden sonra değişen ürün
+    → `Çakışma`, stok da yazılmaz), Karar 3 (atanmamış stoklu üründe ürün güncellenir, stok satırı
+    atlanır), Karar 4 (boş hücre çelişmez; farklı dolu değer kodun bütün satırlarını hatalı yapar),
+    K4 (boş miktar stoğu değiştirmez), K5 (ad, kategori, marka, görsel, kritik seviye; birim ve
+    barkod değişmez). Depo kararı: iki tür aynı kuralı kullanır, genel hedef depo yok, Ambar satır
+    satır; çok depoda boş Ambar stoğu değiştirmez ve önizlemede bildirilir; Y1 (dosyadaki yeni depo
+    onayda açılır, önizlemede "yeni"); Y2 (tek depo ve deposuz işletmede `DAT-23`).
+  - **Dilim 2 DURUMU (2026-11-28): BUILD bitti, commit onayı bekliyor.** Ayrıntı F-15, F-02, S21,
+    S22. Ortak depo kuralı `depot-keys.ts`; Mal Kabul'den `targetDepotId`, depo kilidi ve
+    `IMPORT_RECEIPT_DEPOT_LOCKED` kalktı. Envanteri Güncelle: Malzeme Kodu tek zorunlu sütun; ürün
+    adımı `applyProductStep` (ürün aktarımıyla ortak), fiyat onayı `checkPriceConfirmation` (ortak),
+    `priceSummary` ortak. Ekranda en küçük değişiklik (önizleme kutuları ve "stoğu değişmeyecek
+    satırlar" tabloları); fiyat kutuları Dilim 3'te.
+    - Testler: `inventory-update.test.ts` 15 yeni test; `receipt-import.test.ts` 25 (ortak depo
+      kuralına göre yeniden yazıldı); `inventory-runs.test.ts` 24, `header-row.test.ts`, web
+      `stok/envanter/actions.test.ts` ve E2E `t219-envanter` yeni kurala uyarlandı (Ambar ve miktar
+      zorunlu değil, boş miktar hata değil).
+    - Bulunan ve düzeltilen: zorunlu sütun bire inince Malzeme Kodu'suz dosyada hata mesajı rapor
+      başlığını "bulunan sütunlar" diye gösteriyordu; skor eşitlikte tanınan sütun sayısına bakıyor
+      (`inventory-file.ts`). Eski skorla `header-row.test.ts` kırmızı.
+    - `dogrula` (kaldır → kırmızı → geri koy): envanter fiyat onayı → 1; seçilmeyen fiyat seçilmiş
+      sayılırsa → 1 (değer testi yeşil kaldı: yetki nesnesi ikinci kat); ürün adımı kirası → 3;
+      depo satırları arası çelişki → 1; çok depo boş Ambar kuralı (iki tür) → 6; değişmeyen ürün
+      atlama → 4; kesinti sürüm kontrolü → 1. Geri konduktan sonra ilgili 151 test yeşil.
+    - Tam `pnpm test`: shared 109, db 327, core 934/936 (T207 zaman aşımı, 120 sn sınırla 2/2
+      yeşil; `header-row` yukarıdaki düzeltmeyle yeşil, envanter ve mal kabulü dosyaları yeniden
+      74/74), web 195/195. Lint (değişen dosyalar), typecheck, drift ("No schema changes"), web
+      build yeşil. E2E izole DB'de (`stok_test_e2e_pr26d2b`, port 3100, `E2E_IZOLE_DB=1`, son
+      değişiklikten sonra yeniden build) 56/56, atlanan yok. İlk deneme (`stok_test_e2e_pr26d2`)
+      eski build'le başladığı için durduruldu; o DB kısmen yazılmış durumda.
+    - Performans ölçümü yapılmadı (kullanıcı kuralı: en çok 2.000 satır, gerekmedikçe yok; T235).
+  - Kalan: Dilim 2 commit onayı; sonra Dilim 3–4 (her biri ayrı onayla). Bağlı açık: T253, T235,
+    T227 (doğrulanmadı: ERP sıfır stoğu boş hücre olarak yazıyorsa bu stoklar artık sıfırlanmaz,
+    eski değerde kalır).
   - Bağlı: `PRC-16`, `DAT-29`, `PRD-26`, ADR-009, F-16, F-02, F-15, F-04.
   - Kaynak: depo bazlı envanter PLAN'ı §3.6, 2026-10-27; fiyat güncelleme PLAN'ı, 2026-11-27.
 - [ ] **T225 (P2)** - core - **Çok depo Dilim 9: dosyayla toplu mal kabulü (Stoğa Ekle)**
@@ -885,6 +923,9 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     örnek bekleniyor).
   - Kapsam: önizlemede "bu depoda stoğu olup dosyada olmayan N ürün" bilgisi ertelendi (CEO-7);
     otomatik sıfırlama yok. Örnek dosya sıfır satırları atlıyorsa öncelik yükselir.
+  - Ek (2026-11-28, `PRD-26` Dilim 2, K4): boş Envanter Miktarı artık stoğu değiştirmiyor (önce
+    satır hatalıydı). ERP sıfır stoğu boş hücreyle yazıyorsa aynı şişme bu yoldan da olur; önizleme
+    "Miktarı boş (stok değişmez)" sayısını gösteriyor. Örnek dosyada bu da kontrol edilecek.
   - Bağlı: T218, T219.
   - Kaynak: CEO Review bulgu 6 ve CEO-7, 2026-10-27.
 - [ ] **T216 (P2)** - cron - **Kuyruğa alınan büyük dışa aktarma hiç çalışmıyor: cron'da `STOCK_EXPORT`/`MOVEMENT_EXPORT` işleyicisi yok**

@@ -523,20 +523,30 @@ function PreviewPanel({ preview, runId, onBegin, onRepreview }: PreviewSlot<Impo
         onChange={changeOption}
       />
 
-      {/* Mal kabulü (PRD-26). Hedef depo seçimi ve aynı içerik onayı Dilim 3'te;
-          kurallar sunucuda (`beginImportRun`), bu satır yalnız söylüyor. */}
-      {preview.receipt && preview.receipt.rows > 0 ? (
+      {/* Mal kabulü (PRD-26). Depo satırdan ya da işletmenin kuralından (ortak depo
+          kuralı); aynı içerik onay kutusu Dilim 3'te, kural sunucuda (`beginImportRun`). */}
+      {preview.receipt && (preview.receipt.rows > 0 || preview.receipt.noDepotRows > 0) ? (
         <p className="text-sm">
           Mal kabulü: <span className="font-semibold">{formatCount(preview.receipt.rows)}</span> üründe Gelen
           Miktar mevcut stoğa eklenecek
-          {preview.receipt.depot.kind === 'single' ? ` (depo: ${preview.receipt.depot.name})` : ''}.
-          {preview.receipt.depot.kind === 'multi'
-            ? ' İşletmede birden fazla depo var: hedef depo seçilmeden stok eklenemez.'
+          {preview.receipt.depots.length > 0
+            ? ` (depo: ${preview.receipt.depots.map((d) => (d.isNew ? `${d.name} — yeni depo açılacak` : d.name)).join(', ')})`
+            : ''}
+          .
+          {preview.receipt.noDepotRows > 0
+            ? ` ${formatCount(preview.receipt.noDepotRows)} satırda depo belirlenemediği için stok değişmeyecek (işletmede birden fazla depo var, Ambar boş).`
             : ''}
           {preview.repeatOf
             ? ` Bu içerik daha önce uygulandı (“${preview.repeatOf.fileName}”); yeniden uygulanırsa stok ikinci kez eklenir.`
             : ''}
         </p>
+      ) : null}
+      {preview.warnings.length > 0 ? (
+        <NoteTable
+          title="Stoğu değişmeyecek satırlar"
+          rows={preview.warnings}
+          more={(preview.receipt?.noDepotRows ?? 0) - preview.warnings.length}
+        />
       ) : null}
 
       {/* PRC-15: kaç fiyat HÜCRESİNİN değişeceği (ürün sayısı değil) ve her
@@ -1011,9 +1021,11 @@ function ResultPanel({
       )}
 
       {/* Stok adımı: mal kabulü (PRD-26) ya da eski kayıtta açılış stoğu. */}
-      {progress.receipt && openings.written + openings.failed > 0 ? (
-        <div className="grid gap-3 sm:grid-cols-2">
+      {progress.receipt && openings.written + openings.skipped + openings.failed > 0 ? (
+        <div className="grid gap-3 sm:grid-cols-3">
           <CountTile label="Stok eklendi" value={openings.written} tone="giris" />
+          {/* Depo belirlenemeyen satır (PRD-26 ortak depo kuralı): ürün yazıldı, stok değişmedi. */}
+          <CountTile label="Stok eklenmedi (depo yok)" value={openings.skipped} />
           <CountTile
             label="Stok eklenemedi"
             value={openings.failed}

@@ -58,6 +58,8 @@ export interface ParsedRow {
    * dosyadan okunmuyor.
    */
   receiptQty?: number
+  /** Mal kabulünün deposu, dosyadaki adıyla (PRD-26 ortak depo kuralı, `depot-keys.ts`). */
+  depot?: string
 }
 
 export type ImportField = keyof ParsedRow
@@ -95,6 +97,8 @@ const COLUMN_ALIASES: Record<ImportField, string[]> = {
   // elde zaten kayıtlı olan stok ikinci kez girerdi. Kullanıcı bu sütunu yalnız
   // bilerek seçerek okutabiliyor (`receiptQtyHeader`).
   receiptQty: ['gelen miktar', 'kabul miktari', 'giris miktari'],
+  // Envanter dosyasıyla aynı adlar (`inventory-file.ts`): iki işlem aynı depo kuralını kullanıyor.
+  depot: ['ambar', 'ambar adi', 'depo', 'depo adi'],
 }
 
 /** Dosyada tanınabilen alanlar. Sunucu, istemcinin gönderdiği sütunları bununla denetliyor. */
@@ -115,6 +119,7 @@ export const COLUMN_LABELS: Record<ImportField, string> = {
   barcodeKind: 'Barkod Türü',
   qtyMultiplier: 'Koli İçi Adet',
   receiptQty: 'Gelen Miktar',
+  depot: 'Ambar (Depo)',
 }
 
 /** Eski açılış stoğu sütun adları; önizleme bunlar için ayrı yönlendirme yazıyor. */

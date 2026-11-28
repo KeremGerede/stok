@@ -378,13 +378,15 @@ güncellenir. Yeni tehdit yeni ID alır; ID yeniden kullanılmaz.
     ürettiği onay nesnesinden alıyor (`run-grant.ts`; taklit ya da başka kaydın onayı kapalı); DB
     CHECK onaysız açık seçenekli kaydın işlenmesini reddediyor. Korumalar `dogrula` ile
     kaldırılınca kırmızı görüldü (2026-11-27).
-  - Mal kabulü (`PRD-26`, Dilim 1): hedef depo onayda kiracı içinde aranıyor (`resolveDepot`;
-    başka kiracının deposu NOT_FOUND) ve kapı yazımda yeniden arıyor: satır verisine yabancı depo
-    yazılsa da stok o depoya girmiyor. Başlamış aktarımın deposu değiştirilemiyor
-    (`IMPORT_RECEIPT_DEPOT_LOCKED`). Aynı içerik sunucuda açık onay istiyor; hareket kiraya bağlı
-    (`leaseGuard`). "Miktar"/"Adet" yalnız açık seçimle okunuyor; mevcut stok ve envanter miktarı
-    seçilemiyor. Test `receipt-import.test.ts`; `dogrula` (2026-11-28): onaydaki depo çözümü,
-    depo kilidi, aynı içerik onayı, hareket kira kontrolü ve hareket kanıtı kaldırılınca kırmızı.
+  - Mal kabulü (`PRD-26`, Dilim 1–2): genel hedef depo yok; satırın deposu kendi Ambar hücresinden
+    ve envanterle ortak kuraldan (`depot-keys.ts`). Depo adı kiracı içinde `tr_norm` anahtarıyla
+    aranıyor; yoksa onayda aynı kiracıda açılıyor (`resolveRunDepots`). Kapı depo kimliğini yazımda
+    yeniden kiracı içinde arıyor: satır verisine yabancı depo yazılsa da stok o depoya girmiyor.
+    Çok depolu işletmede boş Ambar stoğu değiştirmiyor (satır `SKIPPED`, önizlemede bildiriliyor).
+    Aynı içerik sunucuda açık onay istiyor; hareket kiraya bağlı (`leaseGuard`). "Miktar"/"Adet"
+    yalnız açık seçimle okunuyor; mevcut stok ve envanter miktarı seçilemiyor. Test
+    `receipt-import.test.ts`; `dogrula`: Dilim 1'de aynı içerik onayı, hareket kira kontrolü ve
+    hareket kanıtı; Dilim 2'de (2026-11-28) çok depo kuralı kaldırılınca kırmızı.
   - Beklenmeyen hata yalnız sınıf, SQLSTATE ve constraint adıyla loglanıyor (`messageOf`,
     `logUnexpected`).
 - **Katman:** `packages/core/src/sheet.ts`, `product-file.ts`, `import.ts`, `import-runs.ts`;
@@ -432,6 +434,14 @@ güncellenir. Yeni tehdit yeni ID alır; ID yeniden kullanılmaz.
     `IMPORT_RUN_LEASE_LOST`); ürün açılışı aynı kontrolü `insertProduct`'ın `guard`'ıyla yapıyor.
     Ürünü açtıktan sonra kira kaybedilen satır `FAILED` ("ürün eklendi, stok yazılmadı"), işlenmemiş
     görünmüyor. Test: `inventory-lease.test.ts`.
+  - Envanteri Güncelle ürün adımı (`PRD-26` Dilim 2): ürün bilgisi ve fiyat ürün aktarımının
+    `applyProductStep`'i ile yazılıyor; kira (`guard`), önizlemedeki ürün sürümü ve fiyat yetkisi
+    (`RunPriceGrant`) aynı. Fiyat yalnız seçilen sütundan ve sunucudaki önizleme kimliği onayıyla
+    (`checkPriceConfirmation`, ürün aktarımıyla ortak). Ürün önizlemeden sonra değiştiyse satır
+    `Çakışma`, stok da yazılmıyor. Ürün adımından sonra kira kaybedilen satır `FAILED` ("ürün bilgisi
+    güncellendi, stok yazılmadı"). Test `inventory-update.test.ts`; `dogrula` (2026-11-28): fiyat
+    onayı, seçilmeyen fiyat, ürün adımı kirası, depo satırı çelişkisi, değişmeyen ürün ve kesinti
+    sürümü kaldırılınca kırmızı.
   - Depo adı anahtarı kırpılmış, iç boşlukları teklenmiş `tr_norm` (üretilmiş sütun, kiracı içinde
     tekil); ad 1–100 karakter, kontrol karakteri yok (CHECK).
   - Depo transferi (atama T223, depodan depoya T233; `DAT-27`): yalnız `transferStock`, `count:approve`

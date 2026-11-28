@@ -78,7 +78,8 @@ function InventoryPreviewPanel({ preview, runId, onBegin }: PreviewSlot<Inventor
         </p>
         <p className="text-ink-2">
           Her satırda deponun bugünkü miktarı dosyadaki miktara getirilir; aradaki fark kadar sayım düzeltmesi
-          yazılır. Fiyatlar değişmez.
+          yazılır. Dosyadaki ürün bilgileri (ad, kategori, marka, görsel, kritik seviye) güncellenir; boş hücre
+          mevcut değeri korur. Mevcut ürünlerin fiyatları bu ekranda değişmez.
         </p>
       </div>
 
@@ -94,6 +95,14 @@ function InventoryPreviewPanel({ preview, runId, onBegin }: PreviewSlot<Inventor
           tone={counts.unassigned > 0 ? 'kritik' : undefined}
         />
         <CountTile label="Hatalı (atlanacak)" value={counts.error} tone={counts.error > 0 ? 'kritik' : undefined} />
+        {/* PRD-26: ürün adımı ve stoğu değişmeyecek satırlar açıkça sayılıyor. */}
+        <CountTile label="Ürün bilgisi güncellenecek" value={counts.productUpdates} />
+        <CountTile
+          label="Depo belirlenemedi (stok değişmez)"
+          value={counts.noDepot}
+          tone={counts.noDepot > 0 ? 'kritik' : undefined}
+        />
+        <CountTile label="Miktarı boş (stok değişmez)" value={counts.emptyQty} />
       </div>
 
       {preview.notices.length > 0 ? (
@@ -148,6 +157,14 @@ function InventoryPreviewPanel({ preview, runId, onBegin }: PreviewSlot<Inventor
           title="Depoya atama bekleyen satırlar (yazılmayacak)"
           rows={preview.unassigned}
           more={counts.unassigned - preview.unassigned.length}
+        />
+      ) : null}
+
+      {preview.noDepot.length > 0 ? (
+        <NoteTable
+          title="Depo belirlenemeyen satırlar (stok değişmeyecek, ürün bilgisi güncellenecek)"
+          rows={preview.noDepot}
+          more={counts.noDepot - preview.noDepot.length}
         />
       ) : null}
 
@@ -249,7 +266,8 @@ function ChangeTable({ rows }: { rows: InventoryRunPreview['changes'] }) {
                 {row.newProduct ? <span className="ml-2 text-giris">(yeni ürün)</span> : null}
               </td>
               <td className="px-4 py-2">
-                {row.depot}
+                {/* Deposuz işletmede hedef toplam stok (DAT-24). */}
+                {row.depot || 'Toplam stok (depo yok)'}
                 {row.newDepot ? <span className="ml-2 text-giris">(yeni)</span> : null}
               </td>
               <td className="tabular px-4 py-2 text-right">{formatQty(row.oldQty, row.unit)}</td>

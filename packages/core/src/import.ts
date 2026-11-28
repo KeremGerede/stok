@@ -27,7 +27,8 @@ import {
 } from '@stok/db'
 import { and, eq, inArray, isNull } from 'drizzle-orm'
 import { type Actor, requirePermission } from './authz'
-import { type ImplicitDepot, createMovement, implicitDepot } from './movements'
+import { NO_DEPOT_MESSAGE, depotKeys, depotNameIssue, depotNameOf, implicitRowDepot } from './depot-keys'
+import { createMovement } from './movements'
 import { type RunPriceGrant, grantedPrices, leaseGuard } from './run-grant'
 import {
   COLUMN_LABELS,
@@ -218,10 +219,10 @@ export interface ImportPreview {
   /** Dosya düzeyi uyarılar (okunmayan "Miktar" sütunu gibi). */
   notices: string[]
   /**
-   * Gelen Miktar sütunu varsa, depo seçilmezse stoğun ekleneceği yer (PRD-26):
-   * depo yok (atanmamış), tek depo (adıyla) ya da çok depo (seçim zorunlu).
+   * Gelen Miktar sütunu varsa mal kabulünün depoları (PRD-26 ortak kural):
+   * kullanılan depolar ve onayda açılacak olanlar (`isNew`). Deposuz işletmede boş.
    */
-  receiptDepot?: ImplicitDepot
+  receiptDepots?: { name: string; isNew: boolean }[]
 }
 
 /**
@@ -329,13 +330,6 @@ export async function previewImport(
   const barcodes = [...new Set(file.rows.map((r) => r.cells.barcode?.trim()).filter(Boolean))] as string[]
   const { products: existing, barcodeOwners } = await findExistingProducts(actor, skus, barcodes, options)
 
-  // Mal kabulünün deposu (PRD-26): depo seçilmezse yazma kapısının kuralı
-  // (`implicitDepot`, DAT-23); yalnız Gelen Miktar sütunu varsa. Karar yine
-  // onayda: depo orada seçiliyor ya da sabitleniyor.
-  const receiptDepot: ImplicitDepot | undefined = file.columns.includes('receiptQty')
-    ? await implicitDepot(actor, options)
-    : undefined
-
   const ctx: RowContext = {
     existing,
     barcodeOwners,
@@ -344,6 +338,7 @@ export async function previewImport(
     prices,
   }
   const rows: PreviewRow[] = file.rows.map((raw) => evaluateRow(raw, file, ctx))
+  const receiptDepots = file.columns.includes('receiptQty') ? await planReceiptDepots(actor, rows, options) : undefined
 
   return {
     rows,
@@ -359,8 +354,51 @@ export async function previewImport(
       file.duplicateColumns ?? [],
       file.receiptQtyHeader,
     ),
-    ...(receiptDepot ? { receiptDepot } : {}),
+    ...(receiptDepots ? { receiptDepots } : {}),
   }
+}
+
+/**
+ * MAL KABULÜNÜN DEPOLARI (PRD-26 ortak depo kuralı, `depot-keys.ts`). Satırın
+ * verisine depo yazılıyor: mevcut depo kimliği, açılacak deponun anahtarı ve adı
+ * (onayda `resolveRunDepots` açıp kimliği yazıyor) ya da "depo belirlenemedi"
+ * (`receiptSkip`, stok eklenmiyor, ürün yine yazılıyor). Hiçbir şey yazmıyor.
+ */
+async function planReceiptDepots(
+  actor: Actor,
+  rows: PreviewRow[],
+  options: ImportOptions,
+): Promise<{ name: string; isNew: boolean }[]> {
+  const receipts = rows.filter((r) => r.action !== 'error' && r.data?.receiptQty !== undefined)
+  const names = [...new Set(receipts.map((r) => r.data!.depot).filter((n): n is string => Boolean(n)))]
+  const found = await withTenant(actor.tenantId, (tx) => depotKeys(tx, actor.tenantId, names), options.db)
+  const newDepots = new Map<string, string>()
+  for (const name of names) {
+    const key = found.keyOf.get(name)!
+    if (!found.byKey.has(key) && !newDepots.has(key)) newDepots.set(key, name)
+  }
+  const implicit = implicitRowDepot(found, newDepots)
+
+  const used = new Map<string, { name: string; isNew: boolean }>()
+  const target = (data: ReceiptRowData, key: string, name: string, id?: string) => {
+    if (id) data.depotId = id
+    else Object.assign(data, { depotKey: key, depotName: name })
+    if (!used.has(key)) used.set(key, { name, isNew: !id })
+  }
+  for (const r of receipts) {
+    const data = r.data as ReceiptRowData
+    if (data.depot) {
+      const key = found.keyOf.get(data.depot)!
+      const existing = found.byKey.get(key)
+      target(data, key, existing?.name ?? newDepots.get(key)!, existing?.id)
+    } else if (implicit.kind === 'single') {
+      target(data, implicit.key, implicit.name, implicit.id)
+    } else if (implicit.kind === 'multi') {
+      data.receiptSkip = true
+      r.warnings = [NO_DEPOT_MESSAGE]
+    }
+  }
+  return [...used.values()]
 }
 
 /** Satır değerlendirmesinin dosya ve veritabanı bağlamı; satırlar arasında paylaşılıyor. */
@@ -456,6 +494,8 @@ export function importNotices(
     notices.push(
       'Gelen Miktar mevcut stoğa eklenir. Boş ya da 0 olan satırda ve dosyada olmayan ürünlerde stok değişmez.',
     )
+  } else if (columns.includes('depot')) {
+    notices.push('Ambar sütunu okunmadı: dosyada Gelen Miktar yok, stok değişmez.')
   }
   // PRC-14, DAT-28: kural eskiden tersiydi (boş hücre değeri silerdi). Söylenmezse
   // kullanıcı dosyadaki boş hücreyle bir değeri silmeye çalışıp sessizce başarısız olur.
@@ -652,6 +692,11 @@ function evaluateRow(raw: RawRow, file: ParsedFile, ctx: RowContext): PreviewRow
       push('receiptQty', 'Bu ürün adetle sayılıyor; gelen miktar tam sayı olmalı')
     }
     if (existingProduct?.archived) push('receiptQty', 'Ürün arşivlenmiş; stok eklenmez')
+    // Satırın deposu (PRD-26 ortak kural): dolu hücre o depo; boş hücre işletmenin kuralı.
+    const depot = depotNameOf(raw.cells.depot)
+    const depotIssue = depot === '' ? undefined : depotNameIssue(depot)
+    if (depotIssue) push('depot', depotIssue)
+    else if (depot !== '') data.depot = depot
   }
 
   // Şema doğrulaması: kayıt sırasında patlayacak her şey burada da patlasın.
@@ -994,8 +1039,18 @@ export interface RowOutcome {
   opening?: { outcome: ImportOpeningOutcome; message?: string }
 }
 
-/** Onayda satır verisine yazılan hedef depo (PRD-26); deposuz işletmede yok. */
-export type ReceiptRowData = ParsedRow & { receiptDepotId?: string }
+/**
+ * Mal kabulü satırının önizlemede kurulan depo planı (PRD-26 ortak kural):
+ * `depotId` mevcut depo (ya da onayda açılıp yazılan), `depotKey`/`depotName`
+ * onayda açılacak depo, `receiptSkip` depo belirlenemedi (stok eklenmiyor).
+ * Hiçbiri yoksa deposuz işletme: stok atanmamış (DAT-23).
+ */
+export type ReceiptRowData = ParsedRow & {
+  depotId?: string
+  depotKey?: string
+  depotName?: string
+  receiptSkip?: boolean
+}
 
 /**
  * Mal kabulü hareketinin idempotency anahtarı: UUID v5, ad `aktarım:satır`.
@@ -1037,6 +1092,8 @@ export interface ApplyRowOptions extends Omit<ImportOptions, 'priceUpdates'> {
    * nesne ya da başka kaydın onayı fiyatı kapalı bırakıyor.
    */
   priceGrant?: RunPriceGrant
+  /** Fiyat geçmişinin kaynağı; Envanteri Güncelle `INVENTORY_IMPORT` veriyor (PRD-26). */
+  priceChangeSource?: 'PRODUCT_IMPORT' | 'INVENTORY_IMPORT'
 }
 
 /**
@@ -1054,6 +1111,31 @@ export async function applyRow(
   options: ApplyRowOptions = {},
 ): Promise<RowOutcome> {
   const data = row.data!
+  const step = await applyProductStep(actor, row, options)
+  if ('failed' in step) return step.failed
+  const { productId } = step
+
+  if (data.receiptQty !== undefined) {
+    return { status: 'DONE', productId, opening: await writeReceipt(actor, row, productId, options) }
+  }
+  // Yalnız yeni sürümden önce başlamış kayıtların satırları (PRD-26, K1).
+  if (!row.opening) return { status: 'DONE', productId }
+  return { status: 'DONE', productId, opening: await writeOpening(actor, row, row.opening, productId, options) }
+}
+
+/**
+ * SATIRIN ÜRÜN ADIMI: yeni ürün ya da güncelleme ve barkod. Ürün aktarımı ve
+ * Envanteri Güncelle (PRD-26, Dilim 2) aynı adımı kullanıyor: fiyat seçenekleri
+ * yalnız kira onayından, kira kontrolü ve sürüm şartı aynı; ikinci bir kopya
+ * bir gün ayrışırdı. Kira kaybını dışarı atıyor (satır başlamadı); diğer
+ * hatalarda satırın sonucunu döndürüyor.
+ */
+export async function applyProductStep(
+  actor: Actor,
+  row: PreviewRow,
+  options: ApplyRowOptions = {},
+): Promise<{ productId: string } | { failed: RowOutcome }> {
+  const data = row.data!
   // Fiyat geçmişinde kaynak "ürün aktarımı" ve aktarım kaydı (T224); fiyat ve
   // geçmiş satırı `insertProduct`/`patchProduct`'ın tek transaction'ında.
   // Kayıtlı aktarımda ürün yazımı kiraya bağlı (`leaseGuard`): iptal edilmiş
@@ -1065,7 +1147,7 @@ export async function applyRow(
   )
   const history = {
     db: options.db,
-    priceChangeSource: 'PRODUCT_IMPORT' as const,
+    priceChangeSource: options.priceChangeSource ?? ('PRODUCT_IMPORT' as const),
     ...(options.importRunId ? { priceChangeImportRunId: options.importRunId } : {}),
     ...(guard ? { guard } : {}),
   }
@@ -1087,7 +1169,7 @@ export async function applyRow(
       // değiştirmek toplu dosyayla yapılacak bir iş değil.
       if (data.barcode) {
         const failed = await attachOrExplain(actor, row, options)
-        if (failed) return failed
+        if (failed) return { failed }
       }
     }
   } catch (err) {
@@ -1101,15 +1183,9 @@ export async function applyRow(
       options.checkVersion &&
       err instanceof AppError &&
       (err.code === 'PRODUCT_CHANGED' || (row.action === 'create' && err.code === 'SKU_EXISTS'))
-    return { status: conflict ? 'CONFLICT' : 'FAILED', message: messageOf(err) }
+    return { failed: { status: conflict ? 'CONFLICT' : 'FAILED', message: messageOf(err) } }
   }
-
-  if (data.receiptQty !== undefined) {
-    return { status: 'DONE', productId, opening: await writeReceipt(actor, row, productId, options) }
-  }
-  // Yalnız yeni sürümden önce başlamış kayıtların satırları (PRD-26, K1).
-  if (!row.opening) return { status: 'DONE', productId }
-  return { status: 'DONE', productId, opening: await writeOpening(actor, row, row.opening, productId, options) }
+  return { productId }
 }
 
 /**
@@ -1138,6 +1214,10 @@ async function writeReceipt(
   const done = row.action === 'create' ? 'Ürün eklendi' : 'Ürün güncellendi'
   const data = row.data as ReceiptRowData
   const failed = (reason: string) => ({ outcome: 'FAILED' as const, message: `${done}; ${reason}. ${RECEIPT_RETRY_HINT}` })
+  // Depo belirlenemedi (çok depo, boş Ambar): önizlemenin söylediği gibi stok eklenmiyor.
+  if (data.receiptSkip) {
+    return { outcome: 'SKIPPED', message: `${done}; stok eklenmedi: depo belirlenemedi (işletmede birden fazla depo var, Ambar hücresi boş). ${RECEIPT_RETRY_HINT}` }
+  }
   if (!options.importRunId) {
     return failed(`stok eklenmedi: ${messageOf(new AppError('IMPORT_RECEIPT_REQUIRES_RUN', 'no import run'))}`)
   }
@@ -1152,7 +1232,7 @@ async function writeReceipt(
         qty: data.receiptQty,
         reason: 'PURCHASE',
         ...(unitPrice !== null ? { unitPrice } : {}),
-        ...(data.receiptDepotId ? { depotId: data.receiptDepotId } : {}),
+        ...(data.depotId ? { depotId: data.depotId } : {}),
         note: RECEIPT_NOTE,
         clientCreatedAt: new Date().toISOString(),
       },

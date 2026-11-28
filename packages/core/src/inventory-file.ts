@@ -8,12 +8,13 @@ import { HEADER_SCAN_ROWS, findHeaderRow, headerKey, readSheet } from './sheet'
  *
  * Gerçek işletme dosyası bir ERP envanter raporu: Malzeme Türü, Malzeme Kodu,
  * Malzeme Açıklaması, Ambar, Envanter Miktarı, Birim, Ortalama Değer, Envanter
- * Tutarı, Envanter Tutarı (RD). Yalnız beş sütun okunuyor.
+ * Tutarı, Envanter Tutarı (RD). Envanteri Güncelle (PRD-26) ayrıca ürün
+ * alanlarını ve açık adlı Alış/Satış Fiyatı sütunlarını okuyor.
  *
- * FİYAT VE TUTAR SÜTUNLARI SUNUCUYA GİTMİYOR. "Ortalama Değer" ortalama birim
- * maliyet, alış fiyatı değil (PRC-12); okunup taşınsaydı bir gün yanlış alana
- * yazılabilirdi. Okunmayan sütunların yalnız BAŞLIKLARI ekranda gösterilmek
- * için gidiyor, değerleri değil.
+ * ORTALAMA DEĞER VE TUTAR SÜTUNLARI SUNUCUYA GİTMİYOR. "Ortalama Değer" ortalama
+ * birim maliyet, alış fiyatı değil (PRC-12); okunup taşınsaydı bir gün yanlış
+ * alana yazılabilirdi. Okunmayan sütunların yalnız BAŞLIKLARI ekranda
+ * gösterilmek için gidiyor, değerleri değil.
  *
  * Ürün aktarımındaki gibi TARAYICIDA çalışıyor (`product-file.ts`): veritabanına
  * ve Node'a bağımlı hiçbir şey import edilmiyor. Sunucu bu satırlara güvenmiyor;
@@ -21,13 +22,30 @@ import { HEADER_SCAN_ROWS, findHeaderRow, headerKey, readSheet } from './sheet'
  * ============================================================================
  */
 
-export type InventoryField = 'sku' | 'name' | 'depot' | 'qty' | 'unit'
+/**
+ * Ürün alanlarının adları ürün aktarımıyla AYNI (`product-file.ts`): Envanteri
+ * Güncelle ürün ve fiyat adımında ürün aktarımının kurallarını kullanıyor
+ * (PRD-26, Dilim 2; `previewImport`).
+ */
+export type InventoryField =
+  | 'sku'
+  | 'name'
+  | 'depot'
+  | 'qty'
+  | 'unit'
+  | 'category'
+  | 'brand'
+  | 'imageUrl'
+  | 'minStock'
+  | 'purchasePrice'
+  | 'salePrice'
 
 /**
  * Başlık eşlemesi (`normalizeHeader` hâlleri). Yalnız açık adlar: miktar
  * yalnız "Envanter Miktarı". "Miktar" ya da "Stok" eklenseydi, ürün
  * aktarımının stok raporundaki mevcut stok sütunu envanter sanılabilirdi
- * (DAT-18'in nedeni).
+ * (DAT-18'in nedeni). Fiyat yalnız "Alış Fiyatı" / "Satış Fiyatı" (PRC-16
+ * K2-A): "Ortalama Değer" ve "Envanter Tutarı" fiyat değil, okunmuyor.
  */
 const INVENTORY_ALIASES: Record<InventoryField, string[]> = {
   sku: ['malzeme kodu', 'stok kodu', 'urun kodu'],
@@ -35,15 +53,35 @@ const INVENTORY_ALIASES: Record<InventoryField, string[]> = {
   depot: ['ambar', 'ambar adi', 'depo', 'depo adi'],
   qty: ['envanter miktari'],
   unit: ['birim'],
+  category: ['kategori'],
+  brand: ['marka'],
+  imageUrl: ['gorsel', 'gorsel url', 'gorsel adresi', 'resim url'],
+  minStock: ['kritik seviye', 'kritik stok', 'min stok', 'minimum stok'],
+  purchasePrice: ['alis fiyati'],
+  salePrice: ['satis fiyati'],
 }
 
 export const INVENTORY_FIELDS = Object.keys(INVENTORY_ALIASES) as InventoryField[]
 
+/** Ürünün alanları (stok ve depo dışında): ürün adımında okunuyor. */
+export const INVENTORY_PRODUCT_FIELDS: readonly InventoryField[] = [
+  'name',
+  'unit',
+  'category',
+  'brand',
+  'imageUrl',
+  'minStock',
+  'purchasePrice',
+  'salePrice',
+]
+
 /**
- * Her satırda gereken sütunlar. Ad ve birim yalnız YENİ ürün satırında
- * gerekiyor; o kural satır bazında (önizlemede).
+ * Her satırda gereken sütun: yalnız Malzeme Kodu (PRD-26). Envanter Miktarı ve
+ * Ambar isteğe bağlı: stok sütunu olmayan dosya ürün bilgisini ve fiyatı
+ * güncelliyor; Ambar yoksa satırın deposu ortak kuraldan (`depot-keys.ts`). Ad ve
+ * birim yalnız YENİ ürün satırında gerekiyor; o kural satır bazında.
  */
-export const INVENTORY_REQUIRED_FIELDS: readonly InventoryField[] = ['sku', 'qty', 'depot']
+export const INVENTORY_REQUIRED_FIELDS: readonly InventoryField[] = ['sku']
 
 /** Kullanıcının dosyada arayacağı sütun adları. */
 export const INVENTORY_COLUMN_LABELS: Record<InventoryField, string> = {
@@ -52,6 +90,12 @@ export const INVENTORY_COLUMN_LABELS: Record<InventoryField, string> = {
   depot: 'Ambar (Depo)',
   qty: 'Envanter Miktarı',
   unit: 'Birim',
+  category: 'Kategori',
+  brand: 'Marka',
+  imageUrl: 'Görsel URL',
+  minStock: 'Kritik Seviye',
+  purchasePrice: 'Alış Fiyatı',
+  salePrice: 'Satış Fiyatı',
 }
 
 /** Okunmayan başlık listesinin sınırları; sunucu da aynılarını uyguluyor. */
@@ -106,7 +150,14 @@ export async function parseInventoryFile(
   }
 
   const matrix = await readSheet(data, fileName)
-  const header = findHeaderRow(matrix, (row, strict) => mapInventoryColumns(row, strict).missing.length)
+  // Tek zorunlu sütun (Malzeme Kodu) varken kodsuz her satır "1 eksik"le eşitleniyor
+  // ve ilk satır (rapor başlığı) en yakın başlık sayılıyordu. Eksik sayısı önce gelir;
+  // eşitlikte tanınan sütunu çok olan satır kazanır. Skor eksik varken hep > 0 kalır,
+  // yani yalnız eksiksiz satır başlık sayılır.
+  const header = findHeaderRow(matrix, (row, strict) => {
+    const { missing, found } = mapInventoryColumns(row, strict)
+    return missing.length === 0 ? 0 : missing.length * 1000 - Object.keys(found).length
+  })
   if (!header.row) {
     throw new AppError('IMPORT_NO_HEADER', 'file has no header row', { scanned: HEADER_SCAN_ROWS })
   }

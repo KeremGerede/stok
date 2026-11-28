@@ -10,8 +10,11 @@ yönlendiriliyor) · **Çalışma branch'i:** `development` · **Kararlı dal:**
 T249 Dilim 1–4 (`bfdde11`, `ea568e3`, `5cf4b3f`, `1b70fac`; CI #143 yeşil), T204 (`5d64af7`),
 T224 Dilim 1–3 (`94dee2e`, `839d680`, `39b0391`; CI #152 yeşil), `PRD-26` Dilim 0 (T254,
 `0de4558`; CI #154 yeşil) ve belge senkronu commit'leri; `main` PR'ı ayrı onay bekliyor.
-**Çalışma ağacında commit'lenmemiş iş:** `PRD-26` Dilim 1 (Mal Kabul çekirdeği); BUILD bitti,
-yerel kapılar yeşil, commit onayı bekliyor; kanıt TODOS T224'te. Dal modeli `OPS-13`: `master` fast-forward ile ilerletilip `main` olarak yeniden
+**Test kapsamı kararı (2026-11-28):** geliştirme dilimlerinde 20.000 satırlık performans testi
+yok; ölçüm en fazla 2.000 satır, gereksiz tekrar yok; büyük veri testleri yayın öncesi (T235).
+`PRD-26` Dilim 1 (Mal Kabul çekirdeği) `4451283`, CI #155 yeşil.
+**Çalışma ağacında commit'lenmemiş iş:** `PRD-26` Dilim 2 (Envanteri Güncelle ve ortak depo kuralı),
+BUILD bitti, commit onayı bekliyor; durum TODOS T224'te. Dal modeli `OPS-13`: `master` fast-forward ile ilerletilip `main` olarak yeniden
 adlandırıldı; `development` → `main` PR'ları merge commit ile birleşir. Ruleset'ler: `main` PR, üç zorunlu CI işi, silme ve force-push yasağı; `development`
 silme ve force-push yasağı; `backup/*` silme ve force-push yasağı. Yedek dallar
 `backup/master-pre-migration` (`dac05ff`) ve `backup/development-pre-migration` (`5199069`).
@@ -236,10 +239,11 @@ bekleyen yok. Çok depo ve Envanteri Güncelle (F-15) manuel kabul testinde kabu
 - **Dosya aktarımının sadeleştirilmesi (`PRD-26`, T224)**: iki işlem türü (Mal Kabul, Envanteri
   Güncelle), tek ekran. Dilim 0 (`createMovement` kira kontrolü, T254) `0de4558`, CI #154
   (1.562/1.562 test, E2E 57/57). Dilim 1 (Mal Kabul çekirdeği: Gelen Miktar mevcut stoğa
-  `PURCHASE` olarak, hedef depo, aynı içerik onayı; dosyadan devir yok) çalışma ağacında, commit
-  bekliyor: yerelde 1.548/1.549 test (yalnız T207), E2E 56/56. Bugünkü ekran hedef depo ve aynı
-  içerik onayı gönderemiyor (Dilim 3). Dilim 2 (Envanteri Güncelle), Dilim 3 (tek ekran) ve Dilim 4
-  (belgeler) başlamadı.
+  `PURCHASE` olarak, aynı içerik onayı; dosyadan devir yok) `4451283`, CI #155 (1.549/1.549 test,
+  E2E 56/56). Dilim 2 (Envanteri Güncelle çekirdeği: stok sütunu isteğe bağlı, ürün bilgisi ve
+  seçilen fiyatlar; genel hedef depo seçimi kalktı, iki tür ortak satır depo kuralını kullanıyor)
+  çalışma ağacında; BUILD bitti, commit onayı bekliyor (kanıt TODOS T224). Ekranda fiyat kutuları
+  yok (Dilim 3). Dilim 3 (tek ekran) ve Dilim 4 (belgeler) başlamadı.
 - **Ürün görseli**: yalnız URL; yükleme yok (T136).
 - **Kritik stok**: yalnız e-posta, push yok.
 - **Konum yönetimi**: arayüz yok.

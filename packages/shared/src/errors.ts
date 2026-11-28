@@ -385,13 +385,6 @@ export const ERROR_CODES = {
     tr: (d) =>
       `Bu dosyanın içeriği daha önce mal kabul olarak uygulandı ("${d.fileName ?? '—'}"). Yeniden uygulanırsa miktarlar mevcut stoğa ikinci kez eklenir. Yeni bir teslimatsa onaylayarak devam edin.`,
   },
-  IMPORT_RECEIPT_DEPOT_LOCKED: {
-    http: 409,
-    retryable: false,
-    // PRD-26: hedef depo onayda sabitleniyor. Aktarım sürerken değişseydi
-    // dosyanın bir kısmı bir depoya, kalanı başka depoya eklenirdi.
-    tr: () => 'Aktarım başladı; hedef depo artık değiştirilemez.',
-  },
   IMPORT_RECEIPT_REQUIRES_RUN: {
     http: 400,
     retryable: false,

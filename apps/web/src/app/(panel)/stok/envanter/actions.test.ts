@@ -80,7 +80,8 @@ describe('envanter eylemleri', () => {
       `${sku};Eylem Kalemi;Eylem Şube;20;AD;12,50`,
       `${sku}-B;Boş Miktarlı;Eylem Merkez;;AD;1`,
     ])
-    expect(preview.counts).toMatchObject({ newProducts: 1, create: 2, error: 1, increase: 2 })
+    // PRD-26 Dilim 2, K4: boş miktar hata değil; stok değişmez, yeni ürün yine açılır.
+    expect(preview.counts).toMatchObject({ newProducts: 2, create: 3, error: 0, emptyQty: 1, increase: 2 })
     expect(preview.depots).toEqual([
       { name: 'Eylem Merkez', isNew: true },
       { name: 'Eylem Şube', isNew: true },
@@ -88,9 +89,9 @@ describe('envanter eylemleri', () => {
     expect(preview.notices.join(' ')).toContain('Ortalama Değer')
 
     const progress = await drain(runId)
-    expect(progress).toMatchObject({ status: 'DONE', rows: { created: 2, invalid: 1 } })
+    expect(progress).toMatchObject({ status: 'DONE', rows: { created: 3, invalid: 0 } })
     const report = unwrap(await inventoryReportAction(runId))
-    expect(report.map((r) => r.rowNumber)).toEqual([4])
+    expect(report.map((r) => r.rowNumber)).toEqual([])
 
     const [product] = await admin.client<{ purchase: string | null; sale: string | null }[]>`
       SELECT purchase_price::text AS purchase, sale_price::text AS sale FROM products

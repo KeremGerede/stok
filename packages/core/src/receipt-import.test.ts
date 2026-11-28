@@ -38,8 +38,9 @@ import { TEST_DB_NAME } from './test/db-name'
  *     seçimle; Açılış Stoğu okunmuyor ve yönlendiriliyor
  *   - hücre: boş ve 0 stok değiştirmiyor; eksi, belirsiz, kesirli adet, arşiv hata
  *   - stok: seçilen depoya ekleniyor, diğer depolar ve dosyada olmayan ürün değişmiyor
- *   - hedef depo: kiracı içinde, çok depoda zorunlu, tek depoda sabit, başladıktan
- *     sonra değişmiyor
+ *   - depo (ortak kural, genel hedef depo seçimi yok): Ambar dolu satır o depoya,
+ *     yeni ad onayda açılıyor; boş Ambar deposuzda atanmamış, tek depoda o depo,
+ *     çok depoda stok değişmiyor ve bildiriliyor; kiracı içinde
  *   - tekrar: aynı içerik açık onaysız başlamıyor; teknik tekrar ikinci hareket yazmıyor
  *   - fiyat ve değer: panel değeri = Σ stok × güncel alış fiyatı
  *   - kısmi uygulama: ürün yazıldıktan sonra kira kaybı rapor ve veride aynı
@@ -92,6 +93,8 @@ afterAll(async () => {
 
 const uniq = (p: string) => `${p}${randomUUID().slice(0, 8)}`
 const HEADER = 'Stok Kodu;Ürün Adı;Birim;Alış Fiyatı;Gelen Miktar'
+/** Ambar sütunlu dosya (PRD-26 ortak depo kuralı): çok depolu işletmede satırın deposu. */
+const HEADER_D = 'Stok Kodu;Ürün Adı;Birim;Alış Fiyatı;Ambar;Gelen Miktar'
 
 async function parse(lines: string[], receiptQtyHeader?: string) {
   return parseProductFile(Buffer.from(lines.join('\n'), 'utf8'), 'gelen.csv', receiptQtyHeader ? { receiptQtyHeader } : {})
@@ -263,8 +266,8 @@ describe('sütun ve hücre kuralları (önizleme, hiçbir şey yazmıyor)', () =
   })
 })
 
-describe('stok seçilen depoya ekleniyor', () => {
-  it('Depo A = 10, Depo B = 20; dosyada 5 → Depo A = 15, Depo B = 20; dosyada olmayan ürün değişmiyor', async () => {
+describe('stok satırın deposuna ekleniyor (ortak depo kuralı)', () => {
+  it('Depo A = 10, Depo B = 20; dosyada Ambar = Depo A, 5 → Depo A = 15, Depo B = 20; dosyada olmayan ürün değişmiyor', async () => {
     const sku = uniq('MK-')
     const untouched = uniq('MK-')
     const p = await createProduct(boss, { sku, name: 'Mevcut', purchasePrice: 4 }, opts)
@@ -273,9 +276,9 @@ describe('stok seçilen depoya ekleniyor', () => {
     await seedStock(boss, p.productId, 20, depotB)
     await seedStock(boss, u.productId, 7, depotA)
 
-    const { runId, preview } = await upload(boss, [HEADER, `${sku};Mevcut;Adet;4;5`])
-    expect(preview.receipt).toEqual({ rows: 1, emptyRows: 0, depot: { kind: 'multi' } })
-    const progress = await run(boss, runId, { targetDepotId: depotA })
+    const { runId, preview } = await upload(boss, [HEADER_D, `${sku};Mevcut;Adet;4;Depo A;5`])
+    expect(preview.receipt).toEqual({ rows: 1, emptyRows: 0, noDepotRows: 0, depots: [{ name: 'Depo A', isNew: false }] })
+    const progress = await run(boss, runId)
 
     expect(progress).toMatchObject({ status: 'DONE', rows: { updated: 1 }, openings: { written: 1, failed: 0 }, receipt: true })
     expect(await qtyIn(multi, sku, depotA)).toBe(15)
@@ -286,13 +289,18 @@ describe('stok seçilen depoya ekleniyor', () => {
     expect(await checkStockInvariant(multi.tenantId, opts)).toEqual([])
   })
 
-  it('yeni ürün açılıyor ve stoğu seçilen depoya giriyor; boş ve 0 satırda hareket yok', async () => {
+  it('yeni ürün açılıyor ve stoğu satırın deposuna giriyor; boş ve 0 satırda hareket yok', async () => {
     const created = uniq('YN-')
     const empty = uniq('YN-')
     const zero = uniq('YN-')
-    const { runId, preview } = await upload(boss, [HEADER, `${created};Yeni;Adet;3;6`, `${empty};Boş;Adet;3;`, `${zero};Sıfır;Adet;3;0`])
-    expect(preview.receipt).toMatchObject({ rows: 1, emptyRows: 2 })
-    const progress = await run(boss, runId, { targetDepotId: depotB })
+    const { runId, preview } = await upload(boss, [
+      HEADER_D,
+      `${created};Yeni;Adet;3;Depo B;6`,
+      `${empty};Boş;Adet;3;;`,
+      `${zero};Sıfır;Adet;3;;0`,
+    ])
+    expect(preview.receipt).toMatchObject({ rows: 1, emptyRows: 2, noDepotRows: 0 })
+    const progress = await run(boss, runId)
 
     expect(progress).toMatchObject({ rows: { created: 3 }, openings: { written: 1 } })
     expect(await qtyIn(multi, created, depotB)).toBe(6)
@@ -300,7 +308,37 @@ describe('stok seçilen depoya ekleniyor', () => {
     expect(await receipts(multi, zero)).toEqual([])
   })
 
-  it('Gelen Miktar sütunu olmayan dosya yalnız ürünü güncelliyor; depo seçimi gerekmiyor', async () => {
+  it('çok depolu işletmede Ambar boşsa stok değişmiyor, önizleme bildiriyor; ürün yine güncelleniyor', async () => {
+    const sku = uniq('ND-')
+    const p = await createProduct(boss, { sku, name: 'Eski Ad', purchasePrice: 4 }, opts)
+    await seedStock(boss, p.productId, 10, depotA)
+    const { runId, preview } = await upload(boss, [HEADER_D, `${sku};Yeni Ad;Adet;;;5`])
+    expect(preview.receipt).toMatchObject({ rows: 0, noDepotRows: 1, depots: [] })
+    expect(preview.warnings).toEqual([expect.objectContaining({ sku, message: expect.stringContaining('Depo belirlenemedi') })])
+    const progress = await run(boss, runId)
+
+    expect(progress).toMatchObject({ status: 'DONE', rows: { updated: 1 }, openings: { written: 0, skipped: 1 } })
+    expect(await qtyIn(multi, sku, depotA)).toBe(10)
+    expect(await receipts(multi, sku)).toHaveLength(1) // yalnız tohum hareketi
+    const [row] = await admin.client<{ name: string }[]>`SELECT name FROM products WHERE id = ${p.productId}`
+    expect(row!.name).toBe('Yeni Ad')
+    const [line] = await importRunReport(boss, runId, opts)
+    expect(line).toMatchObject({ sku, message: expect.stringContaining('depo belirlenemedi') })
+  })
+
+  it('dosyadaki yeni depo adı onayda açılıyor (Y1) ve önizlemede "yeni" görünüyor', async () => {
+    const sku = uniq('YD-')
+    const name = `Yeni Depo ${randomUUID().slice(0, 6)}`
+    const { runId, preview } = await upload(boss, [HEADER_D, `${sku};Yeni Depolu;Adet;1;${name};3`])
+    expect(preview.receipt?.depots).toEqual([{ name, isNew: true }])
+    const before = await admin.client`SELECT 1 FROM depots WHERE tenant_id = ${multi.tenantId} AND name = ${name}`
+    expect(before).toHaveLength(0)
+    await run(boss, runId)
+    const [d] = await admin.client<{ id: string }[]>`SELECT id FROM depots WHERE tenant_id = ${multi.tenantId} AND name = ${name}`
+    expect(await qtyIn(multi, sku, d!.id)).toBe(3)
+  })
+
+  it('Gelen Miktar sütunu olmayan dosya yalnız ürünü güncelliyor; depo gerekmiyor', async () => {
     const sku = uniq('SZ-')
     await createProduct(boss, { sku, name: 'Eski' }, opts)
     const { runId, preview } = await upload(boss, ['Stok Kodu;Ürün Adı', `${sku};Yeni`])
@@ -310,11 +348,11 @@ describe('stok seçilen depoya ekleniyor', () => {
     expect(await receipts(multi, sku)).toEqual([])
   })
 
-  it('tek depolu işletmede depo sabitleniyor: aktarım sürerken açılan ikinci depo kalan satırları düşürmüyor', async () => {
+  it('tek depolu işletmede boş Ambar o depoya (Y2); aktarım sürerken açılan ikinci depo kalan satırları düşürmüyor', async () => {
     const a = uniq('TD-')
     const b = uniq('TD-')
     const { runId, preview } = await upload(singleBoss, [HEADER, `${a};Bir;Adet;1;2`, `${b};İki;Adet;1;3`])
-    expect(preview.receipt?.depot).toEqual({ kind: 'single', name: 'Tek Depo' })
+    expect(preview.receipt?.depots).toEqual([{ name: 'Tek Depo', isNew: false }])
     await beginImportRun(singleBoss, runId, {}, opts)
     await processImportChunk(singleBoss, runId, { ...opts, maxRows: 1 })
     await depot(single, 'Sonradan Açılan')
@@ -325,32 +363,53 @@ describe('stok seçilen depoya ekleniyor', () => {
     expect(await qtyIn(single, b, singleDepot)).toBe(3)
   })
 
-  it('deposuz işletmede stok depoya atanmamış (DAT-23)', async () => {
+  it('deposuz işletmede boş Ambar: stok depoya atanmamış (DAT-23, Y2)', async () => {
     const sku = uniq('DZ-')
     const { runId, preview } = await upload(plainBoss, [HEADER, `${sku};Deposuz;Adet;1;4`])
-    expect(preview.receipt?.depot).toEqual({ kind: 'none' })
+    expect(preview.receipt).toMatchObject({ rows: 1, noDepotRows: 0, depots: [] })
     await run(plainBoss, runId)
     expect(await qtyIn(plain, sku, null)).toBe(4)
   })
+
+  it('kural dosyanın açacağı depoları da sayıyor: deposuz işletmede tek yeni depo boş Ambar satırını da alıyor, iki yeni depo almıyor', async () => {
+    const t = await seedTestTenant(admin.db, `mal-kabul-yeni-${randomUUID().slice(0, 6)}`, [])
+    const actor: Actor = { tenantId: t.tenantId, userId: t.adminUserId, role: 'ADMIN' }
+    const one = await upload(actor, [HEADER_D, 'YD-1;Bir;Adet;1;İlk Depo;2', 'YD-2;İki;Adet;1;;3'])
+    expect(one.preview.receipt).toMatchObject({ rows: 2, noDepotRows: 0, depots: [{ name: 'İlk Depo', isNew: true }] })
+    await run(actor, one.runId)
+    const [d] = await admin.client<{ id: string }[]>`SELECT id FROM depots WHERE tenant_id = ${t.tenantId}`
+    expect(await qtyIn(t, 'YD-1', d!.id)).toBe(2)
+    expect(await qtyIn(t, 'YD-2', d!.id)).toBe(3)
+
+    // İşletmede artık bir depo var; dosya ikinci bir depo açıyor: boş Ambar satırı belirsiz.
+    const two = await upload(actor, [HEADER_D, 'YD-3;Üç;Adet;1;İkinci Depo;2', 'YD-4;Dört;Adet;1;;3'])
+    expect(two.preview.receipt).toMatchObject({ rows: 1, noDepotRows: 1 })
+    await run(actor, two.runId)
+    expect(await admin.client`SELECT 1 FROM stock_movements m JOIN products p ON p.id = m.product_id WHERE p.tenant_id = ${t.tenantId} AND p.sku = 'YD-4'`).toHaveLength(0)
+    expect(await checkStockInvariant(t.tenantId, opts)).toEqual([])
+  })
 })
 
-describe('hedef depo: kiracı izolasyonu ve sabitlik', () => {
-  it('başka kiracının deposu onayda NOT_FOUND; aktarım başlamıyor, hiçbir şey yazılmıyor', async () => {
+describe('depo: kiracı izolasyonu', () => {
+  it('başka kiracıdaki aynı adlı depo kullanılmıyor: bu kiracıda yeni depo açılıyor, yabancı depo değişmiyor', async () => {
     const sku = uniq('KI-')
-    const { runId } = await upload(boss, [HEADER, `${sku};Kiracı;Adet;1;5`])
-    expect(await code(beginImportRun(boss, runId, { targetDepotId: foreignDepot }, opts))).toBe('NOT_FOUND')
-    expect(await code(beginImportRun(boss, runId, { targetDepotId: randomUUID() }, opts))).toBe('NOT_FOUND')
-    const [r] = await admin.client<{ status: string }[]>`SELECT status FROM import_runs WHERE id = ${runId}`
-    expect(r!.status).toBe('PREVIEWED')
-    expect(await admin.client`SELECT 1 FROM products WHERE tenant_id = ${multi.tenantId} AND sku = ${sku}`).toHaveLength(0)
+    const { runId, preview } = await upload(boss, [HEADER_D, `${sku};Kiracı;Adet;1;Yabancı Depo;5`])
+    expect(preview.receipt?.depots).toEqual([{ name: 'Yabancı Depo', isNew: true }])
+    await run(boss, runId)
+    const [own] = await admin.client<{ id: string }[]>`
+      SELECT id FROM depots WHERE tenant_id = ${multi.tenantId} AND name = 'Yabancı Depo'`
+    expect(own!.id).not.toBe(foreignDepot)
+    expect(await qtyIn(multi, sku, own!.id)).toBe(5)
+    const [n] = await admin.client<{ n: number }[]>`SELECT count(*)::int AS n FROM stock_movements WHERE depot_id = ${foreignDepot}`
+    expect(n!.n).toBe(0)
   })
 
   it('satır verisine yabancı depo yazılsa da kapı reddediyor: stok o depoya girmiyor, sonuç söylüyor', async () => {
     const sku = uniq('KI-')
-    const { runId } = await upload(boss, [HEADER, `${sku};Kurcalanmış;Adet;1;5`])
-    await beginImportRun(boss, runId, { targetDepotId: depotA }, opts)
+    const { runId } = await upload(boss, [HEADER_D, `${sku};Kurcalanmış;Adet;1;Depo A;5`])
+    await beginImportRun(boss, runId, {}, opts)
     await admin.client`
-      UPDATE import_run_rows SET data = data || jsonb_build_object('receiptDepotId', ${foreignDepot}::text)
+      UPDATE import_run_rows SET data = data || jsonb_build_object('depotId', ${foreignDepot}::text)
        WHERE run_id = ${runId}`
     const progress = await drain(boss, runId)
 
@@ -362,33 +421,24 @@ describe('hedef depo: kiracı izolasyonu ve sabitlik', () => {
     expect(line).toMatchObject({ column: 'Gelen Miktar', message: expect.stringContaining('stok eklenmedi') })
   })
 
-  it('başlamış aktarımın deposu değişmiyor: başka depo IMPORT_RECEIPT_DEPOT_LOCKED, aynı depo ilerleme', async () => {
-    const sku = uniq('KL-')
-    const { runId } = await upload(boss, [HEADER, `${sku};Kilitli;Adet;1;5`])
-    await beginImportRun(boss, runId, { targetDepotId: depotA }, opts)
-
-    expect(await code(beginImportRun(boss, runId, { targetDepotId: depotB }, opts))).toBe('IMPORT_RECEIPT_DEPOT_LOCKED')
-    expect((await beginImportRun(boss, runId, { targetDepotId: depotA }, opts)).status).toBe('RUNNING')
-    await drain(boss, runId)
-    expect(await qtyIn(multi, sku, depotA)).toBe(5)
-    expect(await qtyIn(multi, sku, depotB)).toBe(0)
+  it('genel hedef depo seçimi yok: onaya depo gönderilemiyor', async () => {
+    const { runId } = await upload(boss, [HEADER_D, `${uniq('KL-')};Seçimsiz;Adet;1;Depo A;5`])
+    expect(await code(beginImportRun(boss, runId, { targetDepotId: depotB }, opts))).toBe('VALIDATION_FAILED')
   })
 })
 
 describe('tekrar', () => {
   it('aynı içerik açık onaysız başlamıyor; onayla yeniden eklenir; sayı yazımı ve depo farkı aynı içerik', async () => {
     const sku = uniq('TK-')
-    await run(boss, (await upload(boss, [HEADER, `${sku};Tekrar;Adet;1;5`])).runId, { targetDepotId: depotA })
+    await run(boss, (await upload(boss, [HEADER_D, `${sku};Tekrar;Adet;1;Depo A;5`])).runId)
 
-    // Aynı stok kodu ve miktar, farklı yazım ("5,000") ve fiyat: aynı mal kabulü içeriği (Dilim 1 PLAN kararı: depo dahil değil).
-    const second = await upload(boss, [HEADER, `${sku};Tekrar;Adet;9;5,000`])
+    // Aynı stok kodu ve miktar, farklı yazım ("5,000"), fiyat ve depo: aynı mal kabulü içeriği (Dilim 1 PLAN kararı: depo dahil değil).
+    const second = await upload(boss, [HEADER_D, `${sku};Tekrar;Adet;9;Depo B;5,000`])
     expect(second.preview.repeatOf).toMatchObject({ fileName: 'gelen.csv' })
-    expect(await code(beginImportRun(boss, second.runId, { targetDepotId: depotB }, opts))).toBe(
-      'IMPORT_RECEIPT_REPEAT_UNCONFIRMED',
-    )
+    expect(await code(beginImportRun(boss, second.runId, {}, opts))).toBe('IMPORT_RECEIPT_REPEAT_UNCONFIRMED')
     expect(await qtyIn(multi, sku, depotB)).toBe(0)
 
-    await run(boss, second.runId, { targetDepotId: depotB, confirmRepeat: true })
+    await run(boss, second.runId, { confirmRepeat: true })
     expect(await qtyIn(multi, sku, depotA)).toBe(5)
     expect(await qtyIn(multi, sku, depotB)).toBe(5)
   })
@@ -396,8 +446,8 @@ describe('tekrar', () => {
   it('teknik tekrar: aynı satır iki kez uygulanırsa ikinci hareket yazılmıyor (INV-6)', async () => {
     const sku = uniq('TT-')
     await createProduct(boss, { sku, name: 'Teknik' }, opts)
-    const { runId } = await upload(boss, [HEADER, `${sku};Teknik;Adet;;5`])
-    await beginImportRun(boss, runId, { targetDepotId: depotA }, opts)
+    const { runId } = await upload(boss, [HEADER_D, `${sku};Teknik;Adet;;Depo A;5`])
+    await beginImportRun(boss, runId, {}, opts)
     const token = randomUUID()
     await admin.client`UPDATE import_runs SET lease_token = ${token}, lease_until = now() + interval '5 minutes' WHERE id = ${runId}`
     const grant = issueRunPriceGrant(multi.tenantId, runId, 'PRODUCT', token, NO_PRICE_UPDATES)
@@ -429,8 +479,8 @@ describe('kısmen uygulanmış satır: veri ile rapor aynı', () => {
   it('ürün güncellendikten sonra aktarım kapandı: ürün yeni, stok eklenmedi, satır ve rapor bunu söylüyor', async () => {
     const sku = uniq('KS-')
     const p = await createProduct(boss, { sku, name: 'Eski Ad' }, opts)
-    const { runId } = await upload(boss, [HEADER, `${sku};Yeni Ad;Adet;;5`])
-    await beginImportRun(boss, runId, { targetDepotId: depotA }, opts)
+    const { runId } = await upload(boss, [HEADER_D, `${sku};Yeni Ad;Adet;;Depo A;5`])
+    await beginImportRun(boss, runId, {}, opts)
 
     // Ürün yazımının transaction'ında kayıt kapanıyor: ürün commit oluyor,
     // hareketin kira kontrolü kaydı CANCELLED buluyor (T254).
