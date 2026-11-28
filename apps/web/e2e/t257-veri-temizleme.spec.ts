@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { provisionTenant } from '@stok/db/provision'
+import { config as loadRootEnv } from 'dotenv'
 import { testAdminDb } from '@stok/db/testing'
 import { type Locator, type Page, expect, test } from '@playwright/test'
 
@@ -27,6 +28,10 @@ const CALISAN = { email: 'fatma@demirhirdavat.example', parola: 'calisan123' }
 let yonetici: { email: string; parola: string }
 
 test.beforeAll(async () => {
+  // Sahip bağlantısı kök `.env`'den: CI'ın "demo yolu" işinde değişken Playwright
+  // sürecine ortamdan gelmiyor, `pnpm demo` onu `.env`'e yazıyor. `dotenv` mevcut
+  // değişkenleri ezmiyor; izole koşunun verdiği adres geçerli kalıyor.
+  loadRootEnv({ path: '../../.env' })
   const name = new URL(process.env.MIGRATION_DATABASE_URL ?? '').pathname.slice(1)
   const admin = testAdminDb(name)
   try {
