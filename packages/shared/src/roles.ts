@@ -50,6 +50,8 @@ export const PERMISSIONS = [
   'count:approve',
   'supplier:read',
   'supplier:manage',
+  // T257, ADR-010: işletmenin bütün stok verisini siler (geri alınamaz). Yalnız yönetici.
+  'data:reset',
 ] as const
 
 export type Permission = (typeof PERMISSIONS)[number]
@@ -75,6 +77,7 @@ const ADMIN_PERMISSIONS: PermissionSet = {
   'count:approve': true,
   'supplier:read': true,
   'supplier:manage': true,
+  'data:reset': true,
 }
 
 const STAFF_PERMISSIONS: PermissionSet = {
@@ -107,6 +110,7 @@ const STAFF_PERMISSIONS: PermissionSet = {
   // bir sızıntı yolu olurdu.
   'supplier:read': false,
   'supplier:manage': false,
+  'data:reset': false, // işletmenin bütün stok verisini geri alınamaz biçimde siler
 }
 
 export const ROLE_PERMISSIONS = {

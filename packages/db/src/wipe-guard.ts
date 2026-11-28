@@ -175,14 +175,18 @@ export const APP_TABLES: readonly string[] = [
   'supplier_items',
   'supplier_price_changes',
   'suppliers',
+  'tenant_resets',
   'tenants',
   'users',
 ]
 
 /** Kümedeki veritabanları. `template0` bağlantı kabul etmiyor, incelenmiyor. */
 const KNOWN_DATABASES = ['postgres', 'stok', 'template0', 'template1']
-/** `docker-compose.yml`'nin süper kullanıcısı ve `db/init/01-roles.sql`'in rolü. */
-const KNOWN_ROLES = ['postgres', 'stok_app']
+/**
+ * `docker-compose.yml`'nin süper kullanıcısı, `db/init/01-roles.sql`'in rolü ve
+ * migration 0019'un girişsiz temizleme rolü (T257, ADR-010).
+ */
+const KNOWN_ROLES = ['postgres', 'stok_app', 'stok_reset']
 const KNOWN_TABLESPACES = ['pg_default', 'pg_global']
 /** İncelenen her veritabanı için izinli şemalar ve eklentiler. */
 const ALLOWED_OBJECTS: Record<string, { schemas: string[]; extensions: string[] }> = {

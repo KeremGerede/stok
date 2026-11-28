@@ -301,6 +301,7 @@ describe('T46.4 - uygulama rolü RLS atlayamaz', () => {
       'supplier_price_changes',
       'import_runs',
       'import_run_rows',
+      'tenant_resets',
       // Tenant'a bağlı değil ama politikası var: sadece sahip role açık,
       // uygulama rolüne hiçbir satır geçmiyor (T51).
       'auth_attempts',

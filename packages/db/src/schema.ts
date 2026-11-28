@@ -1010,6 +1010,40 @@ export const importRunRows = pgTable(
   ],
 )
 
+// ---------------------------------------------------------------------------
+// İŞLETME VERİSİ TEMİZLEME KAYDI (T257, ADR-010)
+//
+// Temizleme defteri de sildiği için "kim, ne zaman, ne kadar sildi" sorusunun
+// TEK kanıtı bu satır. APPEND-ONLY: yalnız temizleme fonksiyonu
+// (`tenant_reset_data`, rol `stok_reset`) yazar; `stok_app` yazamaz, değiştiremez,
+// silemez (migration 0019). Satır, işletme ve kullanıcı korunduğu için kalıcı.
+// ---------------------------------------------------------------------------
+
+export const tenantResets = pgTable(
+  'tenant_resets',
+  {
+    id: pk(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    resetBy: uuid('reset_by').notNull(),
+    /** Silinen satır sayıları, tablo başına; tedarikçi eşleşmesi çözülen kalem sayısı. */
+    counts: jsonb('counts').$type<Record<string, number>>().notNull(),
+    resetAt: timestamp('reset_at', { withTimezone: true })
+      .notNull()
+      .default(sql`clock_timestamp()`),
+  },
+  (t) => [
+    index('tenant_resets_tenant_idx').on(t.tenantId, t.resetAt.desc()),
+    // Kiracıyla birleşik: kayıt başka işletmenin kullanıcısına bağlanamaz.
+    foreignKey({
+      name: 'tenant_resets_reset_by_fk',
+      columns: [t.tenantId, t.resetBy],
+      foreignColumns: [users.tenantId, users.id],
+    }),
+  ],
+)
+
 export const schema = {
   tenants,
   users,
@@ -1024,4 +1058,5 @@ export const schema = {
   supplierPriceChanges,
   importRuns,
   importRunRows,
+  tenantResets,
 }

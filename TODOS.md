@@ -982,7 +982,8 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     değiştirmez. Migration, refactor ve performans ölçümü yok.
   - Kabul: A 10 + B 5 = 15; depolar ve atanmamış stok bir kez; hareketten sonra güncel; transfer
     toplamı değiştirmez; kiracı izolasyonu; mevcut panel bileşeni (`KpiCard`) ve sayaç sorgusu.
-  - Durum (2026-11-28): BUILD bitti, commit onayı bekliyor. Core `dashboardSummary().stockTotals`
+  - Durum (2026-11-28): `56a339e`, CI #159 yeşil (1.572/1.572 test, E2E 58/58); manuel kabul
+    bekliyor (aşağıda M1, M2). Core `dashboardSummary().stockTotals`
     (birime göre `SUM(current_stock.qty)`, arşiv hariç, `UNIT_VALUES` sırası); panel "Toplam stok"
     kartı (`KpiCard`): büyük sayı ilk birim (varsa adet), öteki birimler alt satırda; "Özet"
     ızgarası 2 → 3 (lg) → 5 (2xl) sütun.
@@ -1004,8 +1005,38 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - Kaynak: kullanıcı isteği, 2026-11-28 (Jira bağlayıcısı bu oturumda yok; durum yalnız burada).
 - [ ] **T257 (P2)** - web - **Tek butonla veri temizleme**
   - Neden: kullanıcı isteği; T256'dan sonraki iş (2026-11-28).
-  - Kapsam: henüz PLAN yok. Defter append-only (INV-1/2) ve kiracı izolasyonu (INV-4) kırmızı
-    çizgi; neyin temizleneceği, kimin yapabileceği ve geri dönüş PLAN'da karara bağlanacak.
+  - Kapsam (kullanıcı kararı 2026-11-28): K1-A fiziksel silme (INV-2/DAT-10'un tek istisnası,
+    `DAT-30`, ADR-010), K2 tedarikçiler kalır ve eşleşmeler çözülür, K3 `tenant_resets` kaydı, K4
+    işlenmekte olan aktarım varken ret, K5 konumlar silinir. Güvenlik ekleri: istisna taklit
+    edilemez (rol, oturum değişkeni değil), aynı işletmenin yazmaları sıralanır, öteki işletmeler
+    etkilenmez, SECURITY DEFINER yetkileri ve search_path doğrulanır, sunucuda yetki ve onay,
+    geri alınamazlık açıkça söylenir.
+  - Durum (2026-11-28): BUILD bitti, commit onayı bekliyor. Migration 0019 (`stok_reset` rolü,
+    `tenant_resets`, defter tetikleyicisi istisnası, `tenant_reset_data`); core `resetTenantData`,
+    izin `data:reset`; Ayarlar'da yalnız yöneticiye bölüm ve modal onay. Ayrıntı F-17, S23.
+    - Testler: `tenant-reset.test.ts` 14 (temizlik ve korunanlar, öteki işletme aynı, panel sıfır,
+      aynı stok koduyla yeniden kurulum; çalışan ve onaysız ret; RUNNING ret; commit edilmemiş ürün
+      ve hareket kalmıyor; bekleyen ürün oluşturma temizlikten sonra sıralanıyor, öteki işletme
+      beklemiyor; PREVIEWED aktarım RUNNING'e geçemiyor; onayın commit anıyla yarış; uygulama ve
+      sahip rolüyle DELETE reddi; bağlamsız çağrı; `tenant_resets` yazılamıyor; fonksiyon sahibi,
+      SECURITY DEFINER, search_path, ACL; rol bayrakları); web `ayarlar/actions.test.ts` 2; e2e
+      `t257-veri-temizleme` 2 (kendi açtığı işletmede: çalışan bölümü görmüyor; kutucuk
+      işaretlenmeden silme pasif, vazgeç siliyor değil, onayla silince panel sıfır); rol matrisi +1
+      satır; `rls.test.ts` politika listesi; `wipe-guard.ts` bilinen rol ve tablo listeleri.
+    - `dogrula` (yalnız `stok_test_core`): işletme satırı kilidi → 2 kırmızı; aktarım kaydı kilidi
+      → 1 (ilk denemede yeşil kaldı; onayın commit anıyla yarışan test eklendi, sonra kırmızı);
+      tetikleyici rol koşulu → 1; RUNNING reddi → 1; yetki → 1; sunucu onayı → 1. Geri konunca
+      14/14; dosyalar yedekle birebir aynı.
+    - Kritik diff incelemesi (commit öncesi) bulgusu ve düzeltmesi: `search_path`'te `pg_temp`
+      yazılı değildi; PostgreSQL tabloları önce oturumun geçici şemasında aradığı için `stok_app`
+      (TEMPORARY yetkisi var) aynı adlı geçici tabloyla kilidi atlatıp silmeyi yarım bırakabilirdi.
+      `pg_temp` sona eklendi; test eklendi (geçici `tenants`, `current_stock`, `products` ile çağrı
+      yine her şeyi siliyor). `dogrula`: `pg_temp` kaldırılınca 2 kırmızı; geri konunca 15/15.
+    - Kapılar: typecheck, lint (proje klasörleri), drift "No schema changes", web build yeşil;
+      `pnpm test` shared 109, db 327, core 953/954 (T207 zaman aşımı, 120 sn ile yeşil), web 198;
+      E2E izole DB'de (`stok_test_e2e_t257`, port 3100) 60/60. Performans ölçümü yapılmadı.
+    - Bulunan ve düzeltilen: `db:reset` kapısı (`wipe-guard.ts`) yeni rolü ve tabloyu tanımadığı
+      için reddediyordu (7 test kırmızı); listeler güncellendi.
   - Kaynak: kullanıcı isteği, 2026-11-28.
 - [ ] **T258 (P3)** - web - **Enter gerektirmeyen ürün arama (yazarken sonuç)**
   - Neden: arama bugün Enter ya da düğmeyle çalışıyor.

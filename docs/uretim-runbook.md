@@ -142,6 +142,13 @@ gunzip -c stok-<etiket>.tar.gz | docker load    # .env.production'da STOK_IMAGE_
   satır üretmiyor. İndeks oluşturma kısa bir yazma kilidi alır; tablolar küçük. Eski web imajı tabloyu kullanmıyor; geri dönüşte
   o süredeki fiyat değişiklikleri geçmişe girmez. Eski imajın 0017 şemasıyla açıldığı ayrıca
   ölçülmedi (beklenen: açılır, çünkü kod yeni tabloya hiç dokunmuyor). Geçmiş satırları silinmez.
+- **0019 (tüm verileri temizleme, T257, ADR-010):** küme düzeyinde NOLOGIN `stok_reset` rolünü açar
+  (`CREATE ROLE`: migration'ı çalıştıran rol superuser ya da CREATEROLE olmalı; Docker ve Lightsail'de
+  `postgres`), `tenant_resets` tablosunu ekler, defter tetikleyicisine tek DELETE istisnası ve
+  `tenant_reset_data` fonksiyonunu ekler. Mevcut satırlara dokunmaz. Eski web imajı fonksiyonu
+  çağırmaz; geri dönüşte yalnız ekran kaybolur. **Canlıda temizlik geri alınamaz:** yedekten yalnız
+  bütün veritabanı geri yüklenir, tek işletmenin verisi geri getirilemez; canlıda kullanmadan önce
+  güncel yedek alınmalı.
 
 ```bash
 cd /opt/citech/stok

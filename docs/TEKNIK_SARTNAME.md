@@ -51,6 +51,7 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
 | F-13 | İnternetten erişilebilir test ortamı | **Geliştiriliyor** (S1 imajı ve compose kodda; Lightsail staging/demo'da çalışıyor (kullanıcı bildirimi, `OPS-14`); sunucu `development` dalında, Git HEAD `f64e716`; çalışan imajın commit'i ve otomatik dağıtım yokluğu kanıtlanmadı) |
 | F-15 | Envanteri Güncelle: depo bazlı envanter dosyası ve tek dosyayla ilk kurulum | **Geliştiriliyor** (Dilim 1–4 kabul edildi 2026-11-03; T232 kabul edildi 2026-11-05; T223 ve T233 geliştirildi, manuel kabul bekliyor; kalan T221 rozeti; `PRD-26` Envanteri Güncelle ve tek ekran CI #157) |
 | F-16 | Excel ile kontrollü alış ve satış fiyatı güncellemesi ve fiyat geçmişi | **Uygulandı** (Dilim 1 fiyat geçmişi çekirdeği, CI #149; Dilim 2 ürün aktarımı çekirdeği, CI #150; Dilim 3 ürün aktarımı arayüzü, CI #152; Envanteri Güncelle `PRD-26`, CI #156–#157. Geçmiş ekranı ertelendi: T255) |
+| F-17 | Tüm verileri temizleme (işletme verisini sıfırlama) | **Geliştiriliyor** (T257 BUILD bitti, commit bekliyor; ADR-010) |
 
 ---
 
@@ -631,3 +632,29 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
   `price-import.test.ts`, eylemler `actions.test.ts`.
 - **Sınırlar:** eski fiyata dönüş ve saklama süresi yok; işletmeye özel şablon yok.
   Tehdit ve korumalar `SECURITY_MODEL` S7 ve S21.
+
+### F-17 — Tüm verileri temizleme (Geliştiriliyor: T257, commit bekliyor)
+- **İhtiyaç:** deneme verisiyle başlayan yönetici, işletmesinin stok verisini tek işlemle silip
+  aynı dosyalarla sıfırdan kurabilsin; kullanıcılar ve işletme kalsın.
+- **Kararlar:** `DAT-30` (INV-2 ve DAT-10'un tek istisnası), ADR-010; kullanıcı kararları K1-A
+  (fiziksel silme), K2 (tedarikçiler kalır, eşleşmeler çözülür), K3 (`tenant_resets` kaydı), K4
+  (işlenmekte olan aktarım varken ret), K5 (konumlar silinir).
+- **Akış:** Ayarlar → "Tüm verileri temizle" (yalnız `data:reset`, yönetici) → modal pencere:
+  silinecek ve korunacak veriler, "Bu işlem geri alınamaz" uyarısı, rapor indirme bağlantıları,
+  "Verileri silmek istediğinize emin misiniz?" ve varsayılan boş "Eminim…" kutucuğu; kutucuk
+  işaretlenmeden silme düğmesi pasif → `resetDataAction` → `resetTenantData` (`confirm: true`) →
+  `tenant_reset_data` (tek transaction) → panel.
+- **Silinen:** ürünler (kategori ürünün alanı), barkodlar, stok hareketleri ve projeksiyon, fiyat
+  geçmişi, aktarım kayıtları ve satırları, depolar, raf konumları. **Korunan:** işletme,
+  kullanıcılar, giriş sayacı, arka plan işleri, tedarikçiler ve katalogları, `tenant_resets`, öteki
+  işletmeler.
+- **Dosyalar:** `packages/db/migrations/0019_tenant_reset.sql`, `packages/db/src/schema.ts`
+  (`tenantResets`), `packages/core/src/tenant-reset.ts`, `packages/shared/src/roles.ts`, `errors.ts`;
+  `apps/web/src/app/(panel)/ayarlar/` (`reset-data.tsx`, `actions.ts`, `page.tsx`).
+- **Kabul kriterleri:** yetkisiz ve onaysız silme yok; kısmi silme yok (tek transaction); temizlik
+  sırasında başlamış yazma kalmıyor, sonradan gelen sıralanıyor; PREVIEWED aktarım RUNNING'e
+  geçemiyor; öteki işletmeler beklemiyor ve değişmiyor; temizlikten sonra panelde ürün, toplam
+  stok ve stok değeri sıfır; aynı stok koduyla yeniden kurulum çalışıyor. Kanıt
+  `tenant-reset.test.ts`, `ayarlar/actions.test.ts`, e2e `t257-veri-temizleme`.
+- **Sınırlar:** geri alınamaz (tek işletmeye özel geri yükleme yok); temizlik ekranda
+  listelenmiyor (`tenant_resets` yalnız veritabanında). Tehdit ve korumalar `SECURITY_MODEL` S23.

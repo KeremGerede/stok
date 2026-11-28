@@ -37,7 +37,9 @@ güncellenir. Yeni tehdit yeni ID alır; ID yeniden kullanılmaz.
 
 ### S3 — Hareket kaydının silinmesi ya da değiştirilmesi (kendi hatasını gizleme)
 - **Koruma:** `stock_movements` append-only: `stok_app`'ten UPDATE/DELETE geri
-  alınmış + her durumda istisna fırlatan trigger. Düzeltme ters hareketle.
+  alınmış + istisna fırlatan trigger. Düzeltme ters hareketle. Tek istisna bütün
+  işletme temizliği (S23, ADR-010): DELETE yalnız `stok_reset` rolüyle ve kendi kiracısında;
+  tek hareket silme ve UPDATE hiçbir rolde yok.
 - **Katman:** DB (migration 0002).
 - **Test:** `rls.test.ts` (T5: uygulama rolü ve sahip rolü UPDATE/DELETE edemez).
 - **Açık:** TRUNCATE trigger kapsamında değil; sahip rolü defteri TRUNCATE
@@ -468,6 +470,45 @@ güncellenir. Yeni tehdit yeni ID alır; ID yeniden kullanılmaz.
   - FK'ların genel kiracı-bileşik olmaması S1'in açığı olarak duruyor (T153).
 
 ---
+
+### S23 — Tüm verileri temizleme (T257, ADR-010)
+- **Tehdit:**
+  - Çalışanın ya da yetkisiz bir isteğin işletmenin bütün stok verisini silmesi; ekrandaki onayın
+    atlanması (istek elle gönderilir).
+  - Uygulama rolünün defter istisnasını taklit edip tek tek hareket silerek açığı gizlemesi (S3).
+  - Temizliğin başka işletmenin verisine ulaşması ya da başka işletmeleri kilitlemesi.
+  - Temizlik sürerken süren yazmaların silinen işletmeye eski veri bırakması; işlenmekte olan
+    aktarımın kalanının boş işletmeye yazılması.
+  - Defter silindiği için temizliğin izsiz kalması.
+- **Koruma:**
+  - Kapı `resetTenantData`: `data:reset` yalnız yönetici (`roles.ts`, rol matrisi); şema
+    `confirm: true` istiyor (`z.literal(true)`); aktör oturumdan, kullanıcı kimliği kayda yazılıyor.
+  - Silme tek SQL fonksiyonunda (`tenant_reset_data`, migration 0019): SECURITY DEFINER, sabit
+    `search_path = pg_catalog, public, pg_temp` (`pg_temp` sonda: geçici tabloyla gölgeleme yok), sahibi NOLOGIN `stok_reset` (superuser değil, BYPASSRLS yok,
+    `stok_app` üyesi değil), `EXECUTE` yalnız `stok_app`'te. Kiracı parametre değil,
+    `current_tenant_id()`; bağlamsız çağrı 42501. `stok_reset` FORCE RLS'e tabi, her DELETE kiracı
+    süzüyor.
+  - Defter tetikleyicisi DELETE'e yalnız `current_user = 'stok_reset'` ve kendi kiracısında izin
+    veriyor; `stok_app` `app.*` ayarı kursa da DELETE yetkisi yok (42501); sahip rolü yine 23001.
+  - Kilit sırası: işletmenin `tenants` satırı FOR UPDATE (FK denetiminin FOR KEY SHARE'iyle
+    çakışıyor: başlamış INSERT'ler önce bitip siliniyor, yenileri bekliyor); aktarım kayıtları FOR
+    UPDATE (PREVIEWED → RUNNING geçişi bekliyor; RUNNING varsa ret). Tablo kilidi yok; öteki
+    işletmeler beklemiyor. `lock_timeout` 10 sn; kilitlenme ya da zaman aşımında hiçbir şey silinmiyor.
+  - İz: `tenant_resets` (kim, ne zaman, satır sayıları); FORCE RLS, `stok_app` yazamıyor.
+- **Katman:** `packages/db/migrations/0019_tenant_reset.sql`, `packages/core/src/tenant-reset.ts`,
+  `packages/shared/src/roles.ts`; `apps/web/src/app/(panel)/ayarlar/` (bölüm yalnız `data:reset`
+  olana).
+- **Test:** `tenant-reset.test.ts` (yönetici onayla siler, öteki işletme aynı; çalışan FORBIDDEN;
+  onaysız ret; RUNNING ret; commit edilmemiş ürün ve hareket kalmıyor; bekleyen yazma sonra ve
+  öteki işletme beklemiyor; PREVIEWED → RUNNING yarışı; uygulama ve sahip rolüyle DELETE reddi;
+  bağlamsız çağrı; `tenant_resets` yazılamıyor; fonksiyon sahibi, SECURITY DEFINER, search_path,
+  ACL; rol bayrakları ve üyelik), web `ayarlar/actions.test.ts`, e2e `t257-veri-temizleme`.
+  `dogrula` (2026-11-28, yalnız `stok_test_core`): işletme satırı kilidi → 2 kırmızı; aktarım kaydı
+  kilidi → 1; tetikleyici rol koşulu → 1; RUNNING reddi → 1; yetki → 1; sunucu onayı → 1.
+- **Açık:**
+  - Geri alınamaz: tek işletmeye özel geri yükleme yok; yedekten yalnız bütün veritabanı gelir.
+  - Temizlik sırasında bekleyip sonra yazılan istek yeni veri olarak kalır (sıralanır).
+  - Uygulama sunucusu ele geçirilirse kiracı bağlamını seçebilir: RLS ile aynı güven modeli (ADR-002).
 
 ## Katmandan bağımsız açıklar
 

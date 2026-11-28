@@ -105,9 +105,12 @@ derlenmez; web onları `transpilePackages` ile kaynaktan derler.
 ## 6. Stok defteri modeli (ADR-001)
 
 **Defter** `stock_movements` append-only. UPDATE ve DELETE iki katmanda kapalı:
-uygulama rolünden yetki geri alınmış, ayrıca bir trigger her durumda istisna
-fırlatıyor. Düzeltme, silmek değil ters hareket yazmak; ürün ve barkod da
-silinmez, arşivlenir (`DAT-10`).
+uygulama rolünden yetki geri alınmış, ayrıca bir trigger istisna fırlatıyor.
+Düzeltme, silmek değil ters hareket yazmak; ürün ve barkod da silinmez,
+arşivlenir (`DAT-10`). TEK istisna yöneticinin bütün işletme verisini
+temizlemesi (`DAT-30`, ADR-010): yalnız `tenant_reset_data` fonksiyonu, yalnız
+`stok_reset` rolüyle ve yalnız o kiracının satırlarını, defteri ve projeksiyonu
+birlikte siler; tek kayıt silme yok, UPDATE hiçbir yoldan yok.
 
 **Projeksiyon** `current_stock` bir önbellek değil, denetlenen bir kopya. INSERT
 sonrası trigger yazıyor; yani hareketi kim yazarsa yazsın güncellenir.
@@ -256,8 +259,8 @@ Bunlardan birini bozan değişiklik, testler yeşil olsa bile bozuktur.
 | # | Invariant | Nerede zorlanıyor |
 |---|---|---|
 | INV-1 | Her ürün için `SUM(stock_movements.delta) = current_stock.qty` | Trigger; `createMovement` transaction içi kontrolü; cron/sağlık `checkStockInvariant`; `invariant.test.ts` |
-| INV-2 | Defter append-only: UPDATE/DELETE yok | Yetki + trigger (migration 0002); `rls.test.ts` |
-| INV-3 | Stoğu yalnız `movements.ts`'teki iki kapı değiştirir: `createMovement()` ve depo transferi için `transferStock()` (`DAT-26`) | Konvansiyon + grep. `current_stock` uygulama rolüne yazılabilir; sertleştirme TODOS'ta |
+| INV-2 | Defter append-only: UPDATE yok; DELETE yalnız bütün işletme temizliğinde (`DAT-30`, ADR-010) | Yetki + trigger (migration 0002, istisna 0019: `current_user = 'stok_reset'` ve kendi kiracısı); `rls.test.ts`, `tenant-reset.test.ts` |
+| INV-3 | Stoğu yalnız `movements.ts`'teki iki kapı değiştirir: `createMovement()` ve depo transferi için `transferStock()` (`DAT-26`); bütün işletme temizliği (`DAT-30`) defter ve projeksiyonu birlikte boşaltır, INV-1 korunur | Konvansiyon + grep. `current_stock` uygulama rolüne yazılabilir; sertleştirme TODOS'ta |
 | INV-4 | Uygulama `stok_app` ile bağlanır; her tabloda FORCE RLS; kiracı bağlamı yalnız `withTenant` | `rls.test.ts`, Biome kuralı |
 | INV-5 | Çıkış kilit altında kontrol edilir; eşzamanlı çıkışlar stoğu yetkisiz negatife düşüremez | `FOR UPDATE`; `concurrency.test.ts` |
 | INV-6 | Aynı idempotency anahtarı ikinci bir hareket üretmez | UNIQUE indeks; `kaos.test.ts`, `movements.test.ts` |

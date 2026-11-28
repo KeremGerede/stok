@@ -363,6 +363,21 @@ export const ERROR_CODES = {
     // da hiç yok. Kontrol sunucuda: ekrandaki onay penceresi atlanabilirdi.
     tr: () => 'Fiyat değişikliklerini bu önizleme için onaylamanız gerekiyor. Önizlemeyi yenileyip yeniden onaylayın.',
   },
+  DATA_RESET_IMPORT_RUNNING: {
+    http: 409,
+    retryable: false,
+    // T257 K4: işlenmekte olan aktarım varken temizlik yapılmıyor; yarısı yazılmış
+    // bir dosyanın kalanı temizlikten sonra boş işletmeye yazılmasın.
+    tr: () =>
+      'Devam eden bir dosya aktarımı var. Aktarım bitince ya da iptal edildikten sonra temizlemeyi yeniden deneyin. Hiçbir veri silinmedi.',
+  },
+  DATA_RESET_BUSY: {
+    http: 409,
+    retryable: true,
+    // T257: işletmede süren bir işlem kilidi bırakmadı (lock_timeout) ya da
+    // eşzamanlı bir işlemle kilitlenme oldu. Temizlik tek transaction: hiçbir şey silinmedi.
+    tr: () => 'İşletmede süren işlemler var. Birkaç saniye sonra yeniden deneyin. Hiçbir veri silinmedi.',
+  },
   IMPORT_PREVIEW_OUTDATED: {
     http: 409,
     retryable: false,

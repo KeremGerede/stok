@@ -16,10 +16,11 @@ yok; ölçüm en fazla 2.000 satır, gereksiz tekrar yok; büyük veri testleri 
 Dilim 2 (Envanteri Güncelle ve ortak depo kuralı) `b370dfd`, CI #156 yeşil (1.567/1.567 test,
 E2E 56/56); Dilim 3 (tek "Dosyadan aktar" ekranı) `cab08f8`, CI #157 yeşil (1.568/1.568 test,
 E2E 58/58, üç iş). Belge kapanışı `0035707`, CI #158 yeşil (1.568/1.568 test, E2E 58/58).
-`origin/development` = `0035707`. T224 ve `PRD-26` kapandı (TODOS T224); açık kalanlar T255
-(fiyat geçmişi ekranı), T229, T235.
-**Çalışma ağacında commit'lenmemiş iş:** T256 (panelde birime göre toplam stok kartı), BUILD
-bitti, commit onayı bekliyor; sıradaki T257 (tek butonla veri temizleme), onay bekliyor. Dal modeli `OPS-13`: `master` fast-forward ile ilerletilip `main` olarak yeniden
+T256 (panelde birime göre toplam stok) `56a339e`, CI #159 yeşil (1.572/1.572 test, E2E 58/58).
+`origin/development` = `56a339e`. T224 ve `PRD-26` kapandı (TODOS T224); açık kalanlar T255
+(fiyat geçmişi ekranı), T229, T235; T256 manuel kabul bekliyor.
+**Çalışma ağacında commit'lenmemiş iş:** T257 (tüm verileri temizleme; migration 0019, ADR-010,
+INV-2/DAT-10'un tek istisnası `DAT-30`), BUILD bitti, commit onayı bekliyor. Dal modeli `OPS-13`: `master` fast-forward ile ilerletilip `main` olarak yeniden
 adlandırıldı; `development` → `main` PR'ları merge commit ile birleşir. Ruleset'ler: `main` PR, üç zorunlu CI işi, silme ve force-push yasağı; `development`
 silme ve force-push yasağı; `backup/*` silme ve force-push yasağı. Yedek dallar
 `backup/master-pre-migration` (`dac05ff`) ve `backup/development-pre-migration` (`5199069`).
@@ -164,8 +165,8 @@ sınırından geçti). Önizleme yanıtı blob'u tarayıcıya taşıyor (uzun: 3
 görünüyor. 4 MiB − 2 KB dosya eyleme ulaştı; tam 4 MiB dosya istemci denetimini geçip Next'in
 gövde sınırına çarptı (500, genel hata ekranı; T208); 4 MiB + 1 B istemcide durdu.
 
-GitHub CI (2026-11-28): son `development` koşusu #157 (`cab08f8`, `PRD-26` Dilim 3) yeşil, üç iş
-(1.568/1.568 test, E2E 58/58); öncesinde #156 (`b370dfd`) ve #155 (`4451283`) yeşil. 2026-11-26
+GitHub CI (2026-11-28): son `development` koşusu #159 (`56a339e`, T256) yeşil, üç iş (1.572/1.572
+test, E2E 58/58); öncesinde #158 (`0035707`, belge) ve #157 (`cab08f8`, `PRD-26` Dilim 3) yeşil; #156 (`b370dfd`) ve #155 (`4451283`) yeşil. 2026-11-26
 kaydı: #143 (`1b70fac`, T249 Dilim 4) ve #141 (`b1f569f`) yeşil. Son `main` koşusu #136 (`bf99ae7`, PR #22, 2026-11-07) yeşil.
 #138–#140 yalnız Dependabot PR'ları için, yeşil. Önceki kayıt: #104 (`6ac17a7`, `main` push, PR #16, 2026-11-03) yeşil; #102 (`3297af9`,
 `development`) ikinci denemede yeşil (T230). #101 (`c2f9805`, `main` push) yeşil; #98 (`c2f9805`,
