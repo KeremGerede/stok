@@ -707,3 +707,85 @@ describe('stok değeri yalnız alış fiyatı bilinen ürünlerden (PRC-12, T221
     }
   })
 })
+
+describe('panelde toplam stok, birime göre (T256)', () => {
+  const totals = async (actor: Actor) => (await dashboardSummary(actor, new Date(0), opts)).stockTotals
+
+  async function freshTenant(label: string, specs: Parameters<typeof seedTestTenant>[2]) {
+    const t = await seedTestTenant(admin.db, `${label}-${randomUUID().slice(0, 6)}`, specs)
+    const actor: Actor = { tenantId: t.tenantId, userId: t.adminUserId, role: 'ADMIN' }
+    return { t, actor }
+  }
+
+  it('A 10 + B 5 = 15 adet; yalnız adetli ürün varken tek toplam; arşivli ürün ve başka kiracı sayılmıyor', async () => {
+    const { t, actor } = await freshTenant('toplam', [
+      { sku: 'A', name: 'A Ürünü' },
+      { sku: 'B', name: 'B Ürünü' },
+      { sku: 'X', name: 'Arşivli', archived: true },
+    ])
+    await seedOpeningStock(admin.db, t, t.products.A!.id, '10')
+    await seedOpeningStock(admin.db, t, t.products.B!.id, '5')
+    await seedOpeningStock(admin.db, t, t.products.X!.id, '7')
+    const other = await freshTenant('toplam-diger', [{ sku: 'A', name: 'Başka kiracı' }])
+    await seedOpeningStock(admin.db, other.t, other.t.products.A!.id, '100')
+
+    expect(await totals(actor)).toEqual([{ unit: 'ADET', qty: 15 }])
+    expect(await totals(other.actor)).toEqual([{ unit: 'ADET', qty: 100 }])
+  })
+
+  it('birimler ayrı toplanıyor; eksi stok gerçek değeriyle; hareketten sonra güncel', async () => {
+    const { t, actor } = await freshTenant('birim', [
+      { sku: 'AD', name: 'Adetli' },
+      { sku: 'KG', name: 'Kilolu', unit: 'KG' },
+      { sku: 'MT', name: 'Metreli', unit: 'METRE' },
+      { sku: 'EKSI', name: 'Eksiye Düşen' },
+    ])
+    await seedOpeningStock(admin.db, t, t.products.AD!.id, '12')
+    await seedOpeningStock(admin.db, t, t.products.KG!.id, '2.5')
+    // Eksi stok (DAT-08, yöneticinin `allowNegative`'i): toplamı gerçekten düşürüyor.
+    await admin.client`
+      INSERT INTO stock_movements (tenant_id, product_id, user_id, delta, reason, idempotency_key)
+      VALUES (${t.tenantId}, ${t.products.EKSI!.id}, ${t.adminUserId}, -3, 'SALE', ${randomUUID()})
+    `
+    expect(await totals(actor)).toEqual([
+      { unit: 'ADET', qty: 9 },
+      { unit: 'KG', qty: 2.5 },
+      { unit: 'METRE', qty: 0 },
+    ])
+
+    await createMovement(
+      actor,
+      {
+        idempotencyKey: randomUUID(),
+        barcode: t.products.AD!.barcode,
+        qty: 4,
+        reason: 'SALE',
+        clientCreatedAt: new Date().toISOString(),
+      },
+      opts,
+    )
+    expect((await totals(actor))[0]).toEqual({ unit: 'ADET', qty: 5 })
+  })
+
+  it('depolar ve depoya atanmamış stok bir kez sayılıyor', async () => {
+    const { t, actor } = await freshTenant('depo', [{ sku: 'D', name: 'Depolu' }])
+    const [a] = await admin.client<{ id: string }[]>`
+      INSERT INTO depots (tenant_id, name) VALUES (${t.tenantId}, 'Depo A') RETURNING id`
+    const [b] = await admin.client<{ id: string }[]>`
+      INSERT INTO depots (tenant_id, name) VALUES (${t.tenantId}, 'Depo B') RETURNING id`
+    const put = (delta: number, depotId: string | null) => admin.client`
+      INSERT INTO stock_movements (tenant_id, product_id, user_id, delta, reason, idempotency_key, depot_id)
+      VALUES (${t.tenantId}, ${t.products.D!.id}, ${t.adminUserId}, ${delta}, 'PURCHASE', ${randomUUID()}, ${depotId})`
+    await put(6, a!.id)
+    await put(4, b!.id)
+    await put(3, null) // depoya atanmamış
+    expect(await totals(actor)).toEqual([{ unit: 'ADET', qty: 13 }])
+  })
+
+  it('ürünü olmayan kiracıda boş; çalışan da görüyor', async () => {
+    const { t, actor } = await freshTenant('bos', [])
+    expect(await totals(actor)).toEqual([])
+    const staffActor: Actor = { tenantId: t.tenantId, userId: t.staffUserId, role: 'STAFF' }
+    expect(await totals(staffActor)).toEqual([])
+  })
+})

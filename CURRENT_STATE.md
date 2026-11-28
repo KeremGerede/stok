@@ -15,8 +15,11 @@ yok; ölçüm en fazla 2.000 satır, gereksiz tekrar yok; büyük veri testleri 
 `PRD-26` Dilim 1 (Mal Kabul çekirdeği) `4451283`, CI #155 yeşil (1.549/1.549 test, E2E 56/56);
 Dilim 2 (Envanteri Güncelle ve ortak depo kuralı) `b370dfd`, CI #156 yeşil (1.567/1.567 test,
 E2E 56/56); Dilim 3 (tek "Dosyadan aktar" ekranı) `cab08f8`, CI #157 yeşil (1.568/1.568 test,
-E2E 58/58, üç iş). `origin/development` = `cab08f8`. T224 ve `PRD-26` kapandı (TODOS T224);
-açık kalanlar T255 (fiyat geçmişi ekranı), T229, T235. Dal modeli `OPS-13`: `master` fast-forward ile ilerletilip `main` olarak yeniden
+E2E 58/58, üç iş). Belge kapanışı `0035707`, CI #158 yeşil (1.568/1.568 test, E2E 58/58).
+`origin/development` = `0035707`. T224 ve `PRD-26` kapandı (TODOS T224); açık kalanlar T255
+(fiyat geçmişi ekranı), T229, T235.
+**Çalışma ağacında commit'lenmemiş iş:** T256 (panelde birime göre toplam stok kartı), BUILD
+bitti, commit onayı bekliyor; sıradaki T257 (tek butonla veri temizleme), onay bekliyor. Dal modeli `OPS-13`: `master` fast-forward ile ilerletilip `main` olarak yeniden
 adlandırıldı; `development` → `main` PR'ları merge commit ile birleşir. Ruleset'ler: `main` PR, üç zorunlu CI işi, silme ve force-push yasağı; `development`
 silme ve force-push yasağı; `backup/*` silme ve force-push yasağı. Yedek dallar
 `backup/master-pre-migration` (`dac05ff`) ve `backup/development-pre-migration` (`5199069`).

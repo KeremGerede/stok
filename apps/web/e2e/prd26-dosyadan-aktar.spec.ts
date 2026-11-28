@@ -57,6 +57,17 @@ async function sonuc(page: Page, metin: string) {
   return panel
 }
 
+/** Paneldeki "Toplam stok" kartının büyük sayısı (T256; işletmede adetli ürün var). */
+async function panelToplamAdet(page: Page): Promise<number> {
+  await page.goto('/panel')
+  const kart = page.locator('section[aria-label="Özet"] div, section[aria-label="Özet"] a').filter({
+    has: page.getByText('Toplam stok', { exact: true }),
+  })
+  const sayi = kart.locator('p').first()
+  await expect(sayi).toContainText('adet')
+  return Number((await sayi.innerText()).replace(/adet/, '').replace(/\./g, '').trim())
+}
+
 /** Kategoriler sayfasında kategorinin toplam miktarı ve stok değeri satırı. */
 async function kategoriSatiri(page: Page, kategori: string): Promise<Locator> {
   await page.goto('/kategoriler')
@@ -106,6 +117,8 @@ test('stok, alış fiyatı ve stok değeri: mal kabulü, fiyat onaylı sayım, o
   const kategori = `Aktarım Kategori ${n}`
   const depo = `Aktar Depo ${n}`
   await girisYap(page)
+  // T256: paneldeki toplam stok, işlemler sonunda tam bu ürünün miktarı kadar artmalı.
+  const panelOnce = await panelToplamAdet(page)
 
   // 1. Mal Kabul: ürün açılıyor, 5 adet stoğa ekleniyor; değer 5 × 10 = 50.
   const ilk = await onizle(page, 'mal-kabul', `mal-kabul-${n}.csv`, [
@@ -155,4 +168,7 @@ test('stok, alış fiyatı ve stok değeri: mal kabulü, fiyat onaylı sayım, o
   satir = await kategoriSatiri(page, kategori)
   await expect(satir).toContainText('156,00 ₺')
   await expect(satir).toContainText('13')
+
+  // Panel: 5 (mal kabulü) → 8 (sayım) → 13 (onaylı tekrar). Aynı depoda; çift sayım yok.
+  expect(await panelToplamAdet(page)).toBe(panelOnce + 13)
 })

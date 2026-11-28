@@ -7,7 +7,7 @@ Gerçek iş listesi. **Güncel durum burada değil** (→ `CURRENT_STATE.md`),
 **Kurallar**
 
 - ID `T<n>`. Arşivdeki görevler numaralarını korur. Yeni görev en büyük
-  numaradan devam eder — **sıradaki boş numara: T256**. Numara yeniden
+  numaradan devam eder — **sıradaki boş numara: T259**. Numara yeniden
   kullanılmaz.
 - Biçim: `- [ ] **T<n> (P0–P3)** - <alan> - **Başlık**`. Altında kısa
   **Neden / Kanıt / Bağlı / Doğrula / Kaynak** satırları.
@@ -973,6 +973,44 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - Bağlı: T224, `PRC-16`, `DAT-29`, ADR-009, F-16.
   - Kaynak: T224 kapsam güncellemesi (2026-11-27) ve `PRD-26` sadeleştirmesi (2026-11-28; Dilim 5
     ertelendi).
+- [ ] **T256 (P2)** - web - **Panelde toplam stok miktarı (ürün çeşidinden bağımsız)**
+  - Neden: panel ürün çeşidi sayısını gösteriyor ("Toplam ürün"), stoktaki toplam miktarı
+    göstermiyor; A'dan 10, B'den 5 varken kullanıcı 15'i göremiyor.
+  - Kapsam (kullanıcı kararı 2026-11-28, K1-B, K2-A): "Özet" şeridinde ayrı kart; birime göre ayrı
+    toplamlar (yalnız adetli ürün varsa tek toplam); eksi stok gerçek değeriyle; arşivli ürün hariç.
+    Hesap `current_stock` (depolar + atanmamış = ürün toplamı, mükerrer yok); transfer toplamı
+    değiştirmez. Migration, refactor ve performans ölçümü yok.
+  - Kabul: A 10 + B 5 = 15; depolar ve atanmamış stok bir kez; hareketten sonra güncel; transfer
+    toplamı değiştirmez; kiracı izolasyonu; mevcut panel bileşeni (`KpiCard`) ve sayaç sorgusu.
+  - Durum (2026-11-28): BUILD bitti, commit onayı bekliyor. Core `dashboardSummary().stockTotals`
+    (birime göre `SUM(current_stock.qty)`, arşiv hariç, `UNIT_VALUES` sırası); panel "Toplam stok"
+    kartı (`KpiCard`): büyük sayı ilk birim (varsa adet), öteki birimler alt satırda; "Özet"
+    ızgarası 2 → 3 (lg) → 5 (2xl) sütun.
+    - Testler: `stock.test.ts` 4 yeni (A 10 + B 5 = 15 ve tek toplam; arşivli ürün ve başka kiracı
+      sayılmıyor; birimler ayrı, eksi stok gerçek değeriyle, hareketten sonra güncel; depolar ve
+      atanmamış stok bir kez; boş kiracı ve çalışan); `transfers.test.ts` iki "göstergeler"
+      testinde transferden önce ve sonra `stockTotals` aynı; e2e `prd26-dosyadan-aktar` panel
+      toplamı işlemler sonunda tam +13.
+    - `dogrula`: toplam sorgusunda arşiv süzmesi kaldırılınca 1 test kırmızı; geri konunca 85/85.
+    - Kapılar: typecheck, lint (proje klasörleri), drift "No schema changes", web build yeşil;
+      `pnpm test` shared 109, db 327, core 939/940 (T207 zaman aşımı, 120 sn ile 2/2), web 196;
+      E2E izole DB'de (`stok_test_e2e_t256`, port 3100) 58/58. Ekran görüntüsü 1440 ve 1920 px
+      (yalnız adetli demo verisi; çok birimli kart yalnız core testiyle sınandı).
+  - Manuel kabul (bekliyor; kullanıcı kararı 2026-11-28):
+    - M1 karışık birimler: adet, kg ve metre ürünleri olan işletmede kartın büyük sayısı adet
+      toplamı, alt satırı "Ayrıca … kg · … m"; birimler toplanmıyor; ondalık birimin hassasiyetinde.
+    - M2 adetsiz işletme: yalnız kg, metre ya da litre birimli ürün varken büyük sayı ilk birimin
+      toplamı ve birimi (ör. "34,5 kg"), "adet" yazmıyor; öteki birimler alt satırda.
+  - Kaynak: kullanıcı isteği, 2026-11-28 (Jira bağlayıcısı bu oturumda yok; durum yalnız burada).
+- [ ] **T257 (P2)** - web - **Tek butonla veri temizleme**
+  - Neden: kullanıcı isteği; T256'dan sonraki iş (2026-11-28).
+  - Kapsam: henüz PLAN yok. Defter append-only (INV-1/2) ve kiracı izolasyonu (INV-4) kırmızı
+    çizgi; neyin temizleneceği, kimin yapabileceği ve geri dönüş PLAN'da karara bağlanacak.
+  - Kaynak: kullanıcı isteği, 2026-11-28.
+- [ ] **T258 (P3)** - web - **Enter gerektirmeyen ürün arama (yazarken sonuç)**
+  - Neden: arama bugün Enter ya da düğmeyle çalışıyor.
+  - Kapsam: yayından sonra (kullanıcı kararı 2026-11-28); PLAN yok.
+  - Kaynak: kullanıcı isteği, 2026-11-28.
 - [x] **T225 (P2)** - core - **Çok depo Dilim 9: dosyayla toplu mal kabulü (Stoğa Ekle)**
   - Neden: `PRD-18`'in Stoğa Ekle tarafı yalnız manuel; dosyayla toplu giriş yok.
   - Kapsam: aynı aktarım hattı, ayrı tür; miktar topladığı için aynı içerik açık onay olmadan

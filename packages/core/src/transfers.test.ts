@@ -370,6 +370,8 @@ describe('göstergeler', () => {
 
     expect(panelAfter.today).toEqual(panelBefore.today)
     expect(panelAfter.activity).toEqual(panelBefore.activity)
+    // T256: transfer yer değişikliği; toplam stok aynı kalıyor.
+    expect(panelAfter.stockTotals).toEqual(panelBefore.stockTotals)
     expect(panelAfter.stockValue).toBe(panelBefore.stockValue)
     expect({ n: dailyAfter.movementCount, i: dailyAfter.inQty, o: dailyAfter.outQty }).toEqual({
       n: dailyBefore.movementCount,
@@ -572,6 +574,8 @@ describe('depodan depoya (T233)', () => {
     const dailyAfter = await dailySummary(t.tenantId, today!.day, opts)
     expect(panelAfter.today).toEqual(panelBefore.today)
     expect(panelAfter.activity).toEqual(panelBefore.activity)
+    // T256: transfer yer değişikliği; toplam stok aynı kalıyor.
+    expect(panelAfter.stockTotals).toEqual(panelBefore.stockTotals)
     expect(panelAfter.stockValue).toBe(panelBefore.stockValue)
     expect({ n: dailyAfter.movementCount, i: dailyAfter.inQty, o: dailyAfter.outQty }).toEqual({
       n: dailyBefore.movementCount,

@@ -246,6 +246,14 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
   (`packages/shared/src/stock-levels.ts`, `packages/core/src/stock-rules.ts`). Yeni ürünün eşiği 3
   (yalnız yeni ürünler); çalışan eşiği ürün sayfasındaki dar formdan değiştirir (`PRD-25`; T244,
   manuel kabul bekliyor).
+  "Toplam stok" kartı (T256, 2026-11-28; commit bekliyor): ürün çeşidinden bağımsız toplam miktar,
+  birime göre ayrı (adet ile kg toplanmaz; yalnız adetli ürün varsa tek toplam, öteki birimler
+  kartın alt satırında). Kaynak `current_stock` (depolar + atanmamış = ürün toplamı, mükerrer yok;
+  transfer değiştirmez), arşivli ürün hariç, eksi stok gerçek değeriyle; miktar olduğu için çalışana
+  da açık. Core `dashboardSummary().stockTotals`; Kategoriler sayfasının `totalQty`'siyle aynı
+  birleşim. Kanıt `stock.test.ts` "panelde toplam stok", `transfers.test.ts` "göstergeler", e2e
+  `prd26-dosyadan-aktar`. Manuel kabul bekliyor: karışık birimler ve adetsiz (yalnız kg, metre
+  ya da litre) işletme (TODOS T256).
 - **Neden böyle:** yönetici önce sorunu görmeli, sonra tabloyu; tasarım ilkeleri `PROJECT_BRAIN` §13.
 - **Dosyalar:** `apps/web/src/app/(panel)/panel/`, `stok/`, `apps/web/src/components/alert-bell.tsx`,
   `components/badge.tsx`, `urunler/[id]/` (eşik formu), `packages/core/src/products.ts`

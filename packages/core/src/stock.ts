@@ -1,6 +1,7 @@
 import {
   AppError,
   type Unit,
+  UNIT_VALUES,
   isCriticalStock,
   listStockSchema,
   transferReasonsSqlList,
@@ -582,6 +583,17 @@ export interface DashboardSummary {
   inStockCount: number
 
   /**
+   * Stoktaki toplam miktar, BİRİME GÖRE (T256, K1-B): adet ile kilogram aynı
+   * sayıya toplanamaz. Yalnız arşivlenmemiş ürünü olan birimler, `UNIT_VALUES`
+   * sırasıyla; ürün yoksa boş. Kaynak `current_stock`: ürün başına depolar ve
+   * depoya atanmamış stok tek satırda (ADR-008), yani hiçbir miktar iki kez
+   * sayılmıyor; depo transferi aynı ürüne −q/+q yazdığı için toplamı
+   * değiştirmiyor. Eksi stok gerçek değeriyle giriyor (defterin toplamı,
+   * INV-1). Miktar fiyat değil: çalışana da açık.
+   */
+  stockTotals: { unit: Unit; qty: number }[]
+
+  /**
    * Stoktaki toplam değer (adet × alış fiyatı), YALNIZ alış fiyatı bilinen
    * ürünlerden (PRC-12). Eksik kısmın büyüklüğü `unpricedStockCount`'ta.
    *
@@ -715,6 +727,23 @@ export async function dashboardSummary(
          WHERE p.archived_at IS NULL
       `)
 
+      // Birime göre toplam (T256). Sayaç sorgusuyla aynı birleşim ve aynı arşiv
+      // süzmesi (Kategoriler sayfasının `totalQty`'si de böyle): iki sayı aynı
+      // stoğu anlatmalı. Tek satırlık sayaç sorgusuna GROUP BY eklenemiyor.
+      const totalRows = await tx.execute<{ unit: string; qty: string }>(sql`
+        SELECT p.unit, COALESCE(SUM(cs.qty), 0)::text AS qty
+          FROM products p
+          LEFT JOIN current_stock cs
+                 ON cs.tenant_id = p.tenant_id AND cs.product_id = p.id
+         WHERE p.archived_at IS NULL
+         GROUP BY p.unit
+      `)
+      const qtyByUnit = new Map([...totalRows].map((r) => [r.unit, r.qty]))
+      const stockTotals = UNIT_VALUES.filter((u) => qtyByUnit.has(u)).map((unit) => ({
+        unit,
+        qty: scaledToNumber(parseScaled(qtyByUnit.get(unit)!)),
+      }))
+
       const categoryRows = await tx.execute<{ name: string; n: string }>(sql`
         SELECT COALESCE(NULLIF(btrim(category), ''), 'Kategorisiz') AS name,
                count(*)::text                                       AS n
@@ -773,6 +802,7 @@ export async function dashboardSummary(
         },
         productCount: Number(counts?.products ?? 0),
         inStockCount: Number(counts?.in_stock ?? 0),
+        stockTotals,
         categories,
         activity: [...activityRows].map((r) => ({
           day: r.day,
