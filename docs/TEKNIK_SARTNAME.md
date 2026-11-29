@@ -48,10 +48,10 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
 | F-11 | Yerel yedek ve güvenli veritabanı sıfırlama | Uygulandı |
 | F-14 | Windows tek tıkla başlatma (`BASLAT.bat`) | Uygulandı |
 | F-12 | B2B tedarikçi verisi V1 | **Geliştiriliyor** (Dilim 1 bitti, UAT kabul 2026-10-22; Dilim 2 T201'den sonra) |
-| F-13 | İnternetten erişilebilir test ortamı | **Geliştiriliyor** (S1 imajı ve compose kodda; Lightsail staging/demo'da çalışıyor (kullanıcı bildirimi, `OPS-14`); sunucu `development` dalında, Git HEAD `f64e716`; çalışan imajın commit'i ve otomatik dağıtım yokluğu kanıtlanmadı) |
+| F-13 | İnternetten erişilebilir test ortamı | **Geliştiriliyor** (S1 imajı ve compose kodda; Lightsail staging/demo'da `94e0f3d` çalışıyor (kullanıcı bildirimi 2026-11-29, `OPS-14`); `CRON_SECRET` yok (T112); sunucu Git HEAD'i ve otomatik dağıtım yokluğu bu dağıtım için doğrulanmadı) |
 | F-15 | Envanteri Güncelle: depo bazlı envanter dosyası ve tek dosyayla ilk kurulum | **Geliştiriliyor** (Dilim 1–4 kabul edildi 2026-11-03; T232 kabul edildi 2026-11-05; T223 ve T233 geliştirildi, manuel kabul bekliyor; kalan T221 rozeti; `PRD-26` Envanteri Güncelle ve tek ekran CI #157) |
-| F-16 | Excel ile kontrollü alış ve satış fiyatı güncellemesi ve fiyat geçmişi | **Uygulandı** (Dilim 1 fiyat geçmişi çekirdeği, CI #149; Dilim 2 ürün aktarımı çekirdeği, CI #150; Dilim 3 ürün aktarımı arayüzü, CI #152; Envanteri Güncelle `PRD-26`, CI #156–#157. Geçmiş ekranı ertelendi: T255) |
-| F-17 | Tüm verileri temizleme (işletme verisini sıfırlama) | **Uygulandı** (T257 `632fe6e`, CI #161; kullanıcı kabulü bekliyor; ADR-010) |
+| F-16 | Excel ile kontrollü alış ve satış fiyatı güncellemesi ve fiyat geçmişi | **Uygulandı** (Dilim 1 fiyat geçmişi çekirdeği, CI #149; Dilim 2 ürün aktarımı çekirdeği, CI #150; Dilim 3 ürün aktarımı arayüzü, CI #152; Envanteri Güncelle `PRD-26`, CI #156–#157. Geçmiş ekranı ertelendi: T255. Canlıda `94e0f3d`, 2026-11-29) |
+| F-17 | Tüm verileri temizleme (işletme verisini sıfırlama) | **Uygulandı** (T257 `632fe6e`, CI #161; canlıda `94e0f3d`, migration 0019 ve güvenlik kontrolleri başarılı (kullanıcı bildirimi 2026-11-29); manuel kabul ertelendi; ADR-010) |
 
 ---
 
@@ -434,7 +434,8 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
 - **Uygulanan:** AWS Lightsail adayı için Docker imajı ve production compose (S1, `4472fa5`) ile
   log döndürme (S4.0, `f64e716`); yerelde boş volume'le doğrulandı (runbook "L"). Kullanıcı
   bildirimi (2026-11-02): uygulama Lightsail'de çalışıyor; çalışan commit doğrulanmadı; otomatik
-  şifreli S3 yedeği sürüyor, tamamlanmadı.
+  şifreli S3 yedeği sürüyor, tamamlanmadı. Güncel dağıtım (2026-11-29, kullanıcı bildirimi):
+  `94e0f3d`; yedek, geri yükleme testi ve geri dönüş imajı `CURRENT_STATE` "Deploy"da.
 - **İşler ve sıra:** T144, B2B V1'in ilk BUILD diliminden sonraki yakın adım (B2B'yi geciktirmez);
   üretim ayrı iş T42.
 

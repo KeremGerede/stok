@@ -255,9 +255,9 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - İlerleme (2026-10-28): S4.0 (log döndürme) ve S4.1 (`citech-infra` Caddy yapılandırması,
     yerelde doğrulandı) tamam; sunucuya kurulmadı. Kalan: genel DNS delegasyonunun düzelmesi,
     sunucuda Caddy kurulumu ve XFF'in sunucuda yeniden doğrulanması (runbook L.4).
-  - Durum (2026-11-26, kullanıcı doğrulaması): Lightsail `bf99ae7` imajını çalıştırıyor (Next.js
-    16.4.5); önceki dağıtım `7f04c2d` (2026-11-05) ve canlı UAT `CURRENT_STATE` "Deploy"da. Yedek ve
-    kurtarma kalanı T129'da.
+  - Durum (2026-11-29, kullanıcı bildirimi): Lightsail `94e0f3d`'yi çalıştırıyor (PR #25, migration
+    0017–0019); önceki dağıtımlar `bf99ae7` (2026-11-26) ve `7f04c2d` (2026-11-05); ayrıntı
+    `CURRENT_STATE` "Deploy". Yedek ve kurtarma kalanı T129'da; cron T112'de.
   - Kanıt (ölçüm, ortak Stok + Dosya Sistemi benchmarkı 2026-10-27; Linux container, ortak 2 vCPU,
     `3db7d81`): Stok boşta app ~100–150 MB, PG ~50–130 MB; 3 kullanıcılı normal kullanımda app
     ≤ 370 MB; 3 eşzamanlı Excel'de app kernel bellek tepesi 864 MB; aktarımda PG ≤ 407 MB. İki ürünün
@@ -398,6 +398,10 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - Durum (2026-11-25, kullanıcı doğrulaması): şifreli S3 yedeği indirildi, SHA-256 doğrulandı,
     izole PostgreSQL 17 ortamına hatasız geri yüklendi; 15 tablo, temel kayıtlar ve yabancı
     anahtarların doğrulanma durumu kontrol edildi; test ortamı temizlendi.
+  - Durum (2026-11-29, kullanıcı bildirimi, `94e0f3d` dağıtımı öncesi): şifreli S3 yedeği alındı,
+    indirildi, SHA-256 kontrolleri geçti; izole PostgreSQL 17.11 ortamında gerçek Stok geri yükleme
+    testi başarılı. Bu görevin kalanı değişmedi: harici uptime izleme, hata takibi, ayrı S3 okuma
+    hesabıyla kurtarma kontrolü.
   - Kalan: harici uptime izleme (tamamlanmadı, kullanıcı bildirimi 2026-11-26) ve hata takibi.
     Ayrı S3 okuma hesabıyla kurtarma kontrolü ve ilk zamanlanmış günlük yedeğin (5 Kasım 04.30
     TSİ) doğrulanması kullanıcı bildiriminde yok; açık.
@@ -442,6 +446,8 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     (critical ×2), `vite`, `source-map-js`, `brace-expansion`.
   - Yapılacak: her paket için uygulanabilirlik ve yamalı sürüm; en küçük güvenli yükseltme ya da
     gerekçeli kabul. Denetim adımının bloklayıcı olup olmayacağı ayrı karar.
+  - Canlı (2026-11-29, kullanıcı bildirimi): Dilim 1–4 PR #25 ile `main`'de ve Lightsail'de
+    (`94e0f3d`); CI #164 yeşil.
   - Durum (2026-11-26): Dilim 1–4 `development`'a push edildi; `main`'de ve Lightsail'de yok.
     CI #141 (`b1f569f`, Dilim 1–3 + belge) ve #143 (`1b70fac`, Dilim 4) yeşil, üç iş.
     - Dilim 1 `bfdde11`: `brace-expansion` 1.1.22 / 2.1.8 / 5.1.0, `source-map-js` 1.2.4 (yalnız kilit).
@@ -580,6 +586,8 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     çalıştırılmaz; ölçüm gerekirse en fazla 2.000 satır ve gereksiz tekrar yok. Mevcut performans
     testleri silinmez; büyük veri testleri nihai yayın öncesi değerlendirmede (bu görevin kapanışı).
     Fonksiyonel, veri bütünlüğü, kiracı izolasyonu, stok ve envanter değeri testleri eksiksiz sürer.
+  - Kullanıcı kararı (2026-11-29): 20.000 satırlık performans testi yayın sonrasına ertelendi;
+    PR #25 (`94e0f3d`) bu test yapılmadan canlıya alındı. Görev açık.
   - Mal kabulü (2026-11-28, `PRD-26` Dilim 1, M1): devir kalktı, Gelen Miktar satır başına ~45 ms
     ekliyor (2.000 satır 78,9 → 168,7 sn); 20.000 satırlık mal kabulü bu oranla ~28 dk olur
     (doğrudan ölçülmedi).
@@ -997,6 +1005,9 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
       `pnpm test` shared 109, db 327, core 939/940 (T207 zaman aşımı, 120 sn ile 2/2), web 196;
       E2E izole DB'de (`stok_test_e2e_t256`, port 3100) 58/58. Ekran görüntüsü 1440 ve 1920 px
       (yalnız adetli demo verisi; çok birimli kart yalnız core testiyle sınandı).
+  - Canlı (2026-11-29, kullanıcı bildirimi): PR #25 ile `main`'de ve Lightsail'de (`94e0f3d`);
+    panel canlıda görüntülendi. Manuel kabul ertelendi (kullanıcı kararı 2026-11-29); M1 ve M2
+    yapılmadı, görev açık.
   - Manuel kabul (bekliyor; kullanıcı kararı 2026-11-28):
     - M1 karışık birimler: adet, kg ve metre ürünleri olan işletmede kartın büyük sayısı adet
       toplamı, alt satırı "Ayrıca … kg · … m"; birimler toplanmıyor; ondalık birimin hassasiyetinde.
@@ -1014,7 +1025,7 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - Durum (2026-11-28): `632fe6e` + `ac6cfeb`, CI #161 yeşil (1.591/1.591 test, E2E 60/60);
     #160 yalnız yeni E2E'nin kurulumunda kırmızıydı ("Invalid URL": demo yolu işinde
     `MIGRATION_DATABASE_URL` Playwright sürecine gelmiyordu; kök `.env` dotenv ile yükleniyor).
-    Kullanıcı kabulü ve canlıya geçiş bekliyor. Migration 0019 (`stok_reset` rolü,
+    Kullanıcı kabulü bekliyor. Migration 0019 (`stok_reset` rolü,
     `tenant_resets`, defter tetikleyicisi istisnası, `tenant_reset_data`); core `resetTenantData`,
     izin `data:reset`; Ayarlar'da yalnız yöneticiye bölüm ve modal onay. Ayrıntı F-17, S23.
     - Testler: `tenant-reset.test.ts` 14 (temizlik ve korunanlar, öteki işletme aynı, panel sıfır,
@@ -1040,6 +1051,10 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
       E2E izole DB'de (`stok_test_e2e_t257`, port 3100) 60/60. Performans ölçümü yapılmadı.
     - Bulunan ve düzeltilen: `db:reset` kapısı (`wipe-guard.ts`) yeni rolü ve tabloyu tanımadığı
       için reddediyordu (7 test kırmızı); listeler güncellendi.
+  - Canlı (2026-11-29, kullanıcı bildirimi): PR #25 ile `main`'de ve Lightsail'de (`94e0f3d`).
+    Migration 0019 başarılı; veritabanı rol ve fonksiyon güvenlik kontrolleri başarılı. Tüm
+    Verileri Temizle ekranı canlıda görüntülendi; temizliğin canlıda çalıştırıldığı bildirilmedi.
+    Manuel kabul ertelendi (kullanıcı kararı 2026-11-29); görev açık.
   - Kaynak: kullanıcı isteği, 2026-11-28.
 - [ ] **T258 (P3)** - web - **Enter gerektirmeyen ürün arama (yazarken sonuç)**
   - Neden: arama bugün Enter ya da düğmeyle çalışıyor.
@@ -1249,6 +1264,9 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - BLOKE: `UX-09` (önce ölçüm: fire girişinde kullanıcı fiyat yazmaya kalkıyor mu).
 
 - [ ] **T112 (P2)** - cron - **Zamanlayıcının kendisi canlıda kurulmadı** — T42'nin parçası.
+  - Durum (2026-11-29, kullanıcı bildirimi): Lightsail'de (`94e0f3d`) `CRON_SECRET` yapılandırılmadı;
+    `/api/cron` tetiklenemiyor, zamanlanmış işler (gün sonu raporu, kritik stok e-postası, sağlık
+    alarmı) canlıda çalışmıyor. Yapılandırma runbook §5 ve L bölümünde; adı tam `CRON_SECRET`.
 
 - [ ] **T90 (P2)** - fiyat - **Yenileme maliyeti (son alış → Yİ-ÜFE endeksli → alış fiyatı)**
   - BLOKE: T91, `PRC-11`. Tasarım: `docs/designs/fiyat-defteri.md` Adım 3 (uyarı,
@@ -1811,7 +1829,8 @@ _(Bu dosyada açılıp kapanan görevler buraya iner. T1–T119'un kapanış kay
     değerlerini taşıyor; testte o da var. Kalan ham yerler yukarıdakiler; `errorQuery` öteki
     sayfaların formlarında hâlâ ham yazıyor.
   - Kapandı (2026-11-27): `5d64af7`, CI #147 yeşil (üç iş; shared 109, db 327, core 858, web 194).
-    `main`'de ve Lightsail'de yok. `urunler/aktar` zaten `guarded` →
+    O tarihte `main`'de ve Lightsail'de yoktu; 2026-11-29'da PR #25 ile ikisinde de (`94e0f3d`,
+    kullanıcı bildirimi). `urunler/aktar` zaten `guarded` →
     `logUnexpected` kullanıyordu. Kalan dört yol `logUnexpected`'e bağlandı: `errorQuery`
     (18 form çağrısı), `errorResponse` (API uçları), `exportPlanFor`, telefon tarama `fail`.
     Kullanıcı çıktıları aynı (`hata=SERVER_ERROR`, 500 gövdesi, Türkçe metinler). Cron yanıtındaki

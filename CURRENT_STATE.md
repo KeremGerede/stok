@@ -4,25 +4,20 @@ Yalnız BUGÜNÜN gerçeği. Her merge'te ya da durum değiştiğinde güncellen
 satırlar silinir (tarihçe git'te). Ayrıntı yazılmaz: işler → `TODOS.md`,
 kararlar → `DECISIONS.md`, model → `PROJECT_BRAIN.md`.
 
-**Tarih:** 2026-11-28 · **Depo:** `KeremGerede/stok` (eski adres `asadexa/stok` GitHub'da
+**Tarih:** 2026-11-29 · **Depo:** `KeremGerede/stok` (eski adres `asadexa/stok` GitHub'da
 yönlendiriliyor) · **Çalışma branch'i:** `development` · **Kararlı dal:** `main` (varsayılan dal).
-`main` = `bf99ae7` (PR #22, T248, merge commit; CI #136 yeşil). `development`, `main`'in önünde:
-T249 Dilim 1–4 (`bfdde11`, `ea568e3`, `5cf4b3f`, `1b70fac`; CI #143 yeşil), T204 (`5d64af7`),
-T224 Dilim 1–3 (`94dee2e`, `839d680`, `39b0391`; CI #152 yeşil), `PRD-26` Dilim 0 (T254,
-`0de4558`; CI #154 yeşil) ve belge senkronu commit'leri; `main` PR'ı ayrı onay bekliyor.
-**Test kapsamı kararı (2026-11-28):** geliştirme dilimlerinde 20.000 satırlık performans testi
-yok; ölçüm en fazla 2.000 satır, gereksiz tekrar yok; büyük veri testleri yayın öncesi (T235).
-`PRD-26` Dilim 1 (Mal Kabul çekirdeği) `4451283`, CI #155 yeşil (1.549/1.549 test, E2E 56/56);
-Dilim 2 (Envanteri Güncelle ve ortak depo kuralı) `b370dfd`, CI #156 yeşil (1.567/1.567 test,
-E2E 56/56); Dilim 3 (tek "Dosyadan aktar" ekranı) `cab08f8`, CI #157 yeşil (1.568/1.568 test,
-E2E 58/58, üç iş). Belge kapanışı `0035707`, CI #158 yeşil (1.568/1.568 test, E2E 58/58).
-T256 (panelde birime göre toplam stok) `56a339e`, CI #159 yeşil (1.572/1.572 test, E2E 58/58).
-T257 (tüm verileri temizleme) `632fe6e` + E2E kurulum düzeltmesi `ac6cfeb`, CI #161 yeşil
-(1.591/1.591 test, E2E 60/60; CI #160 yalnız yeni E2E'nin kurulumunda kırmızıydı). `origin/development` =
-`ac6cfeb`. T224 ve `PRD-26` kapandı (TODOS T224); açık kalanlar T255
-(fiyat geçmişi ekranı), T229, T235; T256 manuel kabul bekliyor.
-**Canlıya bekleyen:** Lightsail `bf99ae7`'de; `development` ile arasında migration 0017–0019 ve
-T224, `PRD-26`, T256, T257. `main` PR'ı, kullanıcı kabulü ve dağıtım ayrı onayla. Dal modeli `OPS-13`: `master` fast-forward ile ilerletilip `main` olarak yeniden
+`main` = `development` = `94e0f3d` (PR #25 merge commit'i, 2026-11-28 23:46 UTC; `development`
+fast-forward ile eşitlendi). PR CI #163 (`83d566f`) ve `main` CI #164 (`94e0f3d`) yeşil, üç iş.
+PR #25'in kapsamı: T249 Dilim 1–4, T204, T224 (fiyat geçmişi altyapısı ve kontrollü fiyat
+güncellemesi; geçmiş ekranı yok, T255), `PRD-26` Dilim 0–4 (Mal Kabul, Envanteri Güncelle, tek
+"Dosyadan aktar" ekranı), T256 ve T257; migration 0017–0019. Kod içeren son commit `ac6cfeb`:
+CI #161 yeşil (1.591/1.591 test, E2E 60/60).
+**Canlı:** Lightsail `94e0f3d`'de (kullanıcı bildirimi, 2026-11-29; ayrıntı "Deploy").
+**Ertelenen testler (kullanıcı kararı, 2026-11-29):** ayrıntılı manuel kabul testleri (T256,
+T257 açık) ve 20.000 satırlık performans testi (T235) yayın sonrasına ertelendi; yapılmadı.
+Geliştirme dilimlerinde ölçüm en fazla 2.000 satır (karar 2026-11-28).
+Açık kalanlar: T255 (fiyat geçmişi ekranı), T229, T235, T238, T112 (`CRON_SECRET` canlıda yok).
+Dal modeli `OPS-13`: `master` fast-forward ile ilerletilip `main` olarak yeniden
 adlandırıldı; `development` → `main` PR'ları merge commit ile birleşir. Ruleset'ler: `main` PR, üç zorunlu CI işi, silme ve force-push yasağı; `development`
 silme ve force-push yasağı; `backup/*` silme ve force-push yasağı. Yedek dallar
 `backup/master-pre-migration` (`dac05ff`) ve `backup/development-pre-migration` (`5199069`).
@@ -32,26 +27,29 @@ silme ve force-push yasağı; `backup/*` silme ve force-push yasağı. Yedek dal
 **AWS Lightsail staging/demo (`OPS-14`):** müşteri üretim ortamı değil. Stok ve Dosya Sistemi
 aynı sunucuda.
 
-Bugün (2026-11-26, kullanıcı doğrulaması; sunucu bu repodan doğrulanamıyor):
-- Lightsail `bf99ae7` imajını çalıştırıyor; çalışan Next.js sürümü 16.4.5 (T248). Canlıdaki
-  `sharp` sürümü doğrulanmadı (GHSA-2464 ona da bağlı). `bf99ae7` = `main`: PR #20 (`afbf870`; T221, T223, T232–T234, T236, T237, T241, T243,
-  T244, T247, `PRC-14`) ve PR #22 (T248) dahil.
-- Bu dağıtımın tarihi, geri dönüş imajı, konteyner sağlığı ve migration 0016'nın (T223) sunucuda
-  uygulandığı kullanıcı bildiriminde yok; doğrulanmadı.
-- T249 Dilim 1–4 yalnız `development`'ta; `main`'de ve canlıda yok. CI #143 denetimi: 0 critical,
-  0 high, 2 moderate (`esbuild` geliştirmede, `uuid` üretimde; ikisi de gerekçeyle kabul, `SEC-15`).
-  CI'da üretim bağımlılıklarının high/critical denetimi bloklayıcı (`SEC-15`); CI #146'da yeşil.
+Bugün (2026-11-29, kullanıcı bildirimi; dağıtımı kullanıcı elle yaptı; sunucu bu repodan
+doğrulanamıyor):
+- Canlı sürüm `94e0f3d` (= `main`, PR #25). Migration 0017, 0018 ve 0019 başarılı. Veritabanı
+  rol ve fonksiyon güvenlik kontrolleri (`stok_reset`, `tenant_reset_data`; S23) başarılı.
+- Dağıtım öncesi şifreli S3 yedeği alındı, indirildi; SHA-256 kontrolleri geçti. Yedek izole
+  PostgreSQL 17.11 ortamına geri yüklendi; gerçek Stok geri yükleme testi başarılı.
+- Migration öncesi ve sonrası kayıt sayıları aynı: 3 işletme, 4 kullanıcı, 7.097 ürün, 3.056 stok
+  kaydı, 3.057 stok hareketi.
+- Geri dönüş imajı `stok-web:rollback-20261129`. Bütün konteynerler healthy. Aynı sunucudaki öteki
+  uygulamalar etkilenmedi.
+- Panel, Mal Kabul, Envanteri Güncelle ve Tüm Verileri Temizle ekranları canlıda görüntülendi.
+  Ekranlarda işlem yapıldığı bildirilmedi; ayrıntılı manuel kabul testleri ertelendi (T256, T257).
+- **`CRON_SECRET` yapılandırılmadı:** `/api/cron` canlıda tetiklenemiyor (T112).
+- 0017–0019 sonrası migration geri alınmaz; geri dönüşte web geri dönüş sınırı geçerli
+  (runbook L.3). Canlıda veri temizliği geri alınamaz; yedekten yalnız bütün veritabanı gelir.
+- Bildirimde yok, doğrulanmadı: sunucu Git HEAD'inin `94e0f3d`'ye sabitlendiği, çalışan imajın
+  etiketi ve canlıdaki `sharp` sürümü.
+- CI #164 (`main`) yeşil: üretim bağımlılıklarının bloklayıcı high/critical denetimi (`SEC-15`)
+  geçti; moderate satırlarına bakılmadı.
 
-Önceki dağıtım 2026-11-05 (kullanıcı bildirimi):
-- Dağıtılan commit `7f04c2d`. Sunucunun Git HEAD'i bu commit'e detached olarak sabitlendi
-  (SSH üzerinden doğrulandı); runbook L.3'teki `git checkout <commit>` yoluyla aynı.
-- Çalışan imaj `stok-web:7f04c2d` (ID `8c8e6285cf2b`). Geri dönüş imajı
-  `stok-web:rollback-20261105` (ID `32114e6af428`).
-- Sunucudaki altı Docker konteyneri healthy.
-- Dağıtım öncesi şifreli S3 yedeği alındı. `f64e716..7f04c2d` arasında migration yok.
-- Canlı UAT: barkodlu ve barkodsuz iki ürün aktarıldı; açılış stoğu 2 adet. Aynı CSV ikinci kez
-  aktarıldı: yeni ürün ve mükerrer devir oluşmadı, stok 2 adette kaldı (T228).
-- **Canlı test ürünleri temizlenmedi** (T238).
+Önceki dağıtımlar (kullanıcı bildirimi): `bf99ae7` (PR #20 ve #22; Next.js 16.4.5, T248;
+2026-11-26 doğrulaması) ve `7f04c2d` (2026-11-05; geri dönüş imajı `stok-web:rollback-20261105`).
+- **Canlı test ürünleri temizlenmedi** (T238; 2026-11-05 canlı UAT'inin iki ürünü).
 
 Yedek geri yükleme tatbikatı (2026-11-25, kullanıcı doğrulaması; T129): şifreli S3 yedeği
 indirildi, SHA-256 doğrulandı, izole PostgreSQL 17 ortamına hatasız geri yüklendi; 15 tablo, temel
@@ -167,12 +165,15 @@ sınırından geçti). Önizleme yanıtı blob'u tarayıcıya taşıyor (uzun: 3
 görünüyor. 4 MiB − 2 KB dosya eyleme ulaştı; tam 4 MiB dosya istemci denetimini geçip Next'in
 gövde sınırına çarptı (500, genel hata ekranı; T208); 4 MiB + 1 B istemcide durdu.
 
-GitHub CI (2026-11-28): son `development` koşusu #161 (`ac6cfeb`, T257) yeşil, üç iş (1.591/1.591
+GitHub CI (2026-11-29): PR #25 koşusu #163 (`83d566f`) ve `main` koşusu #164 (`94e0f3d`) yeşil,
+üç iş. #162 (`83d566f`, `development`, belge) yeşil. #165 (`94e0f3d`, `development` fast-forward
+push'u) bu kayıt yazılırken sürüyordu.
+Önceki kayıt (2026-11-28): `development` koşusu #161 (`ac6cfeb`, T257) yeşil, üç iş (1.591/1.591
 test: shared 109, db 327, core 957, web 198; E2E 60/60; denetim: üretimde 1 moderate, tamamında 2
 moderate, high/critical yok). #160 (`632fe6e`) kırmızı: yalnız `t257-veri-temizleme` E2E kurulumu
 ("Invalid URL", `MIGRATION_DATABASE_URL` Playwright sürecinde yoktu), `ac6cfeb` ile düzeltildi.
 #159 (`56a339e`, T256) 1.572/1.572, E2E 58/58; öncesinde #158 (`0035707`, belge) ve #157 (`cab08f8`, `PRD-26` Dilim 3) yeşil; #156 (`b370dfd`) ve #155 (`4451283`) yeşil. 2026-11-26
-kaydı: #143 (`1b70fac`, T249 Dilim 4) ve #141 (`b1f569f`) yeşil. Son `main` koşusu #136 (`bf99ae7`, PR #22, 2026-11-07) yeşil.
+kaydı: #143 (`1b70fac`, T249 Dilim 4) ve #141 (`b1f569f`) yeşil. Önceki `main` koşusu #136 (`bf99ae7`, PR #22, 2026-11-07) yeşil.
 #138–#140 yalnız Dependabot PR'ları için, yeşil. Önceki kayıt: #104 (`6ac17a7`, `main` push, PR #16, 2026-11-03) yeşil; #102 (`3297af9`,
 `development`) ikinci denemede yeşil (T230). #101 (`c2f9805`, `main` push) yeşil; #98 (`c2f9805`,
 `development`) yeşil, #99 (`c2f9805`, `master`) ikinci denemede yeşil. #97 (`311c39d`, CI
@@ -243,11 +244,11 @@ bekleyen yok. Çok depo ve Envanteri Güncelle (F-15) manuel kabul testinde kabu
   `bf99ae7` imajında: tek ürün sayım düzeltmesi (T232, kabul edildi); depoya atama (T223), depolar
   arası transfer (T233), stok listesinde "Depoya atama bekliyor" rozeti ve süzgeci (T221) (manuel
   kabul bekliyor). Yok: elle depo açma/arşivleme (T226). Dosyayla toplu mal kabulü `PRD-26` Mal Kabul (T225 kapandı).
-- **Fiyat geçmişi ve dosyadan fiyat güncellemesi (T224, F-16)**: yalnız `development`'ta.
+- **Fiyat geçmişi ve dosyadan fiyat güncellemesi (T224, F-16)**: `main`'de ve canlıda (`94e0f3d`).
   Dilim 1 (geçmiş çekirdeği) `94dee2e`, CI #149. Dilim 2 (ürün aktarımı çekirdeği, migration
   0018) `839d680`, CI #150. Dilim 3 (Ürün Toplu Aktarma ekranında fiyat kutuları, önizleme, modal
   onay, sonuç sayıları) `39b0391`, CI #152 (1.552/1.552 test, E2E 57/57). Geçmiş ekranı (Dilim 5)
-  ertelendi. `main` PR'ı ve deploy ayrı onayla.
+  ertelendi (T255).
 - **Dosya aktarımının sadeleştirilmesi (`PRD-26`, T224)**: iki işlem türü (Mal Kabul, Envanteri
   Güncelle), tek ekran. Dilim 0 (`createMovement` kira kontrolü, T254) `0de4558`, CI #154
   (1.562/1.562 test, E2E 57/57). Dilim 1 (Mal Kabul çekirdeği: Gelen Miktar mevcut stoğa
@@ -259,8 +260,10 @@ bekleyen yok. Çok depo ve Envanteri Güncelle (F-15) manuel kabul testinde kabu
   Envanteri Güncelle'de fiyat kutuları ve onay penceresi; Mal Kabul'de aynı içerik onayı)
   `cab08f8`, CI #157 (1.568/1.568 test, E2E 58/58). Dilim 4 (belge senkronu) yapıldı; T224 ve
   T225 kapandı. Yok: sütun eşleştirme ve Gelen Miktar seçim kutusu (T229), fiyat geçmişi ekranı
-  (T255); büyük dosya süresi ölçülmedi (T235). Yalnız `development`'ta; `main` PR'ı ve deploy
-  ayrı onayla.
+  (T255); büyük dosya süresi ölçülmedi (T235). `main`'de ve canlıda (`94e0f3d`); manuel kabul
+  testleri ertelendi.
+- **Panelde toplam stok (T256) ve tüm verileri temizleme (T257, F-17)**: `main`'de ve canlıda
+  (`94e0f3d`); ekranlar canlıda görüntülendi; manuel kabul testleri ertelendi (TODOS T256, T257).
 - **Ürün görseli**: yalnız URL; yükleme yok (T136).
 - **Kritik stok**: yalnız e-posta, push yok.
 - **Konum yönetimi**: arayüz yok.
@@ -360,7 +363,7 @@ geçici kapsayıcıda izole inceleme, yalnız tanınan kümede silme. Geliştirm
 ## Sıradaki workstream
 
 **Faz 0.3 `master` → `main` geçişi (`OPS-13`)**: kapanış PR'ı #17 birleşti (2026-11-03); sonraki
-sürümler PR #18–#20 ve #22 ile `main`'e geçti; `origin/development` = `main` = `bf99ae7`. Kalan işler:
+sürümler PR #18–#20, #22 ve #25 ile `main`'e geçti; `origin/development` = `main` = `94e0f3d`. Kalan işler:
 - Eski 7 Dependabot PR'ı için karar: `development`'a yönlendirme ya da kapatma (T140).
 - Bilinen sınırlar listesinin kullanıcı tarafından kabulü (kayıtlı değil): T221 rozeti, T223, T226, T227, T233, T216, T208,
   T234–T237.
