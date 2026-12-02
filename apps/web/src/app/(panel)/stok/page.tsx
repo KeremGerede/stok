@@ -8,10 +8,11 @@ import { EmptyState } from '@/components/empty-state'
 import { ProductCell } from '@/components/product-cell'
 import { ExportControl } from '@/components/export-control'
 import { Pagination } from '@/components/pagination'
-import { formatDateTime, formatMoney } from '@/lib/format'
+import { formatDateTime, formatMoney, formatMoneyInput } from '@/lib/format'
 import { type FormParams, errorQuery, messageFrom } from '@/server/form'
 import { exportHref, exportPlanFor } from '@/server/export'
 import { currentActor } from '@/server/session'
+import { PriceCell } from './price-cell'
 
 /**
  * ============================================================================
@@ -43,6 +44,7 @@ interface StokParams extends FormParams {
   kritik?: string
   stokyok?: string
   atama?: string
+  fiyateksik?: string
   arsiv?: string
   atla?: string
   rapor?: string
@@ -50,26 +52,6 @@ interface StokParams extends FormParams {
 }
 
 /** Adres çubuğundan gelen sayı. Çöp girdi 0'a düşüyor, sayfa çökmüyor. */
-/**
- * Eksik fiyat (T259): "—" yanında küçük uyarı simgesi; açıklaması ne yapılacağını
- * söylüyor. Rozet değil, simge: fiyatı eksik onlarca ürün durum sütunu kadar dikkat
- * çekmemeli. Yalnız fiyat sütunlarında, yani fiyatı görmeye yetkili rolde
- * (`showPrices`, INV-10): çalışan alış fiyatının varlığını da öğrenmiyor.
- */
-function MissingPrice({ label }: { label: string }) {
-  return (
-    <span className="inline-flex items-center gap-1">
-      —
-      <span role="img" aria-label={label} title={label} className="text-warn">
-        <svg aria-hidden width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
-          <path d="M12 9v5M12 18h.01" />
-          <path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0" />
-        </svg>
-      </span>
-    </span>
-  )
-}
-
 function toOffset(raw: string | undefined): number {
   const n = Number(raw)
   return Number.isSafeInteger(n) && n > 0 ? n : 0
@@ -88,6 +70,11 @@ export default async function StockPage({
   const onlyCritical = params.kritik === '1'
   const onlyOutOfStock = params.stokyok === '1'
   const awaitingAssignment = params.atama === '1'
+  // Süzgeç fiyat yetkisi ister (INV-10, `listStock`); çalışanın adresine elle
+  // yazılmış `fiyateksik=1` hata sayfası değil süzgeçsiz liste getiriyor.
+  const canSeePrices = actorCan(actor, 'price:read')
+  const onlyMissingPrice = canSeePrices && params.fiyateksik === '1'
+  const canEditPrices = actorCan(actor, 'product:update')
   const includeArchived = params.arsiv === '1'
   const search = params.ara?.trim() || undefined
   const category = params.kategori?.trim() || undefined
@@ -102,6 +89,7 @@ export default async function StockPage({
         onlyCritical,
         onlyOutOfStock,
         awaitingAssignment,
+        onlyMissingPrice,
         includeArchived,
         limit: PAGE_SIZE,
         offset,
@@ -122,6 +110,7 @@ export default async function StockPage({
     kritik: onlyCritical ? '1' : undefined,
     stokyok: onlyOutOfStock ? '1' : undefined,
     atama: awaitingAssignment ? '1' : undefined,
+    fiyateksik: onlyMissingPrice ? '1' : undefined,
     arsiv: includeArchived ? '1' : undefined,
   }
   const hasFilter = Object.values(filters).some(Boolean)
@@ -136,6 +125,7 @@ export default async function StockPage({
     onlyCritical,
     onlyOutOfStock,
     awaitingAssignment,
+    onlyMissingPrice,
     includeArchived,
   }
   const { plan: exportPlan, error: exportError } = canExport
@@ -285,6 +275,20 @@ export default async function StockPage({
           </label>
         ) : null}
 
+        {/* Alış ya da satış fiyatı tanımsız ürünler (T260); yalnız fiyatı görebilen rolde. */}
+        {canSeePrices ? (
+          <label className="flex h-14 items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              name="fiyateksik"
+              value="1"
+              defaultChecked={onlyMissingPrice}
+              className="size-5"
+            />
+            Fiyatı eksik
+          </label>
+        ) : null}
+
         <label className="flex h-14 items-center gap-2 text-sm">
           <input
             type="checkbox"
@@ -415,18 +419,41 @@ export default async function StockPage({
                       <td className="tabular px-4 py-2.5 text-right whitespace-nowrap text-ink-2">
                         {formatQty(row.minStock, row.unit as Unit)}
                       </td>
+                      {/* Eksik fiyat (T259) "—" ve küçük uyarı simgesi; fiyat
+                          ve simge tıklanınca hücre içinde düzenleniyor (T260).
+                          Düzenleme yalnız ürünü güncelleyebilen rolde; fiyatı
+                          görüp düzenleyemeyen bir rol bugün yok, olursa düz
+                          metin görür. */}
                       {showPrices ? (
                         <>
                           <td className="tabular px-4 py-2.5 text-right whitespace-nowrap text-ink-2">
-                            {row.purchasePrice == null ? (
-                              <MissingPrice label="Alış fiyatı girin" />
+                            {canEditPrices ? (
+                              <PriceCell
+                                key={`${row.productId}:${row.purchasePrice}`}
+                                productId={row.productId}
+                                field="PURCHASE"
+                                label="Alış fiyatı"
+                                display={row.purchasePrice == null ? null : `${formatMoney(row.purchasePrice)} ₺`}
+                                inputValue={row.purchasePrice == null ? '' : formatMoneyInput(row.purchasePrice)}
+                              />
+                            ) : row.purchasePrice == null ? (
+                              '—'
                             ) : (
                               `${formatMoney(row.purchasePrice)} ₺`
                             )}
                           </td>
                           <td className="tabular px-4 py-2.5 text-right whitespace-nowrap text-ink-2">
-                            {row.salePrice == null ? (
-                              <MissingPrice label="Satış fiyatı girin" />
+                            {canEditPrices ? (
+                              <PriceCell
+                                key={`${row.productId}:${row.salePrice}`}
+                                productId={row.productId}
+                                field="SALE"
+                                label="Satış fiyatı"
+                                display={row.salePrice == null ? null : `${formatMoney(row.salePrice)} ₺`}
+                                inputValue={row.salePrice == null ? '' : formatMoneyInput(row.salePrice)}
+                              />
+                            ) : row.salePrice == null ? (
+                              '—'
                             ) : (
                               `${formatMoney(row.salePrice)} ₺`
                             )}

@@ -799,6 +799,8 @@ export const exportStockSchema = z.object({
   onlyOutOfStock: z.boolean().default(false),
   /** Ekrandaki "Depoya atama bekleyen" süzgeci (T221); eski kuyruk işlerinde yok, varsayılan kapalı. */
   awaitingAssignment: z.boolean().default(false),
+  /** Ekrandaki "Fiyatı eksik" süzgeci (T260); eski kuyruk işlerinde yok, varsayılan kapalı. */
+  onlyMissingPrice: z.boolean().default(false),
   category: z.string().trim().max(100).optional(),
 })
 
@@ -820,6 +822,12 @@ export const listStockSchema = z.object({
   onlyOutOfStock: z.boolean().default(false),
   /** Yalnız artı atanmamış stoğu olan ürünler (T221); deposuz işletmede sonuç boş. */
   awaitingAssignment: z.boolean().default(false),
+  /**
+   * Yalnız alış ya da satış fiyatı tanımsız (NULL) ürünler (T260). 0 ₺ girilmiş
+   * fiyat tanımlıdır, eşleşmez. `price:read` ister: hangi ürünün fiyatı olduğu
+   * da alış fiyatından türeyen bilgi (INV-10).
+   */
+  onlyMissingPrice: z.boolean().default(false),
   includeArchived: z.boolean().default(false),
   limit: z.number().int().positive().max(200).default(50),
   offset: z.number().int().nonnegative().default(0),

@@ -31,7 +31,7 @@ import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { MIN_STOCK_HINT } from '@/components/badge'
 import { Alert, Notice, SelectField, SubmitButton, TextField } from '@/components/field'
-import { formatDate, formatMoney } from '@/lib/format'
+import { formatDate, formatMoneyInput } from '@/lib/format'
 import {
   errorQuery,
   messageFrom,
@@ -634,14 +634,14 @@ export default async function ProductPage({
               name="alis"
               label="Alış fiyatı (₺)"
               type="number"
-              defaultValue={product.purchasePrice == null ? '' : formatMoney(product.purchasePrice)}
+              defaultValue={product.purchasePrice == null ? '' : formatMoneyInput(product.purchasePrice)}
               hint="Boş bırakırsanız temizlenir."
             />
             <TextField
               name="satis"
               label="Satış fiyatı (₺)"
               type="number"
-              defaultValue={product.salePrice == null ? '' : formatMoney(product.salePrice)}
+              defaultValue={product.salePrice == null ? '' : formatMoneyInput(product.salePrice)}
             />
           </div>
 

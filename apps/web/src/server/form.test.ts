@@ -12,6 +12,7 @@ import {
   preserveFields,
   text,
 } from '@/server/form'
+import { formatMoneyInput } from '@/lib/format'
 
 /**
  * ============================================================================
@@ -197,6 +198,15 @@ describe('alan okuyucuları: girilmedi mi, temizlendi mi', () => {
   it('numberOr boş alanda varsayılanı veriyor', () => {
     expect(numberOr(form({ minStok: '' }), 'minStok', 0)).toBe(0)
     expect(numberOr(form({ minStok: '5' }), 'minStok', 0)).toBe(5)
+  })
+
+  it('fiyat kutusunun ön değeri değiştirilmeden geri okunuyor (T260)', () => {
+    // Kutuya binlik noktalı "1.234,50" yazılıyordu ve dokunulmadan kaydedilen
+    // form NaN alıp "Tutar sayı olmalı" ile düşüyordu: 1.000 ₺ ve üstündeki
+    // her ürün kaydedilemiyordu.
+    for (const price of [0, 12.5, 999.99, 1000, 1234.5, 99_999_999.99]) {
+      expect(nullableNumber(form({ alis: formatMoneyInput(price) }), 'alis')).toBe(price)
+    }
   })
 })
 

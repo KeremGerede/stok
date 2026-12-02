@@ -41,7 +41,7 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
 | F-04 | Fiyat defteri ve kasa açığı | Uygulandı (kısmi) |
 | F-05 | Çok kiracılılık ve RLS | Uygulandı |
 | F-06 | Giriş, oturum, roller ve kullanıcı yönetimi | Uygulandı |
-| F-07 | Panel, stok listesi, kritik stok ve bildirim | Uygulandı |
+| F-07 | Panel, stok listesi, kritik stok ve bildirim | Uygulandı (listeden fiyat güncelleme T260: Geliştiriliyor, commit edilmedi; manuel kabul ertelendi) |
 | F-08 | Raporlar ve Excel dışa aktarma | Uygulandı |
 | F-09 | Arka plan işleri, cron, e-posta ve sistem sağlığı | Uygulandı (kısmi) |
 | F-10 | Telefonla barkod okutma köprüsü (pilot) | Uygulandı (pilot, varsayılan kapalı) |
@@ -69,7 +69,9 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
   Depo `DAT-23`: depo yoksa atanmamış, tek depo otomatik, birden çok depoda seçim zorunlu
   (`DEPOT_REQUIRED`). Fiyatlar isteğe bağlı, fiyatsız OPENING yalnız bu yolda (`PRC-05` istisnası).
   Stok listesinde eksik alış/satış fiyatının yanında açıklamalı uyarı simgesi (yalnız fiyatı gören
-  rol, INV-10). Kanıt `initial-stock.test.ts`, e2e `t38-kritik-akislar`.
+  rol, INV-10); simge T260'tan beri tıklanır ve fiyatı listede düzenletir (F-07). Ürün formu fiyatı
+  binlik ayırıcısız doldurur (`formatMoneyInput`, T260): "1.234,50" ayrıştırılamıyor, 1.000 ₺ üstü
+  ürün kaydedilemiyordu. Kanıt `initial-stock.test.ts`, e2e `t38-kritik-akislar`.
 - **Kararlar:** `DAT-17` (birim hassasiyeti, koli çarpanı); `PRD-19` (barkod isteğe bağlı, sahte barkod yok);
   `PRC-05` (başlangıç stoğu istisnası); listeler tek kaynaktan (INV-9).
 - **Dosyalar:** `packages/core/src/products.ts`, `packages/db/src/schema.ts`, `apps/web/src/app/(panel)/urunler/`.
@@ -262,6 +264,14 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
   birleşim. Kanıt `stock.test.ts` "panelde toplam stok", `transfers.test.ts` "göstergeler", e2e
   `prd26-dosyadan-aktar`. Manuel kabul bekliyor: karışık birimler ve adetsiz (yalnız kg, metre
   ya da litre) işletme (TODOS T256).
+  Listeden fiyat güncelleme (T260, Geliştiriliyor): alış ve satış hücresi düz metin; fiyata, kalem
+  simgesine ya da eksik fiyat simgesine tıklanınca hücre içi form (Kaydet, İptal, fiyat varsa onaylı
+  "Fiyatı kaldır"). Yalnız düzenlenen alan `updateProduct`'a gider (yetki `product:update`, fiyat
+  geçmişi `FORM`, değer `PRC-12`); stok ve hareket değişmez. 0 ₺ geçerli, boş giriş kaydedilmez,
+  kaldırma `NULL` yazar. Kayıttan sonra sayfa yerinde yenilenir (arama, süzgeç, sayfa korunur).
+  "Fiyatı eksik" süzgeci: alış ya da satış `NULL`; ekran ve Excel aynı koşul; `price:read` ister
+  (INV-10), çalışan ne süzgeci ne fiyatı ne düğmeyi görür. Kanıt `missing-price.test.ts`,
+  `stok/actions.test.ts`, e2e `t38-kritik-akislar`.
 - **Neden böyle:** yönetici önce sorunu görmeli, sonra tabloyu; tasarım ilkeleri `PROJECT_BRAIN` §13.
 - **Dosyalar:** `apps/web/src/app/(panel)/panel/`, `stok/`, `apps/web/src/components/alert-bell.tsx`,
   `components/badge.tsx`, `urunler/[id]/` (eşik formu), `packages/core/src/products.ts`

@@ -103,6 +103,12 @@ güncellenir. Yeni tehdit yeni ID alır; ID yeniden kullanılmaz.
   `listProductPriceChanges` → `price:read` (yalnız yönetici); FORCE RLS ve `tenant_isolation`;
   `stok_app` satırı güncelleyemez ve silemez (append-only); ürün ve kullanıcıya kiracıyla birleşik
   FK, başka kiracının kimliği `23503`.
+- **"Fiyatı eksik" süzgeci (T260):** sonuç fiyatın kendisini değil VARLIĞINI söylüyor; yine de
+  alış fiyatından türeyen bilgi. `listStock`, `planExport` ve `exportStock` süzgeç açıksa
+  `price:read` ister (çalışana `FORBIDDEN`, süzgeçsiz sessiz liste değil). Ekran kutuyu ve hücre
+  içi fiyat düzenlemesini yalnız yetkili role çiziyor; düzenleme `updateProduct`
+  (`product:update`) üzerinden. Test `missing-price.test.ts` (`dogrula` ile kanıtlı),
+  `stok/actions.test.ts`.
 - **Katman:** `packages/core/src/authz.ts`, `movements.ts`, `excel.ts`, `observability.ts`,
   `suppliers.ts`, `cron.ts`, `mail.ts`, `products.ts`; `apps/web/src/server/safe-log.ts`,
   `server/form.ts`, `server/http.ts`; migration 0017.

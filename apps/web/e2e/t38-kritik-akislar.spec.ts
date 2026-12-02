@@ -150,8 +150,9 @@ test.describe('ürün ekleme ve arama', () => {
     await page.goto(`/stok?ara=${sku}`)
     const satir = page.locator('tbody tr', { hasText: sku })
     await expect(satir).toContainText('5')
-    await expect(satir.getByRole('img', { name: 'Alış fiyatı girin' })).toBeVisible()
-    await expect(satir.getByRole('img', { name: 'Satış fiyatı girin' })).toBeVisible()
+    // Simge T260'tan beri tıklanabilir: erişilebilir adı düğmede.
+    await expect(satir.getByRole('button', { name: 'Alış fiyatı girin' })).toBeVisible()
+    await expect(satir.getByRole('button', { name: 'Satış fiyatı girin' })).toBeVisible()
 
     // Fiyat sonradan ürün sayfasından giriliyor; alış simgesi kalkıyor, satış kalıyor.
     await satir.getByRole('link').first().click()
@@ -160,8 +161,78 @@ test.describe('ürün ekleme ve arama', () => {
     await adresBekle(page, 'kaydedildi=1')
     await page.goto(`/stok?ara=${sku}`)
     await expect(satir).toContainText('10,00 ₺')
-    await expect(satir.getByRole('img', { name: 'Alış fiyatı girin' })).toHaveCount(0)
-    await expect(satir.getByRole('img', { name: 'Satış fiyatı girin' })).toBeVisible()
+    await expect(satir.getByRole('button', { name: 'Alış fiyatı girin' })).toHaveCount(0)
+    await expect(satir.getByRole('button', { name: 'Satış fiyatı girin' })).toBeVisible()
+  })
+
+  test('T260: fiyat stok listesinden düzenleniyor, kaldırılıyor; 1.000 ₺ üstü ürün formu kaydediliyor', async ({
+    page,
+  }) => {
+    const n = ek()
+    const sku = `E2E-FYT-${n}`
+
+    await girisYap(page, YONETICI)
+    await page.goto('/urunler/yeni')
+    await page.fill('input[name="sku"]', sku)
+    await page.fill('input[name="ad"]', `Fiyat Düzenlenen ${n}`)
+    await page.fill('input[name="alis"]', '1500')
+    await page.fill('input[name="baslangic"]', '3')
+    const depo = page.locator('select[name="depo"]')
+    if (await depo.isVisible()) await depo.selectOption({ index: 1 })
+    await kaydet(page)
+    await adresBekle(page, 'yeni=1')
+
+    // HATA (T260): kutuda "1.500,00" vardı ve fiyata dokunmadan kaydetmek
+    // "Tutar sayı olmalı" veriyordu. Ön değer artık "1500,00".
+    await expect(page.locator('input[name="alis"]')).toHaveValue('1500,00')
+    await page.getByRole('button', { name: 'Kaydet', exact: true }).click()
+    await adresBekle(page, 'kaydedildi=1')
+
+    // Süzgeç: satış fiyatı eksik, ürün listede.
+    await page.goto(`/stok?ara=${sku}&fiyateksik=1`)
+    await expect(page.getByLabel('Fiyatı eksik')).toBeChecked()
+    const satir = page.locator('tbody tr', { hasText: sku })
+    await expect(satir).toContainText('1.500,00 ₺')
+
+    // Boş giriş kaydedilemiyor; değer yazılınca kaydediliyor. Satış dolunca
+    // ürün süzgeçten çıkıyor ve adres (arama + süzgeç) olduğu gibi kalıyor.
+    await satir.getByRole('button', { name: 'Satış fiyatı girin' }).click()
+    const satisKutusu = satir.getByRole('textbox', { name: 'Satış fiyatı (₺)' })
+    await expect(satisKutusu).toHaveValue('')
+    await expect(satir.getByRole('button', { name: 'Kaydet' })).toBeDisabled()
+    await satisKutusu.fill('2000,50')
+    await satir.getByRole('button', { name: 'Kaydet' }).click()
+    await expect(satir).toHaveCount(0)
+    expect(page.url()).toContain(`ara=${sku}`)
+    expect(page.url()).toContain('fiyateksik=1')
+
+    // Süzgeçsiz listede iki fiyat da var; stok değişmedi.
+    await page.goto(`/stok?ara=${sku}`)
+    await expect(satir).toContainText('2.000,50 ₺')
+    await expect(satir).toContainText('3')
+
+    // İptal değiştirmiyor.
+    await satir.getByRole('button', { name: /Alış fiyatı: 1\.500,00 ₺/ }).click()
+    await satir.getByRole('textbox', { name: 'Alış fiyatı (₺)' }).fill('9')
+    await satir.getByRole('button', { name: 'İptal' }).click()
+    await expect(satir).toContainText('1.500,00 ₺')
+
+    // Kaldırma onayla; eksik fiyat simgesi geri geliyor, satış fiyatı yerinde.
+    await satir.getByRole('button', { name: /Alış fiyatı: 1\.500,00 ₺/ }).click()
+    await satir.getByRole('button', { name: 'Fiyatı kaldır' }).click()
+    await expect(satir.getByRole('alert')).toContainText('kaldırılsın mı')
+    await satir.getByRole('button', { name: 'Evet, kaldır' }).click()
+    await expect(satir.getByRole('button', { name: 'Alış fiyatı girin' })).toBeVisible()
+    await expect(satir).toContainText('2.000,50 ₺')
+
+    // Çalışan fiyatı, düzenleme düğmesini ve süzgeci görmüyor.
+    await cikisYap(page)
+    await girisYap(page, CALISAN)
+    await page.goto(`/stok?ara=${sku}`)
+    await expect(satir).toBeVisible()
+    await expect(satir.getByRole('button')).toHaveCount(0)
+    await expect(satir).not.toContainText('₺')
+    await expect(page.getByLabel('Fiyatı eksik')).toHaveCount(0)
   })
 
   test('AYNI SKU ikinci kez eklenemiyor', async ({ page }) => {

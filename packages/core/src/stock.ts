@@ -100,6 +100,16 @@ export function awaitingAssignmentCondition(tenantId: string) {
       HAVING SUM(stock_movements.delta) > 0)`
 }
 
+/**
+ * "Fiyatı eksik" süzgeci (T260): alış YA DA satış fiyatı tanımsız (NULL).
+ * 0 ₺ bilinçli girilmiş bir fiyat, eksik değil (PRC-12 ile aynı ayrım). Stok
+ * listesi ve Excel dışa aktarımı bu koşulu paylaşıyor: ekranda görülen 12
+ * fiyatsız ürün dosyada da 12 olmalı.
+ */
+export function missingPriceCondition() {
+  return or(isNull(products.purchasePrice), isNull(products.salePrice))
+}
+
 function whereClause(actor: Actor, q: ReturnType<typeof parseListStock>) {
   const search = q.search?.trim()
   return and(
@@ -109,6 +119,7 @@ function whereClause(actor: Actor, q: ReturnType<typeof parseListStock>) {
     q.category ? eq(products.category, q.category) : undefined,
     q.onlyCritical ? criticalStockCondition() : undefined,
     q.onlyOutOfStock ? outOfStockCondition() : undefined,
+    q.onlyMissingPrice ? missingPriceCondition() : undefined,
     // Sayım ve sayfa aynı koşulu kullanıyor (bu fonksiyon); süzgeç sayfalamadan önce.
     q.awaitingAssignment ? awaitingAssignmentCondition(actor.tenantId) : undefined,
     // Arama HEM ada HEM stok koduna bakıyor: admin barkod okuyucuyu klavye
@@ -133,6 +144,11 @@ export async function listStock(
 ): Promise<StockPage> {
   requirePermission(actor, 'stock:read')
   const q = parseListStock(raw)
+  // Süzgeç fiyatı göstermese de sonucu alış fiyatının VARLIĞINI söylüyor
+  // (INV-10). Çalışana sessizce süzgeçsiz liste dönmek yerine reddediliyor:
+  // ekran kutuyu zaten yalnız fiyat yetkilisine çiziyor, buraya gelen istek
+  // elle yazılmış bir adres.
+  if (q.onlyMissingPrice) requirePermission(actor, 'price:read')
 
   return withTenant(
     actor.tenantId,

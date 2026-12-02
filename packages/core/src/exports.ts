@@ -33,7 +33,7 @@ import {
 import { type JobRecord, enqueueJob, requesterEmail } from './jobs'
 import { type MailTransport, XLSX_CONTENT_TYPE } from './mail'
 import { parseScaled, scaledToNumber } from './numeric'
-import { awaitingAssignmentCondition } from './stock'
+import { awaitingAssignmentCondition, missingPriceCondition } from './stock'
 import { criticalStockCondition, outOfStockCondition } from './stock-rules'
 import { parseOrThrow } from './validate'
 
@@ -120,6 +120,7 @@ function stockWhere(actor: Actor, q: ExportStockInput) {
     q.onlyCritical ? criticalStockCondition() : undefined,
     q.onlyOutOfStock ? outOfStockCondition() : undefined,
     q.awaitingAssignment ? awaitingAssignmentCondition(actor.tenantId) : undefined,
+    q.onlyMissingPrice ? missingPriceCondition() : undefined,
     // `listStock` ile BİREBİR aynı koşul (tr_norm, hem ad hem stok kodu).
     // İki yerde farklı yazılsaydı ekranda 12 satır görüp Excel'de 13 satır
     // almak mümkün olurdu ve hangisinin doğru olduğu belli olmazdı.
@@ -328,6 +329,8 @@ export async function planExport(
   const rowCount = await (kind === 'STOCK_EXPORT'
     ? (async () => {
         const q = parseOrThrow(exportStockSchema, raw)
+        // `listStock` ile aynı kapı (INV-10): sayı da fiyatın varlığını söylüyor.
+        if (q.onlyMissingPrice) requirePermission(actor, 'price:read')
         return withTenant(actor.tenantId, (tx) => countStock(tx, actor, q), options.db)
       })()
     : (async () => {
@@ -351,6 +354,7 @@ export async function exportStock(
 ): Promise<ExportResult> {
   requirePermission(actor, 'export:excel')
   const q = parseOrThrow(exportStockSchema, raw)
+  if (q.onlyMissingPrice) requirePermission(actor, 'price:read')
   const now = new Date(options.now?.() ?? Date.now())
 
   const limits = limitsOf(options)

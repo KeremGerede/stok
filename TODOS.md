@@ -1084,6 +1084,34 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     ürün sayfasından girme; çok depolu işletmede depo seçimi. Manuel kabul ertelendi (kullanıcı
     kararı 2026-12-02); görev kabul tamamlanana kadar açık.
   - Kaynak: kullanıcı isteği, 2026-12-02.
+- [ ] **T260 (P2)** - web - **Stok listesinden hızlı alış/satış fiyatı güncelleme; "Fiyatı eksik" süzgeci; 1.000 ₺ form hatası**
+  - Neden: fiyat yalnız ürün sayfasının en altındaki "Ürün bilgileri" formundan değişiyordu (ürün
+    başına liste → ürün → kaydır → kaydet → geri). Eksik fiyat simgesi tıklanmıyordu. HATA: form
+    fiyatı "1.234,50" diye dolduruyordu; ayrıştırıcı NaN üretiyor, 1.000 ₺ ve üstündeki ürün fiyata
+    dokunulmadan kaydedilemiyordu ("Tutar sayı olmalı").
+  - Kapsam (kullanıcı kararı 2026-12-03, seçenek B): fiyata, kalem simgesine ya da eksik fiyat
+    simgesine tıklanınca hücre içi form (Kaydet, İptal; fiyat varsa "Fiyatı kaldır" + onay). Alış ve
+    satış bağımsız; yalnız düzenlenen alan `updateProduct`'a gidiyor. 0 ₺ geçerli; boş giriş
+    kaydedilmiyor; kaldırma `NULL` yazıyor ve geçmişe giriyor. "Fiyatı eksik" süzgeci (alış ya da
+    satış `NULL`), ekran ve Excel aynı koşul (`missingPriceCondition`), `price:read` ister (INV-10).
+    Kayıttan sonra sayfa yerinde yenileniyor; arama, süzgeç ve sayfa korunuyor. Ürün formunun ön
+    değeri binlik ayırıcısız (`formatMoneyInput`). Migration yok; toplu aktarım değişmedi.
+  - Durum (2026-12-03): kod `development`'ta, commit edilmedi. Eylem `stok/actions.ts`
+    (`updatePriceAction`, `guarded`), hücre `stok/price-cell.tsx`, süzgeç `core/stock.ts` +
+    `core/exports.ts` + `api/rapor/shared.ts` (`fiyateksik`).
+    - Testler: `missing-price.test.ts` 3 (süzgeç kümesi, 0 ₺ ve arşiv hariç; Excel aynı sayı;
+      çalışan `FORBIDDEN`), `stok/actions.test.ts` 4 (çalışan reddi; boş ve "1.234,50" reddi;
+      yalnız düzenlenen alan, 0 ₺, kaldırma `NULL`, geçmiş üç satır `FORM`, stok ve hareket sayısı
+      aynı; kaldırma + fiyat birlikte reddi), `form.test.ts` +1 (ön değer geri okunuyor, 1.000 ₺ ve
+      üstü), e2e `t38-kritik-akislar` +1 (T259 testi düğme rolüne güncellendi).
+    - `dogrula`: ön değer `formatMoney`'e dönünce form testi kırmızı (NaN); boş giriş kontrolü
+      kaldırılınca boş kayıt 0 ₺ yazdı ve iki eylem testi kırmızı; core yetki kapısı kaldırılınca
+      çalışan testi kırmızı. Üçü geri kondu ve doğrulandı. `exportStock`/`planExport`'taki aynı
+      kapı bugün `export:excel` yalnız yöneticide olduğu için tetiklenemiyor; ayrıca sınanmadı.
+  - Doğrula: manuel kabul (yerel): eksik fiyatı listeden girme, fiyat düzenleme ve iptal, fiyatı
+    kaldırma, süzgeç, 1.000 ₺ üstü ürünü ürün sayfasından kaydetme; çalışan görünümü. Manuel kabul
+    ertelendi (kullanıcı kararı 2026-12-03); görev kabul tamamlanana kadar açık.
+  - Kaynak: kullanıcı isteği, 2026-12-03.
 - [x] **T225 (P2)** - core - **Çok depo Dilim 9: dosyayla toplu mal kabulü (Stoğa Ekle)**
   - Neden: `PRD-18`'in Stoğa Ekle tarafı yalnız manuel; dosyayla toplu giriş yok.
   - Kapsam: aynı aktarım hattı, ayrı tür; miktar topladığı için aynı içerik açık onay olmadan

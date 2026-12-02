@@ -4,7 +4,7 @@ Yalnız BUGÜNÜN gerçeği. Her merge'te ya da durum değiştiğinde güncellen
 satırlar silinir (tarihçe git'te). Ayrıntı yazılmaz: işler → `TODOS.md`,
 kararlar → `DECISIONS.md`, model → `PROJECT_BRAIN.md`.
 
-**Tarih:** 2026-12-02 · **Depo:** `KeremGerede/stok` (eski adres `asadexa/stok` GitHub'da
+**Tarih:** 2026-12-03 · **Depo:** `KeremGerede/stok` (eski adres `asadexa/stok` GitHub'da
 yönlendiriliyor) · **Çalışma branch'i:** `development` · **Kararlı dal:** `main` (varsayılan dal).
 `main` = `development` = `94e0f3d` (PR #25 merge commit'i, 2026-11-28 23:46 UTC; `development`
 fast-forward ile eşitlendi). PR CI #163 (`83d566f`) ve `main` CI #164 (`94e0f3d`) yeşil, üç iş.
@@ -16,6 +16,9 @@ CI #161 yeşil (1.591/1.591 test, E2E 60/60).
 **Aktif iş (2026-12-02):** T259 yeni ürün formunda başlangıç stoğu ve eksik fiyat simgesi; yerelde
 `development`'ta `8773242`, CI #168 yeşil (1.604/1.604 test, E2E 61/61); manuel kabul ertelendi (kullanıcı kararı 2026-12-02), T259
 açık (TODOS T259, `PRC-05` istisnası). `main` PR'ı ve dağıtım yok.
+**Aktif iş (2026-12-03):** T260 stok listesinden alış/satış fiyatı güncelleme, "Fiyatı eksik"
+süzgeci ve 1.000 ₺ üstü ürün formu hatasının düzeltmesi; yerelde, commit edilmedi; manuel kabul
+ertelendi (kullanıcı kararı 2026-12-03), T260 açık.
 **Ertelenen testler (kullanıcı kararı, 2026-11-29):** ayrıntılı manuel kabul testleri (T256,
 T257 açık) ve 20.000 satırlık performans testi (T235) yayın sonrasına ertelendi; yapılmadı.
 Geliştirme dilimlerinde ölçüm en fazla 2.000 satır (karar 2026-11-28).
