@@ -50,6 +50,26 @@ interface StokParams extends FormParams {
 }
 
 /** Adres çubuğundan gelen sayı. Çöp girdi 0'a düşüyor, sayfa çökmüyor. */
+/**
+ * Eksik fiyat (T259): "—" yanında küçük uyarı simgesi; açıklaması ne yapılacağını
+ * söylüyor. Rozet değil, simge: fiyatı eksik onlarca ürün durum sütunu kadar dikkat
+ * çekmemeli. Yalnız fiyat sütunlarında, yani fiyatı görmeye yetkili rolde
+ * (`showPrices`, INV-10): çalışan alış fiyatının varlığını da öğrenmiyor.
+ */
+function MissingPrice({ label }: { label: string }) {
+  return (
+    <span className="inline-flex items-center gap-1">
+      —
+      <span role="img" aria-label={label} title={label} className="text-warn">
+        <svg aria-hidden width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+          <path d="M12 9v5M12 18h.01" />
+          <path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0" />
+        </svg>
+      </span>
+    </span>
+  )
+}
+
 function toOffset(raw: string | undefined): number {
   const n = Number(raw)
   return Number.isSafeInteger(n) && n > 0 ? n : 0
@@ -398,10 +418,18 @@ export default async function StockPage({
                       {showPrices ? (
                         <>
                           <td className="tabular px-4 py-2.5 text-right whitespace-nowrap text-ink-2">
-                            {row.purchasePrice == null ? '—' : `${formatMoney(row.purchasePrice)} ₺`}
+                            {row.purchasePrice == null ? (
+                              <MissingPrice label="Alış fiyatı girin" />
+                            ) : (
+                              `${formatMoney(row.purchasePrice)} ₺`
+                            )}
                           </td>
                           <td className="tabular px-4 py-2.5 text-right whitespace-nowrap text-ink-2">
-                            {row.salePrice == null ? '—' : `${formatMoney(row.salePrice)} ₺`}
+                            {row.salePrice == null ? (
+                              <MissingPrice label="Satış fiyatı girin" />
+                            ) : (
+                              `${formatMoney(row.salePrice)} ₺`
+                            )}
                           </td>
                         </>
                       ) : null}

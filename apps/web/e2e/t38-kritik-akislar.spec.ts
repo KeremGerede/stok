@@ -128,6 +128,42 @@ test.describe('ürün ekleme ve arama', () => {
     await expect(page.locator('input[name="miktar"]')).toBeVisible()
   })
 
+  test('T259: fiyatsız ürün başlangıç stoğuyla açılıyor; eksik fiyat simgesi, fiyat sonradan giriliyor', async ({
+    page,
+  }) => {
+    const n = ek()
+    const sku = `E2E-ILK-${n}`
+
+    await girisYap(page, YONETICI)
+    await page.goto('/urunler/yeni')
+    await page.fill('input[name="sku"]', sku)
+    await page.fill('input[name="ad"]', `Başlangıç Stoklu ${n}`)
+    await page.fill('input[name="baslangic"]', '5')
+    // Başka bir E2E dosyası (T220) bu veritabanında iki depo açmış olabilir;
+    // o zaman depo seçimi zorunlu (DEPOT_REQUIRED). Depo yoksa ya da tekse alan yok.
+    const depo = page.locator('select[name="depo"]')
+    if (await depo.isVisible()) await depo.selectOption({ index: 1 })
+    await kaydet(page)
+    await adresBekle(page, 'yeni=1')
+
+    // Stok ayrıca hareket girilmeden 5; iki fiyat da eksik, simgeler açıklamalı.
+    await page.goto(`/stok?ara=${sku}`)
+    const satir = page.locator('tbody tr', { hasText: sku })
+    await expect(satir).toContainText('5')
+    await expect(satir.getByRole('img', { name: 'Alış fiyatı girin' })).toBeVisible()
+    await expect(satir.getByRole('img', { name: 'Satış fiyatı girin' })).toBeVisible()
+
+    // Fiyat sonradan ürün sayfasından giriliyor; alış simgesi kalkıyor, satış kalıyor.
+    await satir.getByRole('link').first().click()
+    await page.fill('input[name="alis"]', '10')
+    await page.getByRole('button', { name: 'Kaydet', exact: true }).click()
+    await adresBekle(page, 'kaydedildi=1')
+    await page.goto(`/stok?ara=${sku}`)
+    await expect(satir).toContainText('10,00 ₺')
+    await expect(satir.getByRole('img', { name: 'Alış fiyatı girin' })).toHaveCount(0)
+    await expect(satir.getByRole('img', { name: 'Satış fiyatı girin' })).toBeVisible()
+  })
+
   test('AYNI SKU ikinci kez eklenemiyor', async ({ page }) => {
     const n = ek()
     const sku = `E2E-TEK-${n}`

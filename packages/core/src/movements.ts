@@ -32,6 +32,7 @@ import {
   users,
   withTenant,
 } from '@stok/db'
+import { randomUUID } from 'node:crypto'
 import { and, desc, eq, gte, isNull, lte, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { type LogFields, logged } from './observability'
@@ -229,6 +230,7 @@ async function createMovementInner(
             inventory,
             importRunId: options.importRunId ?? null,
             guard: options.guard,
+            allowUnpricedOpening: false,
           }),
         options.db,
       )
@@ -592,6 +594,73 @@ interface WriteFlags {
   inventory: InventoryCheck | undefined
   importRunId: string | null
   guard: ((tx: Tx) => Promise<void>) | undefined
+  /** Fiyatsız OPENING yalnız yeni ürünün başlangıç stoğunda (PRC-05, `writeInitialStock`). */
+  allowUnpricedOpening: boolean
+}
+
+/** Yeni ürün formunun başlangıç stoğu: ürün, miktar ve isteğe bağlı depo. */
+export interface InitialStockInput {
+  productId: string
+  qty: number
+  depotId?: string
+  /** Ürünün alış fiyatı; yoksa hareket fiyatsız yazılıyor (PRC-05 istisnası). */
+  unitPrice?: number
+}
+
+/**
+ * ============================================================================
+ * YENİ ÜRÜNÜN BAŞLANGIÇ STOĞU — çağıranın transaction'ında (T259)
+ *
+ * Ürün formu ürünü ve başlangıç stoğunu TEK transaction'da yazıyor: `createMovement`
+ * kendi transaction'ını açtığı için ayrı çağrılsaydı, stok reddedildiğinde (depo
+ * seçilmedi, birime uymayan miktar) ürün stoksuz kalırdı ve kullanıcı aynı stok
+ * koduyla yeniden deneyemezdi. Bu yüzden aynı kapının içi (`writeMovement`) burada,
+ * aynı modülde (INV-3) çağrılıyor: yetki, şema, depo kuralı, birim hassasiyeti,
+ * kilit, ilk hareket ve idempotency `createMovement` ile aynı.
+ *
+ * Sebep her zaman OPENING ve sunucu seçiyor; istemci sebep ya da fiyat seçemiyor.
+ * Fiyatsız OPENING YALNIZ burada (PRC-05, kullanıcı kararı 2026-12-02): yeni ürünün
+ * alış fiyatı bilinmeyebilir ve ürün oluşturmayı engellememeli. Değer kaybolmuyor:
+ * stok değeri hareketin değil ürünün güncel alış fiyatından (PRC-12), fiyat
+ * sonradan girilince değere giriyor; o zamana kadar "fiyatı bilinmeyen" sayılıyor.
+ * Hareket ekranındaki OPENING'de fiyat zorunluluğu değişmedi.
+ *
+ * Deadlock yeniden denemesi yok: ürün bu transaction'da açıldı, satırını başka
+ * kimse kilitleyemiyor.
+ * ============================================================================
+ */
+export async function writeInitialStock(
+  tx: Tx,
+  actor: Actor,
+  initial: InitialStockInput,
+): Promise<CreateMovementResponse> {
+  const alanlar: LogFields = { tenantId: actor.tenantId, userId: actor.userId, source: 'web' }
+  return logged(
+    'hareket',
+    alanlar,
+    async () => {
+      requirePermission(actor, 'movement:create')
+      const input = parseInput({
+        idempotencyKey: randomUUID(),
+        productId: initial.productId,
+        ...(initial.depotId ? { depotId: initial.depotId } : {}),
+        qty: initial.qty,
+        reason: 'OPENING',
+        ...(initial.unitPrice !== undefined ? { unitPrice: initial.unitPrice } : {}),
+        clientCreatedAt: new Date().toISOString(),
+      })
+      alanlar.reason = input.reason
+      alanlar.idempotencyKey = input.idempotencyKey
+      return writeMovement(tx, actor, input, {
+        requireFirstMovement: true,
+        inventory: undefined,
+        importRunId: null,
+        guard: undefined,
+        allowUnpricedOpening: true,
+      })
+    },
+    (result) => ({ productId: result.productId, delta: result.delta.toString(), duplicate: result.duplicate }),
+  )
 }
 
 async function writeMovement(
@@ -791,7 +860,7 @@ async function writeMovement(
   //
   // "Bugün" SUNUCU saatinden: istemciden gelseydi ileri tarihli fiyat
   // kontrolü (T89) istemcinin saatini geri alarak atlanırdı.
-  const price = resolvePrice(input, target, canSeePrices(actor.role), todayIso())
+  const price = resolvePrice(input, target, canSeePrices(actor.role), todayIso(), flags.allowUnpricedOpening)
 
   const [inserted] = await tx
     .insert(stockMovements)
@@ -943,6 +1012,7 @@ function resolvePrice(
   product: PriceContext,
   canSeeAllPrices: boolean,
   today: string,
+  allowUnpricedOpening: boolean,
 ): ResolvedPrice {
   const basis = reasonPriceBasis(input.reason)
   const priceDate = resolvePriceDate(input, today)
@@ -977,7 +1047,9 @@ function resolvePrice(
     // Diğer sebeplerde zorunlu DEĞİL: bugünün akışını kıran bir
     // zorunluluk, veri toplanmaya başlamadan kullanıcıyı formdan
     // kaçırırdı (T88).
-    if (input.reason === 'OPENING') {
+    //
+    // İstisna (PRC-05, T259): yeni ürünün başlangıç stoğu (`writeInitialStock`).
+    if (input.reason === 'OPENING' && !allowUnpricedOpening) {
       throw new AppError('PRICE_REQUIRED', 'OPENING movements must carry a unit price', {
         reason: input.reason,
         reasonLabel: reasonLabel(input.reason as MovementReason),

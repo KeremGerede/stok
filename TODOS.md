@@ -7,7 +7,7 @@ Gerçek iş listesi. **Güncel durum burada değil** (→ `CURRENT_STATE.md`),
 **Kurallar**
 
 - ID `T<n>`. Arşivdeki görevler numaralarını korur. Yeni görev en büyük
-  numaradan devam eder — **sıradaki boş numara: T259**. Numara yeniden
+  numaradan devam eder — **sıradaki boş numara: T260**. Numara yeniden
   kullanılmaz.
 - Biçim: `- [ ] **T<n> (P0–P3)** - <alan> - **Başlık**`. Altında kısa
   **Neden / Kanıt / Bağlı / Doğrula / Kaynak** satırları.
@@ -1060,6 +1060,29 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - Neden: arama bugün Enter ya da düğmeyle çalışıyor.
   - Kapsam: yayından sonra (kullanıcı kararı 2026-11-28); PLAN yok.
   - Kaynak: kullanıcı isteği, 2026-11-28.
+- [ ] **T259 (P2)** - web - **Yeni ürün formunda başlangıç stoğu; fiyatsız ürün ve eksik fiyat simgesi**
+  - Neden: günlük kullanım manuel; ürün açıldıktan sonra stok için ayrı hareket girmek gerekiyordu.
+    Alış fiyatı bilinmeyen ürün açılış stoğuyla girilemiyordu (`PRC-05`).
+  - Kapsam (kullanıcı kararı 2026-12-02): isteğe bağlı "Başlangıç stoğu"; boş ya da 0 hareket
+    üretmez; pozitif OPENING. Fiyatlar isteğe bağlı, boş fiyat `NULL` (0 değil). Depo `DAT-23`.
+    Stok listesinde eksik fiyat simgesi ("Alış fiyatı girin" / "Satış fiyatı girin"). Fiyat sonradan
+    ürün sayfasından. Toplu aktarım değişmedi. Migration yok.
+  - Durum (2026-12-02): geliştirildi, `development`'a push edildi. `writeInitialStock` (`movements.ts`, aynı
+    kapının içi `writeMovement`, `requireFirstMovement`); `insertProduct` aynı transaction'da çağırıyor;
+    `PRC-05` istisnası yalnız bu yolda. Form `urunler/yeni`, simge `stok/page.tsx`.
+    - Testler: `initial-stock.test.ts` 13 (boş, 0, fiyatsız ve fiyatlı OPENING, INV-1; kesirli ve
+      eksi miktarda ürün yazılmıyor; tek depo otomatik, çok depoda seçimsiz `DEPOT_REQUIRED` ve ürün
+      yok, seçili depo; başka işletmenin deposu `NOT_FOUND` ve ürün yok; hareket ekranında fiyatsız
+      OPENING hâlâ `PRICE_REQUIRED`; fiyatsız stok değere girmiyor, sayılıyor, fiyat girilince
+      değere giriyor, hareketin fiyatı değişmiyor). e2e `t38-kritik-akislar` +1.
+    - `dogrula`: stok yazımı ayrı transaction'a alınınca dört atomiklik testi kırmızı (beşinci
+      kırmızı fiyatlı test: geçici kopya fiyatı taşımıyordu); hareket
+      ekranında istisna açılınca `PRICE_REQUIRED` testi kırmızı (1). Geri konunca 13/13, dosyalar
+      yedekle birebir aynı.
+  - Doğrula: manuel kabul (yerel): boş, 0 ve pozitif stokla ürün; fiyatsız kayıt; simgeler; fiyatı
+    ürün sayfasından girme; çok depolu işletmede depo seçimi. Manuel kabul ertelendi (kullanıcı
+    kararı 2026-12-02); görev kabul tamamlanana kadar açık.
+  - Kaynak: kullanıcı isteği, 2026-12-02.
 - [x] **T225 (P2)** - core - **Çok depo Dilim 9: dosyayla toplu mal kabulü (Stoğa Ekle)**
   - Neden: `PRD-18`'in Stoğa Ekle tarafı yalnız manuel; dosyayla toplu giriş yok.
   - Kapsam: aynı aktarım hattı, ayrı tür; miktar topladığı için aynı içerik açık onay olmadan

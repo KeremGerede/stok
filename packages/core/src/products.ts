@@ -27,6 +27,7 @@ import {
 import { and, asc, desc, eq, sql } from 'drizzle-orm'
 import { type Actor, requirePermission } from './authz'
 import { formatScaled, parseScaled, scaledFromNumber, scaledToNumber } from './numeric'
+import { writeInitialStock } from './movements'
 import { getProduct, type StockRow } from './stock'
 import { parseOrThrow, validationError } from './validate'
 
@@ -74,6 +75,12 @@ export interface ProductOptions {
    * Atarsa transaction geri alınıyor: ad, fiyat ve geçmiş dahil hiçbir şey yazılmıyor.
    */
   guard?: (tx: Tx) => Promise<void>
+  /**
+   * Yeni ürün formunun başlangıç stoğu (T259). Ürünle AYNI transaction'da
+   * `writeInitialStock` ile yazılıyor: stok reddedilirse ürün de yazılmıyor.
+   * 0 hareket üretmiyor, ürün sıfır stokla açılıyor. Toplu aktarım vermiyor.
+   */
+  initialStock?: { qty: number; depotId?: string }
 }
 
 interface PriceChange {
@@ -326,25 +333,37 @@ export async function insertProduct(
       )
 
       // Boş listeyle INSERT çağrılamaz (drizzle `values([])` hata verir).
-      if (input.barcodes.length === 0) return id
+      if (input.barcodes.length > 0) {
+        await tx
+          .insert(productBarcodes)
+          .values(
+            input.barcodes.map((b) => ({
+              tenantId: actor.tenantId,
+              productId: id,
+              barcode: b.barcode,
+              kind: b.kind,
+              qtyMultiplier: qty(b.qtyMultiplier),
+            })),
+          )
+          .catch((err: unknown) => {
+            // Tek INSERT: barkodlardan biri çakışırsa ÜRÜN DE yazılmıyor.
+            // Ayrı transaction'larda olsaydı barkodsuz bir ürün kalırdı ve
+            // o ürün depoda hiçbir zaman okutulamazdı.
+            throw translateBarcodeConflict(err, input.barcodes.map((b) => b.barcode))
+          })
+      }
 
-      await tx
-        .insert(productBarcodes)
-        .values(
-          input.barcodes.map((b) => ({
-            tenantId: actor.tenantId,
-            productId: id,
-            barcode: b.barcode,
-            kind: b.kind,
-            qtyMultiplier: qty(b.qtyMultiplier),
-          })),
-        )
-        .catch((err: unknown) => {
-          // Tek INSERT: barkodlardan biri çakışırsa ÜRÜN DE yazılmıyor.
-          // Ayrı transaction'larda olsaydı barkodsuz bir ürün kalırdı ve
-          // o ürün depoda hiçbir zaman okutulamazdı.
-          throw translateBarcodeConflict(err, input.barcodes.map((b) => b.barcode))
+      // Başlangıç stoğu en sonda: ürün ve barkod yazıldıktan sonra, aynı
+      // transaction'da. Reddedilirse (depo, birim, yetki) her şey geri alınıyor.
+      const initial = options.initialStock
+      if (initial && initial.qty !== 0) {
+        await writeInitialStock(tx, actor, {
+          productId: id,
+          qty: initial.qty,
+          ...(initial.depotId ? { depotId: initial.depotId } : {}),
+          ...(inserted!.purchasePrice !== null ? { unitPrice: Number(inserted!.purchasePrice) } : {}),
         })
+      }
 
       return id
     },

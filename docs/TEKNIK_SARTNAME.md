@@ -35,7 +35,7 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
 
 | ID | Özellik | Durum |
 |---|---|---|
-| F-01 | Ürün, barkod ve kategori yönetimi | Uygulandı |
+| F-01 | Ürün, barkod ve kategori yönetimi | Uygulandı (başlangıç stoğu T259: Geliştiriliyor, `development`'ta; manuel kabul ertelendi) |
 | F-02 | Excel/CSV toplu ürün aktarma | Uygulandı (T171: 20.000 satır, kabul 2026-11-03; Lightsail ölçümü açık). `PRD-26` ile Mal Kabul, tek "Dosyadan aktar" ekranında (CI #157) |
 | F-03 | Stok hareketleri ve append-only defter | Uygulandı |
 | F-04 | Fiyat defteri ve kasa açığı | Uygulandı (kısmi) |
@@ -63,8 +63,15 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
   Barkod türü ve koli çarpanı, harekette miktarı ürünün birimine çevirir.
 - **Neden böyle:** USB barkod okuyucu klavye gibi yazar, ürünü barkodla bulmak girişi hızlandırır;
   koli barkodu çarpanla adede çevrildiği için stok tek birimde tutulur.
+- **Başlangıç stoğu (T259, Geliştiriliyor):** yeni ürün formunda isteğe bağlı "Başlangıç stoğu". Boş
+  ya da 0: hareket yok. Pozitif: `createProduct` → `insertProduct` aynı `withTenant` içinde
+  `writeInitialStock` (`movements.ts`, INV-3) ile OPENING yazar; stok reddedilirse ürün de yazılmaz.
+  Depo `DAT-23`: depo yoksa atanmamış, tek depo otomatik, birden çok depoda seçim zorunlu
+  (`DEPOT_REQUIRED`). Fiyatlar isteğe bağlı, fiyatsız OPENING yalnız bu yolda (`PRC-05` istisnası).
+  Stok listesinde eksik alış/satış fiyatının yanında açıklamalı uyarı simgesi (yalnız fiyatı gören
+  rol, INV-10). Kanıt `initial-stock.test.ts`, e2e `t38-kritik-akislar`.
 - **Kararlar:** `DAT-17` (birim hassasiyeti, koli çarpanı); `PRD-19` (barkod isteğe bağlı, sahte barkod yok);
-  listeler tek kaynaktan (INV-9).
+  `PRC-05` (başlangıç stoğu istisnası); listeler tek kaynaktan (INV-9).
 - **Dosyalar:** `packages/core/src/products.ts`, `packages/db/src/schema.ts`, `apps/web/src/app/(panel)/urunler/`.
 - **Sınırlar:** ürün formu barkodsuz ürünü kabul ediyor ve son barkod da kaldırılabiliyor
   (`LAST_BARCODE` kaldırıldı; T220, `1b759a6`, manuel kabul 2026-11-03); ürün aktarımı yeni üründe hâlâ
