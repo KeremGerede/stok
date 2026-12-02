@@ -14,7 +14,7 @@ güncellemesi; geçmiş ekranı yok, T255), `PRD-26` Dilim 0–4 (Mal Kabul, Env
 CI #161 yeşil (1.591/1.591 test, E2E 60/60).
 **Canlı:** Lightsail `94e0f3d`'de (kullanıcı bildirimi, 2026-11-29; ayrıntı "Deploy").
 **Aktif iş (2026-12-02):** T259 yeni ürün formunda başlangıç stoğu ve eksik fiyat simgesi; yerelde
-`development`'ta; yerel kapılar yeşil; manuel kabul ertelendi (kullanıcı kararı 2026-12-02), T259
+`development`'ta `8773242`, CI #168 yeşil (1.604/1.604 test, E2E 61/61); manuel kabul ertelendi (kullanıcı kararı 2026-12-02), T259
 açık (TODOS T259, `PRC-05` istisnası). `main` PR'ı ve dağıtım yok.
 **Ertelenen testler (kullanıcı kararı, 2026-11-29):** ayrıntılı manuel kabul testleri (T256,
 T257 açık) ve 20.000 satırlık performans testi (T235) yayın sonrasına ertelendi; yapılmadı.
@@ -168,7 +168,9 @@ sınırından geçti). Önizleme yanıtı blob'u tarayıcıya taşıyor (uzun: 3
 görünüyor. 4 MiB − 2 KB dosya eyleme ulaştı; tam 4 MiB dosya istemci denetimini geçip Next'in
 gövde sınırına çarptı (500, genel hata ekranı; T208); 4 MiB + 1 B istemcide durdu.
 
-GitHub CI (2026-11-29): PR #25 koşusu #163 (`83d566f`) ve `main` koşusu #164 (`94e0f3d`) yeşil,
+GitHub CI (2026-12-02): `development` koşusu #168 (`8773242`, T259) yeşil, üç iş (1.604/1.604 test:
+shared 109, db 327, core 970, web 198; E2E 61/61). #166 (`ee5306b`, belge) yeşil.
+Önceki kayıt (2026-11-29): PR #25 koşusu #163 (`83d566f`) ve `main` koşusu #164 (`94e0f3d`) yeşil,
 üç iş. #162 (`83d566f`, `development`, belge) yeşil. #165 (`94e0f3d`, `development` fast-forward
 push'u) bu kayıt yazılırken sürüyordu.
 Önceki kayıt (2026-11-28): `development` koşusu #161 (`ac6cfeb`, T257) yeşil, üç iş (1.591/1.591

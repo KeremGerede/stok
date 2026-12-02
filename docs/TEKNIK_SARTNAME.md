@@ -35,7 +35,7 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
 
 | ID | Özellik | Durum |
 |---|---|---|
-| F-01 | Ürün, barkod ve kategori yönetimi | Uygulandı (başlangıç stoğu T259: Geliştiriliyor, `development`'ta; manuel kabul ertelendi) |
+| F-01 | Ürün, barkod ve kategori yönetimi | Uygulandı (başlangıç stoğu T259: Geliştiriliyor, `development`'ta `8773242`, CI #168; manuel kabul ertelendi) |
 | F-02 | Excel/CSV toplu ürün aktarma | Uygulandı (T171: 20.000 satır, kabul 2026-11-03; Lightsail ölçümü açık). `PRD-26` ile Mal Kabul, tek "Dosyadan aktar" ekranında (CI #157) |
 | F-03 | Stok hareketleri ve append-only defter | Uygulandı |
 | F-04 | Fiyat defteri ve kasa açığı | Uygulandı (kısmi) |

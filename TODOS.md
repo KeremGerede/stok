@@ -1067,7 +1067,8 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     üretmez; pozitif OPENING. Fiyatlar isteğe bağlı, boş fiyat `NULL` (0 değil). Depo `DAT-23`.
     Stok listesinde eksik fiyat simgesi ("Alış fiyatı girin" / "Satış fiyatı girin"). Fiyat sonradan
     ürün sayfasından. Toplu aktarım değişmedi. Migration yok.
-  - Durum (2026-12-02): geliştirildi, `development`'a push edildi. `writeInitialStock` (`movements.ts`, aynı
+  - Durum (2026-12-02): `8773242`, CI #168 yeşil (üç iş; 1.604/1.604 test: shared 109, db 327,
+    core 970, web 198; E2E 61/61). `writeInitialStock` (`movements.ts`, aynı
     kapının içi `writeMovement`, `requireFirstMovement`); `insertProduct` aynı transaction'da çağırıyor;
     `PRC-05` istisnası yalnız bu yolda. Form `urunler/yeni`, simge `stok/page.tsx`.
     - Testler: `initial-stock.test.ts` 13 (boş, 0, fiyatsız ve fiyatlı OPENING, INV-1; kesirli ve
