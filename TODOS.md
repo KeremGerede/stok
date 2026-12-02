@@ -1096,7 +1096,8 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     satış `NULL`), ekran ve Excel aynı koşul (`missingPriceCondition`), `price:read` ister (INV-10).
     Kayıttan sonra sayfa yerinde yenileniyor; arama, süzgeç ve sayfa korunuyor. Ürün formunun ön
     değeri binlik ayırıcısız (`formatMoneyInput`). Migration yok; toplu aktarım değişmedi.
-  - Durum (2026-12-03): kod `development`'ta, commit edilmedi. Eylem `stok/actions.ts`
+  - Durum (2026-12-03): `6025c87`, CI #170 yeşil (üç iş; 1.612/1.612 test: shared 109, db 327,
+    core 973, web 203; E2E 62/62 ikinci denemede, ilk denemedeki kırmızı ilgisiz T261). Eylem `stok/actions.ts`
     (`updatePriceAction`, `guarded`), hücre `stok/price-cell.tsx`, süzgeç `core/stock.ts` +
     `core/exports.ts` + `api/rapor/shared.ts` (`fiyateksik`).
     - Testler: `missing-price.test.ts` 3 (süzgeç kümesi, 0 ₺ ve arşiv hariç; Excel aynı sayı;
@@ -1112,6 +1113,16 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     kaldırma, süzgeç, 1.000 ₺ üstü ürünü ürün sayfasından kaydetme; çalışan görünümü. Manuel kabul
     ertelendi (kullanıcı kararı 2026-12-03); görev kabul tamamlanana kadar açık.
   - Kaynak: kullanıcı isteği, 2026-12-03.
+- [ ] **T261 (P2)** - test - **E2E "PASİFLEŞTİRİLEN kullanıcı GİREMİYOR" pasifleştirmenin bitmesini beklemiyor**
+  - Neden: CI #170 (`6025c87`, deneme 1) kırmızı. Test "Pasifleştir"e basıp sonucu beklemeden
+    (`main` adı zaten içeriyor) çerezleri siliyor ve `/giris`'e gidiyor. Trace: pasifleştirme
+    POST'u ÇEREZSİZ çıktı ve durumu -1 (iptal); kullanıcı aktif kaldı, giriş başarılı oldu, ekran
+    panel. Ürün hatası değil: pasif kullanıcının girişi engellenmiş değil, pasifleştirme hiç
+    yetkili olarak sunucuya ulaşmadı (S4 korunuyor). T260 değişikliğiyle ilgisi yok.
+  - Düzeltme önerisi: tıklamadan sonra `guncellendi=1` adresini ya da satırdaki "Pasif" rozetini
+    bekle, sonra çıkış yap. Kapsam dışı (kullanıcı kararı 2026-12-03: bu görevde test altyapısına
+    ek geliştirme yok); başarısız iş yeniden koşturuldu.
+  - Kaynak: T260 CI doğrulaması, 2026-12-03.
 - [x] **T225 (P2)** - core - **Çok depo Dilim 9: dosyayla toplu mal kabulü (Stoğa Ekle)**
   - Neden: `PRD-18`'in Stoğa Ekle tarafı yalnız manuel; dosyayla toplu giriş yok.
   - Kapsam: aynı aktarım hattı, ayrı tür; miktar topladığı için aynı içerik açık onay olmadan

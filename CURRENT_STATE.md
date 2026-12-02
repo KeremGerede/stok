@@ -17,8 +17,9 @@ CI #161 yeşil (1.591/1.591 test, E2E 60/60).
 `development`'ta `8773242`, CI #168 yeşil (1.604/1.604 test, E2E 61/61); manuel kabul ertelendi (kullanıcı kararı 2026-12-02), T259
 açık (TODOS T259, `PRC-05` istisnası). `main` PR'ı ve dağıtım yok.
 **Aktif iş (2026-12-03):** T260 stok listesinden alış/satış fiyatı güncelleme, "Fiyatı eksik"
-süzgeci ve 1.000 ₺ üstü ürün formu hatasının düzeltmesi; yerelde, commit edilmedi; manuel kabul
-ertelendi (kullanıcı kararı 2026-12-03), T260 açık.
+süzgeci ve 1.000 ₺ üstü ürün formu hatasının düzeltmesi; `development`'ta `6025c87`, CI #170 yeşil
+(1.612/1.612 test, E2E 62/62; ilk denemedeki E2E kırmızısı ilgisiz test yarışı T261, yeniden
+koşuda yeşil); manuel kabul ertelendi (kullanıcı kararı 2026-12-03), T260 açık.
 **Ertelenen testler (kullanıcı kararı, 2026-11-29):** ayrıntılı manuel kabul testleri (T256,
 T257 açık) ve 20.000 satırlık performans testi (T235) yayın sonrasına ertelendi; yapılmadı.
 Geliştirme dilimlerinde ölçüm en fazla 2.000 satır (karar 2026-11-28).
@@ -171,7 +172,11 @@ sınırından geçti). Önizleme yanıtı blob'u tarayıcıya taşıyor (uzun: 3
 görünüyor. 4 MiB − 2 KB dosya eyleme ulaştı; tam 4 MiB dosya istemci denetimini geçip Next'in
 gövde sınırına çarptı (500, genel hata ekranı; T208); 4 MiB + 1 B istemcide durdu.
 
-GitHub CI (2026-12-02): `development` koşusu #168 (`8773242`, T259) yeşil, üç iş (1.604/1.604 test:
+GitHub CI (2026-12-03): `development` koşusu #170 (`6025c87`, T260) yeşil, üç iş (1.612/1.612
+test: shared 109, db 327, core 973, web 203; E2E 62/62). İlk denemede "demo yolu" işi kırmızıydı:
+"PASİFLEŞTİRİLEN kullanıcı GİREMİYOR" testinde test yarışı (pasifleştirme isteği çerezsiz çıkıp
+iptal oldu; T261); yalnız başarısız iş yeniden koşturuldu, yeşil.
+Önceki kayıt (2026-12-02): `development` koşusu #168 (`8773242`, T259) yeşil, üç iş (1.604/1.604 test:
 shared 109, db 327, core 970, web 198; E2E 61/61). #166 (`ee5306b`, belge) yeşil.
 Önceki kayıt (2026-11-29): PR #25 koşusu #163 (`83d566f`) ve `main` koşusu #164 (`94e0f3d`) yeşil,
 üç iş. #162 (`83d566f`, `development`, belge) yeşil. #165 (`94e0f3d`, `development` fast-forward
