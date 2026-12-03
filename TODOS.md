@@ -1136,7 +1136,10 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     Geçmiş son 20 hareket + "Tümünü gör". Üstteki "Hareket gir" bağlantısı kalktı; Stok sekmesinde
     "Detaylı hareket ekranı" bağlantısı. Migration yok; toplu aktarım değişmedi. Aşama 2 (stok
     listesinden pencere) ayrı BUILD onayıyla.
-  - Durum (2026-12-03): yerelde, commit yok. Eylemler `server/stock-operation.ts`
+  - Durum (2026-12-03): `b069781`, CI #172 yeşil (üç iş; 1.629/1.629 test: shared 109, db 327,
+    core 976, web 217; tam E2E 64/64 tek denemede). Commit mesajındaki "web 216" yanlış, doğrusu
+    217. Yerel izole tam E2E koşusunda 58/64 (kırmızılar yeni/uyarlanan testlerde: gizli radyo
+    tıklanamıyordu; düzeltildi, etkilenen 7 dosya 17/17). Eylemler `server/stock-operation.ts`
     (`recordStockMovement`, `recordStockCount`; ikisi de `createMovement`), bileşen
     `components/stock-operation.tsx`, sekmeler `urunler/[id]/product-tabs.tsx`, değer
     `getProductDetail.stockValue` (SQL `numeric`, yalnız `price:read`). `stock-adjust.tsx` kalktı
