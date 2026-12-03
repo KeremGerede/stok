@@ -1150,7 +1150,8 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     - `dogrula`: eylemdeki hızlı sebep listesi kaldırılınca devir/ters yön testi kırmızı; değerin
       yetki kapısı kaldırılınca çalışan testi kırmızı. İkisi geri kondu.
     - T236 `/hareket` tarafı zaten `bfda40f` ile düzeltilmiş; ek değişiklik gerekmedi.
-  - Aşama 2 (kullanıcı BUILD onayı 2026-12-03; yerelde, commit yok): stok listesinde miktar ve
+  - Aşama 2 (kullanıcı BUILD onayı 2026-12-03; `3a54183`, CI #174 yeşil: üç iş, 1.634/1.634 test
+    (shared 109, db 327, core 976, web 222), tam E2E 66/66 tek denemede): stok listesinde miktar ve
     yanındaki simge pencereyi açıyor (`stok/stock-quick.tsx`; masaüstünde ortada, mobilde alttan
     panel; `body`'ye portal). İçerik aynı `StockOperation` ve aynı eylemler; yeni yazma yolu yok.
     Açılışta `loadStockOperation` depo miktarlarını, atanmamış stoğu, sayım engelini, fiyatları

@@ -41,7 +41,7 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
 | F-04 | Fiyat defteri ve kasa açığı | Uygulandı (kısmi) |
 | F-05 | Çok kiracılılık ve RLS | Uygulandı |
 | F-06 | Giriş, oturum, roller ve kullanıcı yönetimi | Uygulandı |
-| F-07 | Panel, stok listesi, kritik stok ve bildirim | Uygulandı (listeden fiyat güncelleme T260: Geliştiriliyor, `development`'ta `6025c87`, CI #170; manuel kabul ertelendi. Listeden hızlı stok işlemi T262 Aşama 2: Geliştiriliyor, yerelde) |
+| F-07 | Panel, stok listesi, kritik stok ve bildirim | Uygulandı (listeden fiyat güncelleme T260: Geliştiriliyor, `development`'ta `6025c87`, CI #170; manuel kabul ertelendi. Listeden hızlı stok işlemi T262 Aşama 2: Geliştiriliyor, `development`'ta `3a54183`, CI #174; manuel kabul ertelendi) |
 | F-08 | Raporlar ve Excel dışa aktarma | Uygulandı |
 | F-09 | Arka plan işleri, cron, e-posta ve sistem sağlığı | Uygulandı (kısmi) |
 | F-10 | Telefonla barkod okutma köprüsü (pilot) | Uygulandı (pilot, varsayılan kapalı) |
