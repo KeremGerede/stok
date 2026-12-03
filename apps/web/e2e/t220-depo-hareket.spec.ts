@@ -76,7 +76,8 @@ async function kaydet(form: Locator, secim: { sebep: string; depo: RegExp; mikta
 async function depoMiktari(page: Page, kod: string, satir: string): Promise<string> {
   await page.goto(`/stok?ara=${encodeURIComponent(kod)}`)
   const href = await page.locator('table a[href^="/urunler/"]').first().getAttribute('href')
-  await page.goto(href!)
+  // Depo dağılımı ürün sayfasının "Depolar" sekmesinde (T262).
+  await page.goto(`${href!}?sekme=depolar`)
   const bolum = page.locator('section[aria-label="Depolara göre stok"]')
   return (await bolum.getByRole('row', { name: new RegExp(`^${satir}`) }).locator('td').innerText()).trim()
 }
@@ -121,10 +122,12 @@ test('iki depolu işletmede yalnız seçilen depo değişiyor; depoda yetmeyen �
   await expect(form.locator('input[name="miktar"]')).toHaveValue('5')
   await expect(form.getByRole('radio', { name: new RegExp(depoB) })).toBeChecked()
 
-  // Mal kabulü seçilen depoya; ürün sayfasındaki "Hareket gir" barkodsuz ürünü açıyor.
+  // Mal kabulü seçilen depoya; ürün sayfasının Stok sekmesindeki detaylı
+  // hareket ekranı bağlantısı barkodsuz ürünü açıyor (T262).
   await page.goto(`/stok?ara=${encodeURIComponent(kod)}`)
   await page.goto((await page.locator('table a[href^="/urunler/"]').first().getAttribute('href'))!)
-  await page.getByRole('link', { name: 'Hareket gir' }).click()
+  await page.getByRole('tab', { name: 'Stok' }).click()
+  await page.getByRole('link', { name: /Detaylı hareket ekranı/ }).click()
   form = page.locator('form', { has: page.getByRole('button', { name: 'Kaydet' }) })
   await expect(form).toContainText('Barkodsuz Somun')
   await kaydet(form, { sebep: 'Diğer giriş', depo: new RegExp(depoB), miktar: '6' })

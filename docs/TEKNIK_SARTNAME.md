@@ -35,9 +35,9 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
 
 | ID | Özellik | Durum |
 |---|---|---|
-| F-01 | Ürün, barkod ve kategori yönetimi | Uygulandı (başlangıç stoğu T259: Geliştiriliyor, `development`'ta `8773242`, CI #168; manuel kabul ertelendi) |
+| F-01 | Ürün, barkod ve kategori yönetimi | Uygulandı (başlangıç stoğu T259: Geliştiriliyor, `development`'ta `8773242`, CI #168; manuel kabul ertelendi. Sekmeli ürün ekranı T262 Aşama 1: Geliştiriliyor, yerelde) |
 | F-02 | Excel/CSV toplu ürün aktarma | Uygulandı (T171: 20.000 satır, kabul 2026-11-03; Lightsail ölçümü açık). `PRD-26` ile Mal Kabul, tek "Dosyadan aktar" ekranında (CI #157) |
-| F-03 | Stok hareketleri ve append-only defter | Uygulandı |
+| F-03 | Stok hareketleri ve append-only defter | Uygulandı (ürün sayfasından giriş/çıkış/sayım T262 Aşama 1: Geliştiriliyor, yerelde) |
 | F-04 | Fiyat defteri ve kasa açığı | Uygulandı (kısmi) |
 | F-05 | Çok kiracılılık ve RLS | Uygulandı |
 | F-06 | Giriş, oturum, roller ve kullanıcı yönetimi | Uygulandı |
@@ -72,6 +72,16 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
   rol, INV-10); simge T260'tan beri tıklanır ve fiyatı listede düzenletir (F-07). Ürün formu fiyatı
   binlik ayırıcısız doldurur (`formatMoneyInput`, T260): "1.234,50" ayrıştırılamıyor, 1.000 ₺ üstü
   ürün kaydedilemiyordu. Kanıt `initial-stock.test.ts`, e2e `t38-kritik-akislar`.
+- **Sekmeli ürün ekranı (T262 Aşama 1, Geliştiriliyor):** üstte her sekmede görünen özet kartları:
+  yönetici toplam stok, envanter değeri (`getProductDetail.stockValue`, SQL `numeric`, alış fiyatı
+  yoksa "Alış fiyatı yok"), alış ve satış fiyatı; çalışan toplam stok, kritik eşik, son hareket
+  (INV-10). Sekmeler: Ürün Bilgileri (varsayılan; ürün formu, çalışanın eşik formu, barkodlar,
+  tedarikçi fiyatları, arşiv), Stok (`StockOperation`, F-03), Depolar (depo dağılımı, atama ve
+  transfer; deposuz işletmede boş durum ve genel envanter), Geçmiş (son 20 hareket, kapsam
+  `listMovements`'ta; "Tümünü gör" → `/hareketler?urun=`). Sekmeler bir kez basılır, geçiş
+  istemcide (`product-tabs.tsx`); seçim `?sekme=` ile adreste, yönlendiren eylemler (atama,
+  transfer) aynı sekmeye döner. Kabul: e2e `t262-urun-sekmeleri` (sekme geçişinde sunucu isteği
+  yok; giriş/çıkış sonrası kartlar güncel), `product-value.test.ts`.
 - **Kararlar:** `DAT-17` (birim hassasiyeti, koli çarpanı); `PRD-19` (barkod isteğe bağlı, sahte barkod yok);
   `PRC-05` (başlangıç stoğu istisnası); listeler tek kaynaktan (INV-9).
 - **Dosyalar:** `packages/core/src/products.ts`, `packages/db/src/schema.ts`, `apps/web/src/app/(panel)/urunler/`.
@@ -207,11 +217,26 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
   `?urunId=` ile harekete geçer. Eski stoğun depoya atanması (T223) ve depolar arası transfer
   (T233) ürün sayfasında, ikinci yazma kapısı `transferStock` ile (`DAT-26`, `DAT-27`, F-15); tek
   ürün sayım düzeltmesi de ürün sayfasında (T232, `PRD-20`).
+- **Ürün sayfasından stok işlemi (T262 Aşama 1, Geliştiriliyor):** "Stok" sekmesindeki
+  `components/stock-operation.tsx` giriş, çıkış ve sayım kiplerini taşır (sayım yalnız
+  `count:approve`). Eylemler `server/stock-operation.ts`: `recordStockMovement` sebebi seçilen yönün
+  hızlı listesinde (`quickReasons` = `selectableReasons` − OPENING) arar, `allowNegative` göndermez,
+  `createMovement`'a gider; `recordStockCount` `inventory: true` ile (`DAT-24`) ve sabit açıklamayla
+  (`COUNT_NOTE_PREFIX`). Varsayılan sebep yok (`PRD-24`); fiyat açılabilir ve isteğe bağlı
+  (girilmezse NULL; ürünün liste fiyatını değiştirmez; sapma sebebi kuralı kapıda); not isteğe bağlı;
+  depo yalnız depolu işletmede, Atanmamış Stok yalnız çıkışta (A1). Önizleme "mevcut → sonra"
+  binde birlik tamsayıyla. Kayıttan sonra `router.refresh()`; idempotency anahtarı sunucuda
+  üretilir, yenileme yeni anahtarı getirene kadar "Kaydet" kapalı. Devir ve fiyat tarihi için
+  "Detaylı hareket ekranı" (`/hareket?urunId=`). Aşama 2 (stok listesinden pencere) aynı bileşeni
+  kullanacak. Kabul: `server/stock-operation.test.ts` (yetki, devir ve ters yön reddi, yetersiz
+  stok, kesirli adet, fiyat ve sapma, idempotency, kiracı, depo kuralı, bayat sayım, INV-1),
+  e2e `t262-urun-sekmeleri`, `t232-stok-duzeltme`.
 - **Neden böyle:** stok bir sayı değil, değiştirilemez defterin toplamı; geçmiş ancak böyle
   sorgulanabilir. Tek yazma kapısı ve DB tetikleyicisi defter ile stoğun ayrışmasını önler;
   satır kilidi eşzamanlı çıkışların stoğu yetkisiz eksiye düşürmesini engeller.
 - **Kararlar:** ADR-001, ADR-008; INV-1…INV-6 (`PROJECT_BRAIN` §6, §11); `DAT-21`–`DAT-25`.
 - **Dosyalar:** `packages/core/src/movements.ts`, `packages/shared/src/reasons.ts`, `packages/shared/src/schemas.ts`,
+  `apps/web/src/components/stock-operation.tsx`, `apps/web/src/server/stock-operation.ts`, `apps/web/src/lib/stock-operation.ts`,
   `packages/db/migrations/0014_depots.sql`, `apps/web/src/app/(panel)/hareket/`, `hareketler/`.
 - **Kabul (depo):** `depots.test.ts`: deposu olmayan işletmede davranış aynı; tek/çok depo kuralı;
   başka kiracının depo ve ürün kimliği NOT_FOUND; toplam yetse de depo yetmiyorsa çıkış reddi;

@@ -76,7 +76,8 @@ async function depoDagilimi(page: Page, kod: string, ad: string): Promise<Locato
   await page.goto(`/stok?ara=${encodeURIComponent(kod)}`)
   const href = await page.getByRole('link', { name: ad }).first().getAttribute('href')
   expect(href, `${kod} stok tablosunda yok`).toMatch(/^\/urunler\//)
-  await page.goto(href!)
+  // Depo dağılımı ürün sayfasının "Depolar" sekmesinde (T262).
+  await page.goto(`${href!}?sekme=depolar`)
   const bolum = page.locator('section[aria-label="Depolara göre stok"]')
   await expect(bolum).toBeVisible()
   return bolum

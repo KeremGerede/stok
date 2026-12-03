@@ -36,7 +36,8 @@ async function girisYap(page: Page, hesap: { email: string; parola: string }) {
 async function urunSayfasi(page: Page, kod: string): Promise<string> {
   await page.goto(`/stok?ara=${encodeURIComponent(kod)}`)
   const href = (await page.locator('table a[href^="/urunler/"]').first().getAttribute('href'))!
-  await page.goto(href)
+  // Depo dağılımı ve transfer ürün sayfasının "Depolar" sekmesinde (T262).
+  await page.goto(`${href}?sekme=depolar`)
   return href
 }
 
@@ -118,7 +119,7 @@ test('depodan depoya transfer: iki depo değişiyor, toplam aynı; çalışan b�
   const calisan = await calisanBaglam.newPage()
   await girisYap(calisan, CALISAN)
   await calisan.goto(urun)
-  await expect(calisan.locator('section[aria-label="Mevcut durum"]')).toBeVisible()
+  await expect(calisan.locator('section[aria-label="Özet"]')).toBeVisible()
   await expect(calisan.locator('section[aria-label="Depolar arası transfer"]')).toHaveCount(0)
   await calisanBaglam.close()
 })

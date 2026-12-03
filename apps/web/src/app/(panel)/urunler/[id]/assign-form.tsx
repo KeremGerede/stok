@@ -2,7 +2,7 @@
 
 import { type Unit, formatQty } from '@stok/shared'
 import { useState } from 'react'
-import { thousandthsOf, toThousandths } from './stock-adjust'
+import { thousandthsOf, toThousandths } from '@/lib/qty-input'
 
 /**
  * ============================================================================

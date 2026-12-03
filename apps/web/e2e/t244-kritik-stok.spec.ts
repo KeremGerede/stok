@@ -81,9 +81,9 @@ test('yeni ürün eşiği 3; stok 0 "Stok yok", stok 2 kritik; çalışan yalnı
   await page.getByRole('button', { name: 'Kaydet' }).click()
   await adresBekle(page, 'yeni=1')
   const urunId = new URL(page.url()).pathname.split('/').pop()!
-  await expect(page.locator('section[aria-label="Mevcut durum"]')).toContainText('Kritik eşik')
-  await expect(page.locator('section[aria-label="Mevcut durum"]')).toContainText('3 adet')
-  await expect(page.locator('section[aria-label="Mevcut durum"]')).toContainText('stok yok')
+  // Yöneticinin özetinde fiyat kartları var (T262); eşik ürün formunda.
+  await expect(page.locator('input[name="minStok"]')).toHaveValue('3')
+  await expect(page.locator('section[aria-label="Özet"]')).toContainText('stok yok')
 
   // 2. Stok 0: "Stok yok" süzgecinde var, kritik süzgecinde yok.
   await page.goto(`/stok?stokyok=1&ara=${sku}`)
@@ -134,8 +134,10 @@ test('yeni ürün eşiği 3; stok 0 "Stok yok", stok 2 kritik; çalışan yalnı
   await esikFormu.getByRole('button', { name: 'Eşiği kaydet' }).click()
   await adresBekle(page, 'esik=kaydedildi')
   await expect(page.getByText('Kritik eşik kaydedildi.')).toBeVisible()
-  await expect(page.locator('section[aria-label="Mevcut durum"]')).toContainText('1 adet')
-  await expect(page.locator('section[aria-label="Mevcut durum"]')).not.toContainText('kritik')
+  // Çalışanın özeti: toplam stok, kritik eşik, son hareket (T262).
+  await expect(page.locator('section[aria-label="Özet"]')).toContainText('Kritik eşik')
+  await expect(page.locator('section[aria-label="Özet"]')).toContainText('1 adet')
+  await expect(page.locator('section[aria-label="Özet"]')).not.toContainText('kritik')
 
   // Stok 2, eşik 1: artık kritik değil.
   await page.goto(`/stok?kritik=1&ara=${sku}`)

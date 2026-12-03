@@ -25,7 +25,7 @@ import {
   withTenant,
 } from '@stok/db'
 import { and, asc, desc, eq, sql } from 'drizzle-orm'
-import { type Actor, requirePermission } from './authz'
+import { type Actor, actorCan, requirePermission } from './authz'
 import { formatScaled, parseScaled, scaledFromNumber, scaledToNumber } from './numeric'
 import { writeInitialStock } from './movements'
 import { getProduct, type StockRow } from './stock'
@@ -155,6 +155,14 @@ export interface BarcodeRow {
 
 export interface ProductDetail extends StockRow {
   barcodes: BarcodeRow[]
+  /**
+   * Ürünün bugünkü stok değeri: eldeki miktar × alış fiyatı (T262, ürün
+   * sayfasının özet kartı). Panel toplamıyla (`VALUE_SQL`) aynı tanım,
+   * çarpım veritabanında `numeric` ile; JavaScript'te çarpılsaydı INV-8
+   * bozulurdu. Alış fiyatı yoksa `null` ("fiyat yok", 0 değil). `price:read`
+   * yoksa alan HİÇ yok (INV-10, `redactPrices` kalıbı).
+   */
+  stockValue?: number | null
 }
 
 // ---------------------------------------------------------------------------
@@ -222,7 +230,23 @@ export async function getProductDetail(
     getProduct(actor, productId, options),
     listBarcodes(actor, productId, options),
   ])
-  return { ...row, barcodes }
+  if (!actorCan(actor, 'price:read')) return { ...row, barcodes }
+  return { ...row, barcodes, stockValue: await productStockValue(actor, productId, options) }
+}
+
+async function productStockValue(actor: Actor, productId: string, options: ProductOptions): Promise<number | null> {
+  const [r] = await withTenant(
+    actor.tenantId,
+    (tx) =>
+      tx.execute<{ value: string | null }>(sql`
+        SELECT (COALESCE(cs.qty, 0) * p.purchase_price)::text AS value
+          FROM products p
+          LEFT JOIN current_stock cs ON cs.tenant_id = p.tenant_id AND cs.product_id = p.id
+         WHERE p.tenant_id = ${actor.tenantId} AND p.id = ${productId}
+      `),
+    options.db,
+  )
+  return r?.value == null ? null : Number(r.value)
 }
 
 export interface LocationRow {

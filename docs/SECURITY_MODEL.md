@@ -109,6 +109,11 @@ güncellenir. Yeni tehdit yeni ID alır; ID yeniden kullanılmaz.
   içi fiyat düzenlemesini yalnız yetkili role çiziyor; düzenleme `updateProduct`
   (`product:update`) üzerinden. Test `missing-price.test.ts` (`dogrula` ile kanıtlı),
   `stok/actions.test.ts`.
+- **Ürün envanter değeri (T262):** miktar × alış fiyatı, yani alış fiyatından türeyen bilgi.
+  `getProductDetail` alanı (`stockValue`) yalnız `price:read` ile ekler; çalışanın cevabında alan
+  yok. Ürün sayfası fiyat ve değer kartlarını yalnız yetkili role çiziyor; çalışan kritik eşik ve
+  son hareketi görüyor. Stok işlemindeki liste fiyatı ipucu da yalnız `price:read` ile gidiyor.
+  Test `product-value.test.ts` (`dogrula` ile kanıtlı).
 - **Katman:** `packages/core/src/authz.ts`, `movements.ts`, `excel.ts`, `observability.ts`,
   `suppliers.ts`, `cron.ts`, `mail.ts`, `products.ts`; `apps/web/src/server/safe-log.ts`,
   `server/form.ts`, `server/http.ts`; migration 0017.

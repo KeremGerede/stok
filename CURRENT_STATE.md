@@ -20,6 +20,9 @@ açık (TODOS T259, `PRC-05` istisnası). `main` PR'ı ve dağıtım yok.
 süzgeci ve 1.000 ₺ üstü ürün formu hatasının düzeltmesi; `development`'ta `6025c87`, CI #170 yeşil
 (1.612/1.612 test, E2E 62/62; ilk denemedeki E2E kırmızısı ilgisiz test yarışı T261, yeniden
 koşuda yeşil); manuel kabul ertelendi (kullanıcı kararı 2026-12-03), T260 açık.
+**Aktif iş (2026-12-03):** T262 Aşama 1, sekmeli ürün ekranı ve ürün sayfasından giriş/çıkış/sayım
+(`PRD-27`); yerelde, commit yok. Aşama 2 (stok listesinden pencere) ayrı BUILD onayı bekliyor;
+manuel kabul ertelendi.
 **Ertelenen testler (kullanıcı kararı, 2026-11-29):** ayrıntılı manuel kabul testleri (T256,
 T257 açık) ve 20.000 satırlık performans testi (T235) yayın sonrasına ertelendi; yapılmadı.
 Geliştirme dilimlerinde ölçüm en fazla 2.000 satır (karar 2026-11-28).

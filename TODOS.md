@@ -7,7 +7,7 @@ Gerçek iş listesi. **Güncel durum burada değil** (→ `CURRENT_STATE.md`),
 **Kurallar**
 
 - ID `T<n>`. Arşivdeki görevler numaralarını korur. Yeni görev en büyük
-  numaradan devam eder — **sıradaki boş numara: T260**. Numara yeniden
+  numaradan devam eder — **sıradaki boş numara: T263**. Numara yeniden
   kullanılmaz.
 - Biçim: `- [ ] **T<n> (P0–P3)** - <alan> - **Başlık**`. Altında kısa
   **Neden / Kanıt / Bağlı / Doğrula / Kaynak** satırları.
@@ -1123,6 +1123,33 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     bekle, sonra çıkış yap. Kapsam dışı (kullanıcı kararı 2026-12-03: bu görevde test altyapısına
     ek geliştirme yok); başarısız iş yeniden koşturuldu.
   - Kaynak: T260 CI doğrulaması, 2026-12-03.
+- [ ] **T262 (P2)** - web - **Sekmeli ürün yönetim ekranı ve hızlı stok işlemi (Aşama 1: ürün sayfası)**
+  - Neden: ürün sayfası tek uzun sayfaydı; stok girişi/çıkışı yalnız `/hareket` ekranında, sayım
+    sayfanın ortasında; kayıttan sonra sayfa baştan çiziliyor, hareket geçmişi ayrı ekranda.
+  - Kapsam (kullanıcı kararı 2026-12-03, Aşama 1): üstte özet kartları (yönetici: toplam stok,
+    envanter değeri, alış, satış; çalışan: toplam stok, kritik eşik, son hareket), altta dört
+    sekme (Ürün Bilgileri varsayılan, Stok, Depolar, Geçmiş). Sekme geçişi istemcide, `?sekme=`
+    adreste. Stok sekmesi `StockOperation` (giriş/çıkış/sayım): varsayılan sebep yok, devir hariç;
+    açılabilir isteğe bağlı fiyat (girilmezse NULL, ürün fiyatını değiştirmez; sapma sebebi kuralı
+    kapıda); isteğe bağlı not; depo yalnız depolu işletmede, Atanmamış Stok yalnız çıkışta; sayım
+    yalnız yönetici. Depolar sekmesi her zaman var (deposuz işletmede boş durum + genel envanter).
+    Geçmiş son 20 hareket + "Tümünü gör". Üstteki "Hareket gir" bağlantısı kalktı; Stok sekmesinde
+    "Detaylı hareket ekranı" bağlantısı. Migration yok; toplu aktarım değişmedi. Aşama 2 (stok
+    listesinden pencere) ayrı BUILD onayıyla.
+  - Durum (2026-12-03): yerelde, commit yok. Eylemler `server/stock-operation.ts`
+    (`recordStockMovement`, `recordStockCount`; ikisi de `createMovement`), bileşen
+    `components/stock-operation.tsx`, sekmeler `urunler/[id]/product-tabs.tsx`, değer
+    `getProductDetail.stockValue` (SQL `numeric`, yalnız `price:read`). `stock-adjust.tsx` kalktı
+    (sayım bileşene taşındı); önizleme yardımcıları `lib/qty-input.ts` (eksi miktar da doğru).
+    - Testler: `server/stock-operation.test.ts` 12 (çalışanın fiyat sapması hatası alış fiyatını
+      göstermiyor dahil), `lib/qty-input.test.ts` 2, `core/product-value.test.ts` 3; e2e
+      `t262-urun-sekmeleri` 2 yeni; t219, t220, t223, t232, t233, t244 sekmelere uyarlandı.
+    - `dogrula`: eylemdeki hızlı sebep listesi kaldırılınca devir/ters yön testi kırmızı; değerin
+      yetki kapısı kaldırılınca çalışan testi kırmızı. İkisi geri kondu.
+    - T236 `/hareket` tarafı zaten `bfda40f` ile düzeltilmiş; ek değişiklik gerekmedi.
+  - Doğrula: manuel kabul (yerel): sekmeler, giriş/çıkış/sayım, özet kartları, mobil, çalışan
+    görünümü. Manuel kabul ertelendi (kullanıcı kararı 2026-12-03).
+  - Kaynak: kullanıcı isteği, 2026-12-03.
 - [x] **T225 (P2)** - core - **Çok depo Dilim 9: dosyayla toplu mal kabulü (Stoğa Ekle)**
   - Neden: `PRD-18`'in Stoğa Ekle tarafı yalnız manuel; dosyayla toplu giriş yok.
   - Kapsam: aynı aktarım hattı, ayrı tür; miktar topladığı için aynı içerik açık onay olmadan
