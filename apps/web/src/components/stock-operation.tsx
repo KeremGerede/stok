@@ -12,7 +12,7 @@ import {
 } from '@stok/shared'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { type FormEvent, useState, useTransition } from 'react'
+import { type FormEvent, useEffect, useState, useTransition } from 'react'
 import { formatMoney } from '@/lib/format'
 import { formatThousandths, thousandthsOf, toThousandths } from '@/lib/qty-input'
 import { type CountOrigin, UNASSIGNED_DEPOT, countNoteMax, quickReasons } from '@/lib/stock-operation'
@@ -71,6 +71,10 @@ export interface StockOperationProps {
   salePrice?: number | null
   idempotencyKey: string
   origin: CountOrigin
+  /** Başarılı kayıttan sonra (yenileme başlatıldıktan sonra); stok listesindeki pencere bununla kapanıyor. */
+  onSaved?: (change: StockChange) => void
+  /** Kayıt sürüyor mu; pencere bu sürede kapanmıyor (kapanıp yeniden açılırsa yeni anahtarla ikinci kayıt riski). */
+  onBusyChange?: (busy: boolean) => void
 }
 
 const INPUT =
@@ -98,6 +102,8 @@ export function StockOperation(props: StockOperationProps) {
   const [saved, setSaved] = useState<StockChange | null>(null)
   const [usedKey, setUsedKey] = useState<string | null>(null)
   const [pending, startTransition] = useTransition()
+  const { onBusyChange } = props
+  useEffect(() => onBusyChange?.(pending), [pending, onBusyChange])
 
   const isCount = mode === 'COUNT'
   const reasons = isCount ? [] : quickReasons(mode)
@@ -192,6 +198,7 @@ export function StockOperation(props: StockOperationProps) {
       setOverride('')
       setNote('')
       router.refresh()
+      props.onSaved?.(result.value)
     })
   }
 

@@ -31,3 +31,25 @@ export function countNoteMax(origin: CountOrigin): number {
 
 /** Seçilen depo yerine "Atanmamış Stok" (A1); yalnız çıkışta geçerli. */
 export const UNASSIGNED_DEPOT = 'atanmamis'
+
+/** K6: görev kodu yok; kullanıcıya ne yapması gerektiği söyleniyor. */
+export const UNASSIGNED_TEXT =
+  'Bu üründe henüz bir depoya atanmamış stok var. Stoğu düzeltmeden önce bu stoğun bir depoya atanması gerekiyor.'
+/**
+ * Eksi atanmamış stok (eski, eksiye izin verilmiş bir çıkış). Çözüm önerilmiyor:
+ * atama eksi miktarı taşıyamaz, depolu işletmede normal giriş de atanmamış
+ * kovaya değil bir depoya yazılır. Yanlış yol göstermek kullanıcıyı stoğu
+ * ikinci kez girmeye götürürdü (T223 ek koşul 1, T239).
+ */
+export const NEGATIVE_UNASSIGNED_TEXT =
+  'Bu üründe depoya atanmamış stok eksi görünüyor. Eksi miktar bir depoya atanamaz ve bu ekrandan düzeltilemiyor; stok düzeltmesi ve depoya atama bu ürün için kapalı.'
+
+/**
+ * Sayım kapalıysa nedeni (PRD-20): depolu işletmede üründe depoya atanmamış
+ * stok varsa kapı düzeltmeyi zaten reddeder (çift sayım olurdu). Ürün sayfası
+ * ve stok listesi penceresi aynı metni gösteriyor.
+ */
+export function countBlockedText(depotStock: { unassigned: number } | null): string | null {
+  if (depotStock === null || depotStock.unassigned === 0) return null
+  return depotStock.unassigned < 0 ? NEGATIVE_UNASSIGNED_TEXT : UNASSIGNED_TEXT
+}

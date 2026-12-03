@@ -1,12 +1,14 @@
 'use server'
 
-import { createMovement } from '@stok/core'
-import { AppError, type MovementDirection } from '@stok/shared'
+import { randomUUID } from 'node:crypto'
+import { actorCan, createMovement, getProduct, getProductDepotStock, listDepots } from '@stok/core'
+import { AppError, type MovementDirection, type Unit } from '@stok/shared'
 import {
   COUNT_NOTE_PREFIX,
   COUNT_NOTE_SEPARATOR,
   type CountOrigin,
   UNASSIGNED_DEPOT,
+  countBlockedText,
   countNoteMax,
   quickReasons,
 } from '@/lib/stock-operation'
@@ -33,6 +35,55 @@ import { type ActionResult, guarded } from './import-action'
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** Stok listesindeki pencerenin (T262 Aşama 2) açılışta yüklediği veri; `StockOperation` prop'ları. */
+export interface StockOperationData {
+  productId: string
+  productName: string
+  sku: string
+  unit: Unit
+  totalQty: number
+  depots: { id: string; name: string; qty: number }[] | null
+  unassigned: number
+  canCount: boolean
+  countBlockedText: string | null
+  purchasePrice?: number | null
+  salePrice?: number | null
+  idempotencyKey: string
+}
+
+/**
+ * Pencere açılınca bir kez çağrılıyor: depo miktarları satır başına önceden
+ * sorgulanmıyor (liste 50 satırda 50 sorgu daha yapardı). Okuma yetkisi ve
+ * kiracı core'da (`stock:read`, withTenant); başka kiracının ürünü NOT_FOUND.
+ * Fiyatlar `getProduct` cevabından geliyor: `price:read` yoksa alan zaten yok
+ * (INV-10), burada ayrıca gizlemeye gerek kalmıyor. Anahtar her açılışta
+ * sunucuda üretiliyor (D-1.3); pencere içindeki tekrar basışlar aynı anahtarı
+ * gönderir ve kapı ikinci kaydı yutar.
+ */
+export async function loadStockOperation(productId: string): Promise<ActionResult<StockOperationData>> {
+  return guarded('stock operation load', async (actor, db) => {
+    if (typeof productId !== 'string' || !UUID.test(productId)) throw invalid('Ürün bulunamadı.')
+    const product = await getProduct(actor, productId, { db })
+    if (product.archivedAt) throw new AppError('PRODUCT_ARCHIVED', 'archived product', { name: product.name })
+    const depotStock = await getProductDepotStock(actor, productId, { db })
+    const depots = depotStock ? await listDepots(actor, { db }) : []
+    const qtyIn = (id: string) => depotStock?.depots.find((d) => d.depotId === id)?.qty ?? 0
+    return {
+      productId,
+      productName: product.name,
+      sku: product.sku,
+      unit: product.unit,
+      totalQty: product.qty,
+      depots: depotStock ? depots.map((d) => ({ id: d.id, name: d.name, qty: qtyIn(d.id) })) : null,
+      unassigned: depotStock?.unassigned ?? 0,
+      canCount: actorCan(actor, 'count:approve'),
+      countBlockedText: countBlockedText(depotStock),
+      ...('purchasePrice' in product ? { purchasePrice: product.purchasePrice, salePrice: product.salePrice } : {}),
+      idempotencyKey: randomUUID(),
+    }
+  })
+}
 
 export interface StockMovementInput {
   productId: string

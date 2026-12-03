@@ -13,6 +13,7 @@ import { type FormParams, errorQuery, messageFrom } from '@/server/form'
 import { exportHref, exportPlanFor } from '@/server/export'
 import { currentActor } from '@/server/session'
 import { PriceCell } from './price-cell'
+import { StockQuickCell } from './stock-quick'
 
 /**
  * ============================================================================
@@ -75,6 +76,9 @@ export default async function StockPage({
   const canSeePrices = actorCan(actor, 'price:read')
   const onlyMissingPrice = canSeePrices && params.fiyateksik === '1'
   const canEditPrices = actorCan(actor, 'product:update')
+  // Hızlı stok işlemi (T262 Aşama 2): giriş/çıkış yazabilen her rol; sayım
+  // pencerede ayrıca `count:approve` ile. Kural yine yazma kapısında.
+  const canMoveStock = actorCan(actor, 'movement:create')
   const includeArchived = params.arsiv === '1'
   const search = params.ara?.trim() || undefined
   const category = params.kategori?.trim() || undefined
@@ -414,7 +418,18 @@ export default async function StockPage({
                           row.critical ? 'text-crit' : ''
                         }`}
                       >
-                        {formatQty(row.qty, row.unit as Unit)}
+                        {/* Arşivdeki ürüne hareket yazılamaz: düğme yok, düz miktar. */}
+                        {canMoveStock && !row.archivedAt ? (
+                          <StockQuickCell
+                            productId={row.productId}
+                            productName={row.name}
+                            qty={row.qty}
+                            unit={row.unit as Unit}
+                            critical={row.critical}
+                          />
+                        ) : (
+                          formatQty(row.qty, row.unit as Unit)
+                        )}
                       </td>
                       <td className="tabular px-4 py-2.5 text-right whitespace-nowrap text-ink-2">
                         {formatQty(row.minStock, row.unit as Unit)}

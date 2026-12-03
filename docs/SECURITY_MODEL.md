@@ -113,7 +113,9 @@ güncellenir. Yeni tehdit yeni ID alır; ID yeniden kullanılmaz.
   `getProductDetail` alanı (`stockValue`) yalnız `price:read` ile ekler; çalışanın cevabında alan
   yok. Ürün sayfası fiyat ve değer kartlarını yalnız yetkili role çiziyor; çalışan kritik eşik ve
   son hareketi görüyor. Stok işlemindeki liste fiyatı ipucu da yalnız `price:read` ile gidiyor.
-  Test `product-value.test.ts` (`dogrula` ile kanıtlı).
+  Test `product-value.test.ts` (`dogrula` ile kanıtlı). Stok listesi penceresinin yüklemesi
+  (`loadStockOperation`, T262 Aşama 2) fiyatları `getProduct` cevabından alır; çalışanın cevabında
+  alan yoksa pencere verisinde de yok (`server/stock-operation.test.ts`).
 - **Katman:** `packages/core/src/authz.ts`, `movements.ts`, `excel.ts`, `observability.ts`,
   `suppliers.ts`, `cron.ts`, `mail.ts`, `products.ts`; `apps/web/src/server/safe-log.ts`,
   `server/form.ts`, `server/http.ts`; migration 0017.

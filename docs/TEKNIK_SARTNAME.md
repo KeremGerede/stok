@@ -41,7 +41,7 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
 | F-04 | Fiyat defteri ve kasa açığı | Uygulandı (kısmi) |
 | F-05 | Çok kiracılılık ve RLS | Uygulandı |
 | F-06 | Giriş, oturum, roller ve kullanıcı yönetimi | Uygulandı |
-| F-07 | Panel, stok listesi, kritik stok ve bildirim | Uygulandı (listeden fiyat güncelleme T260: Geliştiriliyor, `development`'ta `6025c87`, CI #170; manuel kabul ertelendi) |
+| F-07 | Panel, stok listesi, kritik stok ve bildirim | Uygulandı (listeden fiyat güncelleme T260: Geliştiriliyor, `development`'ta `6025c87`, CI #170; manuel kabul ertelendi. Listeden hızlı stok işlemi T262 Aşama 2: Geliştiriliyor, yerelde) |
 | F-08 | Raporlar ve Excel dışa aktarma | Uygulandı |
 | F-09 | Arka plan işleri, cron, e-posta ve sistem sağlığı | Uygulandı (kısmi) |
 | F-10 | Telefonla barkod okutma köprüsü (pilot) | Uygulandı (pilot, varsayılan kapalı) |
@@ -227,8 +227,8 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
   depo yalnız depolu işletmede, Atanmamış Stok yalnız çıkışta (A1). Önizleme "mevcut → sonra"
   binde birlik tamsayıyla. Kayıttan sonra `router.refresh()`; idempotency anahtarı sunucuda
   üretilir, yenileme yeni anahtarı getirene kadar "Kaydet" kapalı. Devir ve fiyat tarihi için
-  "Detaylı hareket ekranı" (`/hareket?urunId=`). Aşama 2 (stok listesinden pencere) aynı bileşeni
-  kullanacak. Kabul: `server/stock-operation.test.ts` (yetki, devir ve ters yön reddi, yetersiz
+  "Detaylı hareket ekranı" (`/hareket?urunId=`). Aşama 2: aynı bileşen stok listesindeki pencerede
+  (F-07). Kabul: `server/stock-operation.test.ts` (yetki, devir ve ters yön reddi, yetersiz
   stok, kesirli adet, fiyat ve sapma, idempotency, kiracı, depo kuralı, bayat sayım, INV-1),
   e2e `t262-urun-sekmeleri`, `t232-stok-duzeltme`.
 - **Neden böyle:** stok bir sayı değil, değiştirilemez defterin toplamı; geçmiş ancak böyle
@@ -297,6 +297,17 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
   "Fiyatı eksik" süzgeci: alış ya da satış `NULL`; ekran ve Excel aynı koşul; `price:read` ister
   (INV-10), çalışan ne süzgeci ne fiyatı ne düğmeyi görür. Kanıt `missing-price.test.ts`,
   `stok/actions.test.ts`, e2e `t38-kritik-akislar`.
+  Listeden hızlı stok işlemi (T262 Aşama 2, Geliştiriliyor; `PRD-27`): Stok hücresindeki miktar ve
+  yanındaki simge (`movement:create`; arşivli üründe yok) pencereyi açar: masaüstünde ortada,
+  mobilde alttan panel (`stok/stock-quick.tsx`, `body`'ye portal; Escape, arka plan ve kapat
+  düğmesi kapatır, odak düğmeye döner). İçerik ürün sayfasının Stok sekmesindeki `StockOperation`
+  (F-03): giriş, çıkış, yöneticiye sayım; aynı eylemler, yeni yazma yolu yok. Açılışta
+  `loadStockOperation` ürün adı, mevcut stok, depo miktarları, sayım engeli, fiyatlar (yalnız
+  `price:read`) ve sunucuda üretilen idempotency anahtarını getirir. Başarıda pencere kapanır, liste
+  yerinde yenilenir (arama, süzgeç, sayfa korunur); hatada pencere ve girdi kalır. Kayıt sürerken
+  pencere kapanmaz: kapanıp yeniden açılsaydı yeni anahtarla aynı hareket ikinci kez yazılabilirdi.
+  Kanıt
+  `server/stock-operation.test.ts`, e2e `t262-urun-sekmeleri`.
 - **Neden böyle:** yönetici önce sorunu görmeli, sonra tabloyu; tasarım ilkeleri `PROJECT_BRAIN` §13.
 - **Dosyalar:** `apps/web/src/app/(panel)/panel/`, `stok/`, `apps/web/src/components/alert-bell.tsx`,
   `components/badge.tsx`, `urunler/[id]/` (eşik formu), `packages/core/src/products.ts`

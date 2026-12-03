@@ -10,6 +10,8 @@ import { type Locator, type Page, expect, test } from '@playwright/test'
  * ve yazılan miktar kalıyor; Geçmiş sekmesi hareketleri gösteriyor; deposuz
  * işletmede Depolar sekmesi boş durumu ve genel envanteri gösteriyor. Çalışan
  * fiyat kartlarını ve sayım kipini görmüyor, giriş/çıkış yapabiliyor.
+ * Aşama 2: aynı işlem stok listesindeki pencerede; başarıda pencere kapanıyor
+ * ve satır güncelleniyor, hatada pencere ve girdi kalıyor, süzgeç korunuyor.
  * Kurallar kapıda; eylem testleri `server/stock-operation.test.ts`.
  *
  * Yılmaz'da (deposu yok) her koşuda; demo veritabanına yazar (T150).
@@ -153,4 +155,115 @@ test('çalışan: fiyat kartı ve sayım yok; giriş ve çıkış yapabiliyor', 
   await doldur(islem, 'Çıkış', 'Diğer çıkış', '1')
   await islem.getByRole('button', { name: 'Çıkışı kaydet' }).click()
   await expect(islem.getByRole('status').filter({ hasText: 'Kaydedildi.' })).toBeVisible()
+})
+
+// ---------------------------------------------------------------------------
+// AŞAMA 2 — STOK LİSTESİNDEN PENCERE
+// ---------------------------------------------------------------------------
+
+/**
+ * Satırdaki stok düğmesiyle pencereyi açar. Tıklama hidrasyondan önce düşerse
+ * pencere açılmaz; pencere ve işlem formu görülene kadar yeniden tıklanıyor.
+ */
+async function pencereAc(page: Page, ad: string): Promise<Locator> {
+  const dugme = page.getByRole('button', { name: new RegExp(`^Stok işlemi: ${ad},`) })
+  const pencere = page.getByRole('dialog')
+  await expect(async () => {
+    if (!(await pencere.isVisible())) await dugme.click()
+    await expect(pencere.locator('form[aria-label="Stok işlemi"]')).toBeVisible({ timeout: 2_000 })
+  }).toPass({ timeout: 20_000 })
+  return pencere
+}
+
+test('stok listesi: pencereden giriş, hata ve sayım; süzgeç korunuyor, liste güncelleniyor', async ({ page }) => {
+  const n = ek()
+  const sku = `PNC-${n}`
+  const ad = `Pencere Ürünü ${n}`
+  await girisYap(page, YONETICI)
+  await page.goto('/urunler/yeni')
+  await page.fill('input[name="barkod"]', `4${n}62`)
+  await page.fill('input[name="sku"]', sku)
+  await page.fill('input[name="ad"]', ad)
+  await page.fill('input[name="alis"]', '4')
+  await page.getByRole('button', { name: 'Kaydet' }).click()
+  await expect.poll(() => page.url(), { timeout: 15_000 }).toContain('yeni=1')
+
+  const liste = `/stok?ara=${sku}`
+  await page.goto(liste)
+  const satir = page.locator('tbody tr', { hasText: sku })
+  await expect(satir).toHaveCount(1)
+
+  // Giriş: pencere kapanıyor, satır güncelleniyor, adres (süzgeç) aynı.
+  let pencere = await pencereAc(page, ad)
+  await expect(pencere).toContainText('Mevcut stok: 0 adet')
+  let islem = pencere.locator('form[aria-label="Stok işlemi"]')
+  await doldur(islem, 'Giriş', 'Satın alma', '5')
+  await expect(islem.getByRole('status').first()).toHaveText('0 adet → 5 adet')
+  await islem.getByRole('button', { name: 'Girişi kaydet' }).click()
+  await expect(pencere).toHaveCount(0)
+  await expect(satir).toContainText('5 adet')
+  expect(new URL(page.url()).search).toBe(`?ara=${sku}`)
+
+  // Yetersiz stok: pencere açık kalıyor, yazılan miktar duruyor; Escape kapatıyor.
+  pencere = await pencereAc(page, ad)
+  islem = pencere.locator('form[aria-label="Stok işlemi"]')
+  await doldur(islem, 'Çıkış', 'Satış', '9')
+  await islem.getByRole('button', { name: 'Çıkışı kaydet' }).click()
+  await expect(islem.getByRole('alert')).toContainText('9 adet çıkışı yapılamaz')
+  await expect(pencere).toBeVisible()
+  await expect(islem.locator('input[name="miktar"]')).toHaveValue('9')
+  await page.keyboard.press('Escape')
+  await expect(pencere).toHaveCount(0)
+  await expect(satir).toContainText('5 adet')
+
+  // Sayım: 5 → 3.
+  pencere = await pencereAc(page, ad)
+  islem = pencere.locator('form[aria-label="Stok işlemi"]')
+  await islem.getByRole('radio', { name: 'Sayım', exact: true }).check()
+  await islem.locator('input[name="miktar"]').fill('3')
+  await expect(islem.getByRole('status').first()).toHaveText('5 adet → 3 adet, fark −2 adet')
+  await islem.getByRole('button', { name: 'Düzeltmeyi uygula' }).click()
+  await expect(pencere).toHaveCount(0)
+  await expect(satir).toContainText('3 adet')
+  expect(new URL(page.url()).search).toBe(`?ara=${sku}`)
+
+  // Kayıt sürerken pencere kapanmıyor: kapanıp yeniden açılsaydı yeni anahtarla
+  // aynı hareket ikinci kez girilebilirdi. Kayıt isteği 2 sn bekletiliyor.
+  pencere = await pencereAc(page, ad)
+  islem = pencere.locator('form[aria-label="Stok işlemi"]')
+  await doldur(islem, 'Giriş', 'Diğer giriş', '1')
+  await page.route('**/stok?*', async (route) => {
+    if (route.request().method() === 'POST' && route.request().headers()['next-action']) {
+      await new Promise((r) => setTimeout(r, 2_000))
+    }
+    await route.continue()
+  })
+  await islem.getByRole('button', { name: 'Girişi kaydet' }).click()
+  await expect(islem.getByRole('button', { name: 'Kaydediliyor…' })).toBeVisible()
+  await expect(pencere.getByRole('button', { name: 'Pencereyi kapat' })).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await page.mouse.click(5, 5)
+  await expect(pencere).toBeVisible()
+  await expect(pencere).toHaveCount(0, { timeout: 15_000 })
+  await page.unroute('**/stok?*')
+  await expect(satir).toContainText('4 adet')
+
+  // Hareketler deftere yazıldı: giriş, sayım, giriş; reddedilen çıkış yok, mükerrer yok.
+  await page.goto('/hareketler')
+  const hareketler = page.locator('tbody tr', { hasText: sku })
+  await expect(hareketler).toHaveCount(3)
+})
+
+test('stok listesi: çalışan pencerede sayım görmüyor; kapanınca odak düğmeye dönüyor', async ({ page }) => {
+  await girisYap(page, CALISAN)
+  await page.goto('/stok')
+  const dugme = page.getByRole('button', { name: /^Stok işlemi: / }).first()
+  const ad = (await dugme.getAttribute('aria-label'))!.replace(/^Stok işlemi: /, '').replace(/, mevcut .*$/, '')
+  const pencere = await pencereAc(page, ad.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  const islem = pencere.locator('form[aria-label="Stok işlemi"]')
+  await expect(islem.getByRole('radio', { name: 'Giriş', exact: true })).toHaveCount(1)
+  await expect(islem.getByRole('radio', { name: 'Sayım', exact: true })).toHaveCount(0)
+  await pencere.getByRole('button', { name: 'Pencereyi kapat' }).click()
+  await expect(pencere).toHaveCount(0)
+  await expect(dugme).toBeFocused()
 })

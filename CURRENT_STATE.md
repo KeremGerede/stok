@@ -22,8 +22,8 @@ süzgeci ve 1.000 ₺ üstü ürün formu hatasının düzeltmesi; `development`
 koşuda yeşil); manuel kabul ertelendi (kullanıcı kararı 2026-12-03), T260 açık.
 **Aktif iş (2026-12-03):** T262 Aşama 1, sekmeli ürün ekranı ve ürün sayfasından giriş/çıkış/sayım
 (`PRD-27`); `development`'ta `b069781`, CI #172 yeşil (1.629/1.629 test, tam E2E 64/64); manuel
-kabul ertelendi (kullanıcı kararı 2026-12-03), T262 açık. Aşama 2 (stok listesinden pencere) ayrı
-BUILD onayı bekliyor. `main` PR'ı ve dağıtım yok.
+kabul ertelendi (kullanıcı kararı 2026-12-03), T262 açık. Aşama 2 (stok listesinden hızlı stok
+işlemi penceresi) yerelde geliştirildi, commit yok. `main` PR'ı ve dağıtım yok.
 **Ertelenen testler (kullanıcı kararı, 2026-11-29):** ayrıntılı manuel kabul testleri (T256,
 T257 açık) ve 20.000 satırlık performans testi (T235) yayın sonrasına ertelendi; yapılmadı.
 Geliştirme dilimlerinde ölçüm en fazla 2.000 satır (karar 2026-11-28).

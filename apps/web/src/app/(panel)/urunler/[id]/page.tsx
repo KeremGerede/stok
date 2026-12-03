@@ -32,6 +32,7 @@ import { notFound, redirect } from 'next/navigation'
 import { MIN_STOCK_HINT } from '@/components/badge'
 import { Alert, Notice, SelectField, SubmitButton, TextField } from '@/components/field'
 import { StockOperation } from '@/components/stock-operation'
+import { NEGATIVE_UNASSIGNED_TEXT, countBlockedText } from '@/lib/stock-operation'
 import { formatDate, formatMoney, formatMoneyInput } from '@/lib/format'
 import {
   errorQuery,
@@ -52,17 +53,6 @@ import { SupplierOffers } from './supplier-offers'
 import { toTabId } from './tab-ids'
 import { TransferForm } from './transfer-form'
 
-/** K6: görev kodu yok; kullanıcıya ne yapması gerektiği söyleniyor. */
-const UNASSIGNED_TEXT =
-  'Bu üründe henüz bir depoya atanmamış stok var. Stoğu düzeltmeden önce bu stoğun bir depoya atanması gerekiyor.'
-/**
- * Eksi atanmamış stok (eski, eksiye izin verilmiş bir çıkış). Çözüm önerilmiyor:
- * atama eksi miktarı taşıyamaz, depolu işletmede normal giriş de atanmamış
- * kovaya değil bir depoya yazılır. Yanlış yol göstermek kullanıcıyı stoğu
- * ikinci kez girmeye götürürdü (T223 ek koşul 1, T239).
- */
-const NEGATIVE_UNASSIGNED_TEXT =
-  'Bu üründe depoya atanmamış stok eksi görünüyor. Eksi miktar bir depoya atanamaz ve bu ekrandan düzeltilemiyor; stok düzeltmesi ve depoya atama bu ürün için kapalı.'
 /** Geçmiş sekmesindeki satır sayısı; tamamı `/hareketler?urun=` ekranında. */
 const HISTORY_LIMIT = 20
 
@@ -149,12 +139,7 @@ export default async function ProductPage({
   // (K6): kapı bu düzeltmeyi zaten reddeder (çift sayım olurdu).
   const canCount = actorCan(actor, 'count:approve')
   const negativeUnassigned = depotStock !== null && depotStock.unassigned < 0
-  const countBlockedText =
-    depotStock !== null && depotStock.unassigned !== 0
-      ? negativeUnassigned
-        ? NEGATIVE_UNASSIGNED_TEXT
-        : UNASSIGNED_TEXT
-      : null
+  const blockedText = countBlockedText(depotStock)
   // DEPOYA ATAMA (T223): yalnız depolu işletmede ve atanmamış stok artıyken
   // (K7). Eksi atanmamış stok bir depoya taşınamaz; depolu işletmede normal
   // giriş de onu düzeltmez (giriş bir depoya yazılır). Bu yüzden yanlış bir
@@ -549,7 +534,7 @@ export default async function ProductPage({
           depots={depotStock ? tenantDepots.map((d) => ({ id: d.id, name: d.name, qty: depotQty(d.id) })) : null}
           unassigned={depotStock?.unassigned ?? 0}
           canCount={canCount}
-          countBlockedText={countBlockedText}
+          countBlockedText={blockedText}
           {...(canSeePrices ? { purchasePrice: product.purchasePrice, salePrice: product.salePrice } : {})}
           // Her basımda yeni anahtar: kayıttan sonraki yenileme bir sonraki
           // hareketin anahtarını getiriyor (idempotency, D-1.3).

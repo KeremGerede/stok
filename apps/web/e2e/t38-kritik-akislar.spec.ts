@@ -230,7 +230,10 @@ test.describe('ürün ekleme ve arama', () => {
     await girisYap(page, CALISAN)
     await page.goto(`/stok?ara=${sku}`)
     await expect(satir).toBeVisible()
-    await expect(satir.getByRole('button')).toHaveCount(0)
+    // Satırdaki tek düğme hızlı stok işlemi (T262 Aşama 2); fiyat düğmesi yok.
+    await expect(satir.getByRole('button')).toHaveCount(1)
+    await expect(satir.getByRole('button', { name: /^Stok işlemi: / })).toHaveCount(1)
+    await expect(satir.getByRole('button', { name: /^(Alış|Satış) fiyatı/ })).toHaveCount(0)
     await expect(satir).not.toContainText('₺')
     await expect(page.getByLabel('Fiyatı eksik')).toHaveCount(0)
   })

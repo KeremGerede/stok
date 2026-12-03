@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { startSession } from '@/server/session'
 import { resetCookieJar } from '@/test/cookie-jar'
 import { TEST_DB_NAME } from '@/test/db-name'
-import { recordStockCount, recordStockMovement } from './stock-operation'
+import { loadStockOperation, recordStockCount, recordStockMovement } from './stock-operation'
 
 /**
  * T262 — ürün sayfasındaki stok işlemi (giriş, çıkış, sayım), gerçek oturum ve
@@ -27,6 +27,7 @@ beforeAll(async () => {
   const stamp = Date.now()
   plain = await seedTestTenant(admin.db, `stok-islem-${stamp}`, [
     { sku: 'SI-1', name: 'Stok işlemi', purchasePrice: '10', salePrice: '20' },
+    { sku: 'SI-ARS', name: 'Arşivdeki', archived: true },
   ])
   multi = await seedTestTenant(admin.db, `stok-islem-depo-${stamp}`, [{ sku: 'SD-1', name: 'Depolu', salePrice: '20' }])
   other = await seedTestTenant(admin.db, `stok-islem-diger-${stamp}`, [{ sku: 'SO-1', name: 'Başka kiracı' }])
@@ -232,10 +233,73 @@ describe('sayım', () => {
     expect(await ledger(multiId)).toEqual(before)
   })
 
+  it('stok listesinden sayımın sabit açıklaması ayrı', async () => {
+    await login(plain.adminEmail)
+    const before = await ledger(plainId)
+    const done = await count({ expectedQty: Number(before.qty), targetQty: String(Number(before.qty) + 1), origin: 'LIST' })
+    expect(done.ok).toBe(true)
+    expect((await lastMovement(plainId)).note).toBe('Stok listesinden sayım düzeltmesi')
+  })
+
   it('defter toplamı projeksiyona eşit (INV-1)', async () => {
     for (const id of [plainId, multiId]) {
       const s = await ledger(id)
       expect(Number(s.sum)).toBe(Number(s.qty))
     }
+  })
+})
+
+describe('stok listesi penceresinin yüklemesi (Aşama 2)', () => {
+  it('çalışan: fiyat alanı yok, sayım kapalı, her açılışta yeni anahtar', async () => {
+    await login(plain.staffEmail)
+    const first = await loadStockOperation(plainId)
+    expect(first.ok).toBe(true)
+    if (!first.ok) return
+    const v = first.value
+    expect([v.productName, v.sku, v.unit, v.depots, v.canCount, v.countBlockedText]).toEqual([
+      'Stok işlemi',
+      'SI-1',
+      'ADET',
+      null,
+      false,
+      null,
+    ])
+    expect('purchasePrice' in v).toBe(false)
+    expect('salePrice' in v).toBe(false)
+    const second = await loadStockOperation(plainId)
+    expect(second.ok && second.value.idempotencyKey).not.toBe(v.idempotencyKey)
+  })
+
+  it('yönetici: fiyatlar ve sayım; miktar defterle aynı', async () => {
+    await login(plain.adminEmail)
+    const r = await loadStockOperation(plainId)
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect([r.value.purchasePrice, r.value.salePrice, r.value.canCount]).toEqual([10, 20, true])
+    expect(r.value.totalQty).toBe(Number((await ledger(plainId)).qty))
+  })
+
+  it('depolu işletme: bütün depolar (hareketsiz olan 0 ile), atanmamış stok ve sayım engeli', async () => {
+    await login(multi.adminEmail)
+    const r = await loadStockOperation(multiId)
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    const s = await admin.client<{ depot_id: string | null; qty: string }[]>`
+      SELECT depot_id, sum(delta)::text AS qty FROM stock_movements WHERE product_id = ${multiId} GROUP BY depot_id`
+    const qtyOf = (id: string | null) => Number(s.find((x) => x.depot_id === id)?.qty ?? 0)
+    expect(r.value.depots).toEqual([
+      { id: d1, name: 'Ana Depo', qty: qtyOf(d1) },
+      { id: d2, name: 'Yan Depo', qty: qtyOf(d2) },
+    ])
+    expect(r.value.unassigned).toBe(qtyOf(null))
+    expect(r.value.countBlockedText).toContain('henüz bir depoya atanmamış stok var')
+  })
+
+  it('arşivdeki ve başka kiracının ürünü açılmıyor', async () => {
+    await login(plain.adminEmail)
+    const archived = await loadStockOperation(plain.products['SI-ARS']!.id)
+    expect(!archived.ok && archived.error).toBe('"Arşivdeki" arşivde, hareket yazılamaz')
+    const foreign = await loadStockOperation(other.products['SO-1']!.id)
+    expect(foreign.ok).toBe(false)
   })
 })

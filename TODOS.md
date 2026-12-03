@@ -1123,7 +1123,7 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     bekle, sonra çıkış yap. Kapsam dışı (kullanıcı kararı 2026-12-03: bu görevde test altyapısına
     ek geliştirme yok); başarısız iş yeniden koşturuldu.
   - Kaynak: T260 CI doğrulaması, 2026-12-03.
-- [ ] **T262 (P2)** - web - **Sekmeli ürün yönetim ekranı ve hızlı stok işlemi (Aşama 1: ürün sayfası)**
+- [ ] **T262 (P2)** - web - **Sekmeli ürün yönetim ekranı ve hızlı stok işlemi (Aşama 1: ürün sayfası; Aşama 2: stok listesi penceresi)**
   - Neden: ürün sayfası tek uzun sayfaydı; stok girişi/çıkışı yalnız `/hareket` ekranında, sayım
     sayfanın ortasında; kayıttan sonra sayfa baştan çiziliyor, hareket geçmişi ayrı ekranda.
   - Kapsam (kullanıcı kararı 2026-12-03, Aşama 1): üstte özet kartları (yönetici: toplam stok,
@@ -1150,8 +1150,37 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     - `dogrula`: eylemdeki hızlı sebep listesi kaldırılınca devir/ters yön testi kırmızı; değerin
       yetki kapısı kaldırılınca çalışan testi kırmızı. İkisi geri kondu.
     - T236 `/hareket` tarafı zaten `bfda40f` ile düzeltilmiş; ek değişiklik gerekmedi.
-  - Doğrula: manuel kabul (yerel): sekmeler, giriş/çıkış/sayım, özet kartları, mobil, çalışan
-    görünümü. Manuel kabul ertelendi (kullanıcı kararı 2026-12-03).
+  - Aşama 2 (kullanıcı BUILD onayı 2026-12-03; yerelde, commit yok): stok listesinde miktar ve
+    yanındaki simge pencereyi açıyor (`stok/stock-quick.tsx`; masaüstünde ortada, mobilde alttan
+    panel; `body`'ye portal). İçerik aynı `StockOperation` ve aynı eylemler; yeni yazma yolu yok.
+    Açılışta `loadStockOperation` depo miktarlarını, atanmamış stoğu, sayım engelini, fiyatları
+    (yalnız `price:read`) ve sunucuda üretilen anahtarı getiriyor; arşivli ürün açılmıyor.
+    Başarıda pencere kapanıyor ve liste yerinde yenileniyor (adres, süzgeç, sayfa aynı); hatada
+    pencere ve girdi kalıyor. Sayım notu "Stok listesinden sayım düzeltmesi". Düğme
+    `movement:create` ile ve arşivli ürünlerde yok. Ortak sayım engeli metni
+    `lib/stock-operation.ts`'e taşındı (ürün sayfası da oradan alıyor).
+    - Testler: `server/stock-operation.test.ts` 17 (+5: çalışan yüklemesinde fiyat alanı yok,
+      sayım kapalı, her açılışta yeni anahtar; yönetici fiyatları; depolu işletmede bütün depolar
+      ve sayım engeli; arşiv ve başka kiracı; listeden sayımın notu). e2e `t262-urun-sekmeleri` +2
+      (pencereden giriş/hata/sayım, süzgeç korunuyor, liste güncel, defterde iki hareket; çalışan
+      sayım görmüyor, kapanınca odak düğmede); `t38-kritik-akislar` çalışan satırı denetimi
+      daraltıldı (satırda artık stok düğmesi var, fiyat düğmesi yok).
+    - `dogrula`: yükleme eylemindeki arşiv kontrolü kaldırılınca arşiv testi kırmızı; geri kondu.
+    - Mükerrer risk (commit öncesi değerlendirme, 2026-12-03): kayıt sürerken pencere kapatılıp
+      yeniden açılsaydı sunucu kaydı yine yazardı, yeni açılış yeni anahtar getirirdi; kullanıcı
+      onayı görmeden aynı giriş/çıkışı yeniden girerse kapı ikinciyi yutmazdı (sayımda
+      `STOCK_CHANGED` korur, giriş/çıkışta korumaz). Düzeltme: kayıt sürerken pencere kapanmıyor
+      (Escape, arka plan, × kapalı; `onBusyChange`). e2e: kayıt isteği 2 sn bekletilip Escape ve
+      arka plan tıklaması deneniyor, pencere açık kalıyor, sonunda tek hareket. `dogrula`: kontrol
+      kaldırılınca bu adım kırmızı; geri kondu. Sayfa yenileme/gezinme ile kayıt yarıda bırakılırsa
+      aynı risk kalıyor (kapsam dışı).
+    - Yerel: typecheck, biome, drizzle "No schema changes", web 222/222 (core, db, shared bu
+      aşamada değişmedi, yeniden koşulmadı); son kodla izole tam E2E 66/66.
+    - Tarayıcıda yakalanıp düzeltilen: pencere tablo hücresinin stilini (sağa yaslı, kalın,
+      kritik kırmızısı) miras alıyordu → portal; kayıt sırasında odak düşünce Escape çalışmıyordu
+      → belge düzeyinde dinleyici.
+  - Doğrula: manuel kabul (yerel): sekmeler, giriş/çıkış/sayım, özet kartları, stok listesi
+    penceresi, mobil, çalışan görünümü. Manuel kabul ertelendi (kullanıcı kararı 2026-12-03).
   - Kaynak: kullanıcı isteği, 2026-12-03.
 - [x] **T225 (P2)** - core - **Çok depo Dilim 9: dosyayla toplu mal kabulü (Stoğa Ekle)**
   - Neden: `PRD-18`'in Stoğa Ekle tarafı yalnız manuel; dosyayla toplu giriş yok.
