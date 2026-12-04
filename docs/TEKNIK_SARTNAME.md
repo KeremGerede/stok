@@ -41,7 +41,7 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
 | F-04 | Fiyat defteri ve kasa açığı | Uygulandı (kısmi) |
 | F-05 | Çok kiracılılık ve RLS | Uygulandı |
 | F-06 | Giriş, oturum, roller ve kullanıcı yönetimi | Uygulandı |
-| F-07 | Panel, stok listesi, kritik stok ve bildirim | Uygulandı (listeden fiyat güncelleme T260: Geliştiriliyor, `development`'ta `6025c87`, CI #170; manuel kabul ertelendi. Listeden hızlı stok işlemi T262 Aşama 2: Geliştiriliyor, `development`'ta `3a54183`, CI #174; manuel kabul ertelendi) |
+| F-07 | Panel, stok listesi, kritik stok ve bildirim | Uygulandı (listeden fiyat güncelleme T260: Geliştiriliyor, `development`'ta `6025c87`, CI #170; manuel kabul ertelendi. Listeden hızlı stok işlemi T262 Aşama 2: Geliştiriliyor, `development`'ta `3a54183`, CI #174; manuel kabul ertelendi. Yazarken arama T258: Geliştiriliyor, yerelde, commit yok) |
 | F-08 | Raporlar ve Excel dışa aktarma | Uygulandı |
 | F-09 | Arka plan işleri, cron, e-posta ve sistem sağlığı | Uygulandı (kısmi) |
 | F-10 | Telefonla barkod okutma köprüsü (pilot) | Uygulandı (pilot, varsayılan kapalı) |
@@ -308,6 +308,13 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
   pencere kapanmaz: kapanıp yeniden açılsaydı yeni anahtarla aynı hareket ikinci kez yazılabilirdi.
   Kanıt
   `server/stock-operation.test.ts`, e2e `t262-urun-sekmeleri`.
+  Yazarken arama (T258, Geliştiriliyor; yerelde, commit yok): arama alanı yazma durduktan 300 ms
+  sonra adresi `router.replace` (`scroll: false`) ile değiştirir; sorgu sunucuda aynı
+  (`listStock`, `DAT-11`). Adres formun o anki değerlerinden kurulur (süzgeçler korunur, sayfa
+  sıfırlanır), en az karakter sınırı yok, odak alanda kalır. Enter, Filtrele ve JavaScript'siz
+  GET formu aynı. Bekleyen arama gönderimde, sayfadan ayrılınca ve adres dışarıdan değişince
+  (Temizle, geri tuşu) iptal olur; form adresten yeniden doldurulur (`stok/search-field.tsx`).
+  Barkodla arama yok (T211). Kanıt e2e `t258-anlik-arama`.
 - **Neden böyle:** yönetici önce sorunu görmeli, sonra tabloyu; tasarım ilkeleri `PROJECT_BRAIN` §13.
 - **Dosyalar:** `apps/web/src/app/(panel)/panel/`, `stok/`, `apps/web/src/components/alert-bell.tsx`,
   `components/badge.tsx`, `urunler/[id]/` (eşik formu), `packages/core/src/products.ts`

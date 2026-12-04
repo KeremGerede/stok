@@ -13,6 +13,7 @@ import { type FormParams, errorQuery, messageFrom } from '@/server/form'
 import { exportHref, exportPlanFor } from '@/server/export'
 import { currentActor } from '@/server/session'
 import { PriceCell } from './price-cell'
+import { SearchField } from './search-field'
 import { StockQuickCell } from './stock-quick'
 
 /**
@@ -29,7 +30,8 @@ import { StockQuickCell } from './stock-quick'
  * tutulsaydı üçü de olmazdı.
  *
  * Form GET, JavaScript gerektirmiyor: depodaki eski Android tarayıcıda da
- * arama çalışıyor.
+ * arama çalışıyor. JavaScript varsa arama alanı yazma durunca kendisi
+ * gönderiyor (T258, `search-field.tsx`); Enter ve Filtrele aynen kalıyor.
  *
  * Kritik satırlar hem RENKLİ hem İKONLU hem de tablonun BAŞINDA (sıralamayı
  * `listStock` yapıyor). Renk tek başına anlam taşımıyor — depoda ışık kötü
@@ -214,16 +216,10 @@ export default async function StockPage({
       ) : null}
 
       <form method="get" action="/stok" className="mb-4 flex flex-wrap items-end gap-3">
-        <label className="block grow basis-64">
+        <label htmlFor="stok-ara" className="block grow basis-64">
           <span className="text-sm font-medium">Ara</span>
-          <input
-            name="ara"
-            type="search"
-            defaultValue={search ?? ''}
-            placeholder="Ürün adı veya stok kodu"
-            /* 56 px: eldivenli elle basılabilmeli (PLAN.md Bölüm 11). */
-            className="mt-1 h-14 w-full rounded-control border border-line-control bg-surface px-3 text-base"
-          />
+          {/* Yazarken arama (T258); JavaScript'siz Enter/Filtrele aynı. */}
+          <SearchField defaultValue={search ?? ''} />
         </label>
 
         <label className="block basis-48">

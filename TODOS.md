@@ -7,7 +7,7 @@ Gerçek iş listesi. **Güncel durum burada değil** (→ `CURRENT_STATE.md`),
 **Kurallar**
 
 - ID `T<n>`. Arşivdeki görevler numaralarını korur. Yeni görev en büyük
-  numaradan devam eder — **sıradaki boş numara: T263**. Numara yeniden
+  numaradan devam eder — **sıradaki boş numara: T264**. Numara yeniden
   kullanılmaz.
 - Biçim: `- [ ] **T<n> (P0–P3)** - <alan> - **Başlık**`. Altında kısa
   **Neden / Kanıt / Bağlı / Doğrula / Kaynak** satırları.
@@ -1058,7 +1058,43 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - Kaynak: kullanıcı isteği, 2026-11-28.
 - [ ] **T258 (P3)** - web - **Enter gerektirmeyen ürün arama (yazarken sonuç)**
   - Neden: arama bugün Enter ya da düğmeyle çalışıyor.
-  - Kapsam: yayından sonra (kullanıcı kararı 2026-11-28); PLAN yok.
+  - Kapsam (kullanıcı kararı 2026-12-04, PLAN onayı): yalnız `/stok`; 300 ms bekleme, en az
+    karakter sınırı yok; `router.replace` + `scroll: false`; adres formun o anki değerlerinden
+    (süzgeçler korunur, `atla` düşer); boş alan süzgeçli listeye döner; odak alanda kalır; Enter,
+    Filtrele ve JavaScript'siz GET formu aynen. Barkodla arama kapsam dışı (T211). Sorgu, yetki,
+    şema değişmedi; migration ve bağımlılık yok.
+  - Durum (2026-12-04): BUILD yerelde bitti, commit yok. Bileşen `stok/search-field.tsx`
+    (`page.tsx` yalnız input'u ona verdi). Bekleyen arama Enter/Filtrele'de (`submit`), sayfadan
+    ayrılınca (unmount) ve adres dışarıdan değişince (Temizle, geri tuşu) iptal; dış değişiklikte
+    form alanları adresten yeniden doldurulur (denetimsiz alan, eski cevap yazılanı ezmez).
+    - Testler: e2e `t258-anlik-arama` 5 (yavaş eski cevap: ilk aramanın cevabı 3 sn
+      geciktirilir, sonraki arama sonucu, adres ve alan değişmez; aramadan sonra T260 fiyat
+      hücresinden alış fiyatı girilir, adres ve alan aynı kalır; tek gezinme ve Türkçe büyük/küçük harf, süzgeç korunur,
+      sayfa sıfırlanır, odak kalır, yazıp silmede yarım arama gitmez, Enter ve Filtrele'de RSC
+      gezinmesi yok, Temizle ve sayfadan ayrılmada geç gezinme yok, T262 penceresinden sonra adres
+      ve alan aynı, mobil 375 px çalışan). Odak kaybı (`loading.tsx`) gözlenmedi: test yanıt
+      geldikten sonra odağı sınıyor.
+    - `dogrula`: `submit` iptali kaldırılınca Enter ve Filtrele testleri kırmızı (yavaş form
+      cevabı taklidiyle; yerelde cevap 300 ms'den hızlı olduğu için taklitsiz test yeşil kalıyordu);
+      dış değişiklikte iptal kaldırılınca Temizle sonrası adres `?ara=…&arsiv=1`'e geri döndü;
+      yalnız form eşitlemesi kaldırılınca alan eski metni gösterdi. Üçü geri kondu.
+    - Ölçüm (izole `stok_test_e2e_t258`, Yılmaz 2.000 ürün, yönetici, `next start`): tam sayfa
+      `/stok?ara=` 140–350 ms; "a", "ş", "ka" tek/çift karakter tam kelimeden yavaş değil. Ek
+      sorgular (kategoriler, yöneticide Excel planı) her aramada yeniden çalışıyor; sorun gözlenmedi.
+    - Yerel kapılar (2026-12-04), TAMAMI yeşil DEĞİL:
+      - `pnpm lint` (standart koşu) KIRMIZI: 97 hatanın tamamı izlenmeyen `~/.claude/skills/gstack`
+        kopyasında (biome `.` ile tarıyor). Depo dosyaları ayrıca lint'lendi (kök altındaki her
+        yol, `~` ve `node_modules` hariç; 304 dosya = 1.161 − 857): 0 hata, çıkış 0.
+      - `pnpm test` (standart koşu) KIRMIZI: core 975/976, tek kırmızı bilinen T207 zaman aşımı
+        (`invariant.test.ts`, 30 sn sınır); `--testTimeout=120000` ile yeşil (32,3 sn). Core'da
+        değişiklik yok. Kırmızı yüzünden web testleri ayrı koşturuldu: 222/222. shared 109, db 327.
+      - typecheck yeşil; drift "No schema changes"; build yeşil. E2E tek bir 71/71 koşusu DEĞİL,
+        iki koşunun toplamı (izole veritabanı): önceki tam koşu 70 test (53 + `E2E_IZOLE_DB=1` ile
+        20; 4 testlik T258 dosyası dahil) ve test eklendikten sonra yalnız `t258-anlik-arama` 5/5.
+        Güncel T258 dosyasıyla tam koşu yapılmadı.
+      - CI koşmadı; manuel kabul yapılmadı.
+  - Doğrula: manuel kabul (yerel, gerçek telefon dahil): yazarken arama, Türkçe klavye kelime
+    tamamlama, Temizle, geri tuşu. Görev manuel kabul tamamlanana kadar açık.
   - Kaynak: kullanıcı isteği, 2026-11-28.
 - [ ] **T259 (P2)** - web - **Yeni ürün formunda başlangıç stoğu; fiyatsız ürün ve eksik fiyat simgesi**
   - Neden: günlük kullanım manuel; ürün açıldıktan sonra stok için ayrı hareket girmek gerekiyordu.
@@ -1183,6 +1219,25 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - Doğrula: manuel kabul (yerel): sekmeler, giriş/çıkış/sayım, özet kartları, stok listesi
     penceresi, mobil, çalışan görünümü. Manuel kabul ertelendi (kullanıcı kararı 2026-12-03).
   - Kaynak: kullanıcı isteği, 2026-12-03.
+- [ ] **T263 (P2)** - web - **Kayıt sürerken sayfa yenilenir ya da terk edilirse aynı stok hareketi ikinci kez yazılabilir (tahmini, doğrulanmadı)**
+  - Neden: hızlı stok işleminin idempotency anahtarı sunucuda sayfa ya da pencere açılırken
+    üretiliyor (`urunler/[id]/page.tsx` `randomUUID()`, pencerede `loadStockOperation`). Kullanıcı
+    "Kaydet"e bastıktan sonra cevap gelmeden sayfayı yenilerse, geri tuşuna basarsa ya da başka
+    sayfaya geçerse sunucu hareketi yazmış olabilir; ekran bunu göstermez. Yeniden açılan sayfa
+    YENİ anahtar üretir, kullanıcı "kaydedilmedi" sanıp aynı işlemi tekrar girerse defter iki
+    hareket alır (append-only, düzeltme ancak ters hareketle). Yavaş depo bağlantısında olası.
+    Pencere kayıt sürerken kapanmıyor (`PRD-27`), ama tarayıcı düzeyinde yenileme ve ayrılma
+    engellenmiyor (`beforeunload` yok).
+  - Kanıt: `components/stock-operation.tsx` `onSubmit` (anahtar `idempotencyKey` prop'undan,
+    `usedKey` yalnız bileşen belleğinde); `urunler/[id]/page.tsx:541`, `:616`. Senaryo tarayıcıda
+    denenmedi; tahmini bulgu.
+  - Bağlı: INV-6 (idempotency), `PRD-27`, T262. Çözüm seçenekleri (karar BUILD PLAN'ında):
+    kayıt sürerken `beforeunload` uyarısı; anahtarı form taslağıyla `sessionStorage`'da tutmak;
+    sonuçta "son hareketler" listesinde yeni kaydı göstermek. Çözüm geliştirilmedi (kullanıcı
+    kararı 2026-12-04).
+  - Doğrula: E2E'de kayıt isteğini geciktir, cevap gelmeden sayfayı yenile; aynı işlemi tekrar
+    gir; hareket sayısının ve uyarının beklenen davranışı.
+  - Kaynak: T258 PLAN oturumu önerisi, kayıt 2026-12-04.
 - [x] **T225 (P2)** - core - **Çok depo Dilim 9: dosyayla toplu mal kabulü (Stoğa Ekle)**
   - Neden: `PRD-18`'in Stoğa Ekle tarafı yalnız manuel; dosyayla toplu giriş yok.
   - Kapsam: aynı aktarım hattı, ayrı tür; miktar topladığı için aynı içerik açık onay olmadan
@@ -1459,7 +1514,13 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     (stok sayfasındaki Excel düğmesi, raporlar, `/api/rapor/stok`); yalnız `whereClause` değişirse
     liste ile Excel ayrışır. Palette barkod isabeti ürün listesinde ikinci kez görünebilir; kararı
     BUILD'de. (Graphify `affected` + grep, 2026-10-21.)
-  - Bağlı: F-07, T200 (UAT'de bulundu). Arşiv: T19 (stok tablosu araması), T85/T86 (birleşik
+  - Ek kapsam (2026-12-04, T258 BUILD'de kullanıcı isteği): üst şeritteki genel arama
+    (`components/shell.tsx`, yer tutucu "Ürün, stok kodu veya barkod") `/stok?ara=`'ya gidiyor,
+    ama liste barkodda aramıyor: arayüz barkod vaat ediyor, sonuç boş geliyor. Tutarsızlık bu
+    görevde birlikte kapanır: ya barkod listeye girer ya da yer tutucu düzeltilir. Excel dışa
+    aktarımı aynı koşulu kullanmalı (yukarıdaki Kabul). T258'in yazarken araması bu sorguyu
+    kullanıyor; barkod desteği gelince anlık arama da barkodu bulur, ayrıca değişiklik gerekmez.
+  - Bağlı: F-07, T200 (UAT'de bulundu), T258. Arşiv: T19 (stok tablosu araması), T85/T86 (birleşik
     arama, Ctrl+K).
   - Doğrula: core testi: adla, SKU ile, barkodla arama; arşivlenmiş barkod; iki barkodlu ürün tek
     satır; başka kiracının barkodu; aynı aramayla `exportStock` aynı ürün kümesini verir
