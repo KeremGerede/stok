@@ -7,8 +7,8 @@ kararlar → `DECISIONS.md`, model → `PROJECT_BRAIN.md`.
 **Tarih:** 2026-12-04 · **Depo:** `KeremGerede/stok` (eski adres `asadexa/stok` GitHub'da
 yönlendiriliyor) · **Çalışma branch'i:** `development` · **Kararlı dal:** `main` (varsayılan dal).
 `origin/main` = `94e0f3d` (PR #25 merge commit'i, 2026-11-28 23:46 UTC). `origin/development` =
-`673b751`, `main`'in 9 commit önünde (T259, T260, T262 Aşama 1–2 ve belge commit'leri; CI #174
-yeşil); `main` PR'ı açılmadı (2026-12-04 `git fetch` ile doğrulandı). PR CI #163 (`83d566f`) ve `main` CI #164 (`94e0f3d`) yeşil, üç iş.
+`0c59982`; `0c59982` itibarıyla `main`'in 10 commit önünde (T259, T260, T262 Aşama 1–2, T258 ve
+belge commit'leri; CI #176 yeşil; bu sayıya sonraki belge commit'leri dahil değil); `main` PR'ı açılmadı (2026-12-04 `git fetch` ile doğrulandı). PR CI #163 (`83d566f`) ve `main` CI #164 (`94e0f3d`) yeşil, üç iş.
 PR #25'in kapsamı: T249 Dilim 1–4, T204, T224 (fiyat geçmişi altyapısı ve kontrollü fiyat
 güncellemesi; geçmiş ekranı yok, T255), `PRD-26` Dilim 0–4 (Mal Kabul, Envanteri Güncelle, tek
 "Dosyadan aktar" ekranı), T256 ve T257; migration 0017–0019. Kod içeren son commit `ac6cfeb`:
@@ -26,10 +26,10 @@ koşuda yeşil); manuel kabul ertelendi (kullanıcı kararı 2026-12-03), T260 a
 kabul ertelendi (kullanıcı kararı 2026-12-03), T262 açık. Aşama 2 (stok listesinden hızlı stok
 işlemi penceresi) `3a54183`, CI #174 yeşil (1.634/1.634 test, tam E2E 66/66); manuel kabul
 ertelendi. `main` PR'ı ve dağıtım yok.
-**Aktif iş (2026-12-04):** T258 `/stok`'ta yazarken arama; BUILD yerelde bitti, commit yok
-(ayrıntı TODOS T258). Standart `pnpm lint` (izlenmeyen `~/` klasörü) ve `pnpm test` (T207 zaman
-aşımı) kırmızı; depo dosyalarının lint'i ve artırılmış süreli invariant testi yeşil. CI ve manuel
-kabul yok. Yerel demo veritabanı (`stok`) 20 migration'ın 16'sında: hareket yazımı
+**Aktif iş (2026-12-04):** T258 `/stok`'ta yazarken arama; `development`'ta `0c59982`, CI #176
+yeşil (çalışma `47384792955`; üç iş, 1.634/1.634 test, tam E2E 71/71, T258 testleri 5/5); manuel
+kabul bekliyor (ertelendi), T258 açık. Yerelde standart `pnpm lint` (izlenmeyen `~/` klasörü) ve
+`pnpm test` (T207 zaman aşımı) kırmızı; ikisi de CI'da görülmedi. Yerel demo veritabanı (`stok`) 20 migration'ın 16'sında: hareket yazımı
 kolon hatası veriyor (42703); E2E izole `stok_test_e2e_t258`'de koştu. Demo veritabanına dokunulmadı.
 **Ertelenen testler (kullanıcı kararı, 2026-11-29):** ayrıntılı manuel kabul testleri (T256,
 T257 açık) ve 20.000 satırlık performans testi (T235) yayın sonrasına ertelendi; yapılmadı.

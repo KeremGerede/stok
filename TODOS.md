@@ -1063,7 +1063,11 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     (süzgeçler korunur, `atla` düşer); boş alan süzgeçli listeye döner; odak alanda kalır; Enter,
     Filtrele ve JavaScript'siz GET formu aynen. Barkodla arama kapsam dışı (T211). Sorgu, yetki,
     şema değişmedi; migration ve bağımlılık yok.
-  - Durum (2026-12-04): BUILD yerelde bitti, commit yok. Bileşen `stok/search-field.tsx`
+  - Durum (2026-12-04): `0c59982`, `development`'a push edildi; CI #176 yeşil (çalışma
+    `47384792955`; üç iş: typecheck + test, Windows lint + typecheck + derleme, demo yolu).
+    1.634/1.634 birim testi (shared 109, db 327, core 976, web 222); drift "No schema changes";
+    E2E 71/71 tek tam koşuda, T258 testleri 5/5. Yerelde görülen standart lint kırmızısı (`~/`
+    klasörü) ve T207 zaman aşımı CI'da görülmedi. Manuel kabul bekliyor. Bileşen `stok/search-field.tsx`
     (`page.tsx` yalnız input'u ona verdi). Bekleyen arama Enter/Filtrele'de (`submit`), sayfadan
     ayrılınca (unmount) ve adres dışarıdan değişince (Temizle, geri tuşu) iptal; dış değişiklikte
     form alanları adresten yeniden doldurulur (denetimsiz alan, eski cevap yazılanı ezmez).
@@ -1091,8 +1095,8 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
       - typecheck yeşil; drift "No schema changes"; build yeşil. E2E tek bir 71/71 koşusu DEĞİL,
         iki koşunun toplamı (izole veritabanı): önceki tam koşu 70 test (53 + `E2E_IZOLE_DB=1` ile
         20; 4 testlik T258 dosyası dahil) ve test eklendikten sonra yalnız `t258-anlik-arama` 5/5.
-        Güncel T258 dosyasıyla tam koşu yapılmadı.
-      - CI koşmadı; manuel kabul yapılmadı.
+        Güncel T258 dosyasıyla yerel tam koşu yapılmadı; tam koşu CI #176'da (71/71).
+      - Manuel kabul yapılmadı.
   - Doğrula: manuel kabul (yerel, gerçek telefon dahil): yazarken arama, Türkçe klavye kelime
     tamamlama, Temizle, geri tuşu. Görev manuel kabul tamamlanana kadar açık.
   - Kaynak: kullanıcı isteği, 2026-11-28.
