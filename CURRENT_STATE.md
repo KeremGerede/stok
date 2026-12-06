@@ -29,8 +29,8 @@ ertelendi. `main` PR'ı ve dağıtım yok.
 **Aktif iş (2026-12-04):** T258 `/stok`'ta yazarken arama; `development`'ta `0c59982`, CI #176
 yeşil (çalışma `47384792955`; üç iş, 1.634/1.634 test, tam E2E 71/71, T258 testleri 5/5); manuel
 kabul bekliyor (ertelendi), T258 açık. Yerelde standart `pnpm lint` (izlenmeyen `~/` klasörü) ve
-`pnpm test` (T207 zaman aşımı) kırmızı; ikisi de CI'da görülmedi. Yerel demo veritabanı (`stok`) 20 migration'ın 16'sında: hareket yazımı
-kolon hatası veriyor (42703); E2E izole `stok_test_e2e_t258`'de koştu. Demo veritabanına dokunulmadı.
+`pnpm test` (T207 zaman aşımı) kırmızı; ikisi de CI'da görülmedi. E2E izole `stok_test_e2e_t258`'de
+koştu. Yerel demo veritabanının güncel durumu aşağıdaki 2026-12-07 satırında.
 **Aktif iş (2026-12-05):** T263 kayıt sürerken ayrılma uyarısı ve sonucu belirsiz kayıt (`PRD-27`
 eki); `development`'ta `eb26072`, CI #178 yeşil (çalışma `47652775114`; üç iş, 1.634/1.634 test,
 lint 305 dosya 0 hata, drift temiz, tek tam koşuda E2E 76/76, T263 testleri 5/5); manuel kabul
@@ -52,6 +52,20 @@ test, lint 306 dosya 0 hata, drift temiz, tam E2E 77/77, T263 testleri 5/5, önc
 sonra 10/10). Geliştirme tamamlandı, CI doğrulandı, gözlem sürüyor: tek yeşil koşu kesin çözüm
 kanıtı değil, T266 açık; ayrıntı TODOS T266'da. T263 ve T264 ürün riskleri ve manuel kabul
 durumları değişmedi.
+**Yerel demo veritabanı (2026-12-07):** `stok` (`127.0.0.1:5433`) 20/20 migration'da; 0016–0019
+`pnpm migrate` ile hatasız uygulandı, 20 kaydın özeti ve zaman damgası depodaki dosyalarla eşleşiyor.
+Öncesinde doğrulanmış yedek alındı (`C:\stok-yedek\stok-20261206-221243Z.dump`, SHA-256
+`1b1f6567…5773`) ve izole `stok_test_restore_demo` veritabanına geri yükleme tatbikatı geçti
+(tatbikat veritabanı ve yedekler korunuyor). Mevcut 16 tablonun verisi korundu (satır sayıları ve
+eski sütun özetleri aynı); 267 üründe defter ile projeksiyon tutarlı, toplam stok 118.119. RLS,
+kiracı izolasyonu, defter değişmezliği, fiyat geçmişinin append-only yetkileri ve
+`tenant_reset_data` / `stok_reset` yetkileri ROLLBACK'li işlemlerle doğrulandı; sıfırlama
+fonksiyonu çalıştırılmadı. Salt okunur duman testi (panel, stok, ürün ayrıntısı, hareketler,
+Giriş / Çıkış ekranı) hatasız. Demo veritabanında gerçek stok hareketi yazımı henüz sınanmadı.
+Geri yükleme tatbikatlarının ayrımı: 2026-11-25'te canlı S3 yedeği izole ortamda geri yüklendi
+(kullanıcı doğrulaması, "Deploy" bölümü); 2026-12-07'de yerel demo veritabanı yedeğinin geri yükleme
+tatbikatı başarıyla tamamlandı; WS-1.4 kapsamındaki tekrarlanabilir geri yükleme tatbikatı henüz
+tamamlanmadı. T129 açık.
 **Ertelenen testler (kullanıcı kararı, 2026-11-29):** ayrıntılı manuel kabul testleri (T256,
 T257 açık) ve 20.000 satırlık performans testi (T235) yayın sonrasına ertelendi; yapılmadı.
 Geliştirme dilimlerinde ölçüm en fazla 2.000 satır (karar 2026-11-28).
@@ -323,8 +337,9 @@ bekleyen yok. Çok depo ve Envanteri Güncelle (F-15) manuel kabul testinde kabu
   bekliyor (T231, ölçüm 2026-10-27).
 - **Yedek / geri yükleme**: yerel yedek var (`pnpm db:backup`, WS-1.3a, `OPS-10`): içindekiler +
   tam okuma + SHA-256 ile doğrulanmış döküm, son 14 tanesi saklanıyor, `--status` durumu
-  gösteriyor. Geri yükleme tatbikatı (WS-1.4) ve zamanlama (WS-1.3b) yok; dökümün geri
-  yüklenebilirliği henüz kanıtsız. Döküm şifresiz (S20). Paketli bir uygulamanın (Claude
+  gösteriyor. Yerel demo dökümü için tek seferlik geri yükleme tatbikatı 2026-12-07'de geçti
+  (üstteki "Yerel demo veritabanı" satırı); WS-1.4 kapsamında tekrarlanabilir tatbikat ve
+  zamanlama (WS-1.3b) yok. Döküm şifresiz (S20). Paketli bir uygulamanın (Claude
   masaüstü) terminalinden varsayılan dizin uygulamanın özel klasörüne yönleniyor (komut
   uyarıyor); normal terminalde varsayılan dizin doğrulandı (T192, 2026-10-16).
 
@@ -406,6 +421,10 @@ geçici kapsayıcıda izole inceleme, yalnız tanınan kümede silme. Geliştirm
 `stok_test_*` veritabanları yüzünden reddediyor (beklenen). Ayrıntı: `SECURITY_MODEL` S12.
 
 ## Sıradaki workstream
+
+**Sıradaki aşama (2026-12-07):** toplu manuel kabul testleri, 20/20 migration'daki yerel demo
+veritabanında. Kapsam: üstteki aktif iş satırlarında ve aşağıdaki "Manuel kabul eksikleri"
+satırında kabul bekleyen görevler. Henüz başlamadı.
 
 **Faz 0.3 `master` → `main` geçişi (`OPS-13`)**: kapanış PR'ı #17 birleşti (2026-11-03); sonraki
 sürümler PR #18–#20, #22 ve #25 ile `main`'e geçti (`main` = `94e0f3d`; `development` önde, üstteki
