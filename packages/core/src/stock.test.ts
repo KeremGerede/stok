@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { AppError } from '@stok/shared'
 import { type TestTenant, seedOpeningStock, seedTestTenant, testAdminDb, testAppDb } from '@stok/db/testing'
+import { sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Actor } from './authz'
 import { createMovement } from './movements'
@@ -787,5 +788,98 @@ describe('panelde toplam stok, birime göre (T256)', () => {
     expect(await totals(actor)).toEqual([])
     const staffActor: Actor = { tenantId: t.tenantId, userId: t.staffUserId, role: 'STAFF' }
     expect(await totals(staffActor)).toEqual([])
+  })
+})
+
+/**
+ * ============================================================================
+ * T211 — STOK LİSTESİNDE BARKODLA ARAMA
+ *
+ * Barkod okuyucu bütün kodu tek seferde yazar; bu yüzden barkod TAM eşleşiyor,
+ * ad ve stok kodu kısmi eşleşmeye devam ediyor. Kısmi barkod eşleşseydi
+ * "869" yazan kullanıcı yüzlerce ilgisiz ürün görürdü. Barkod metin: baştaki
+ * sıfır sayıya çevrilseydi "0012345" ile "12345" aynı ürünü gösterirdi.
+ * Fixture barkodları ad ve stok kodunda geçmeyen rakamlar; eşleşme yalnız
+ * barkod yolundan gelebilsin.
+ * ============================================================================
+ */
+describe('T211 - barkodla liste araması', () => {
+  let t: TestTenant
+  let actor: Actor
+
+  async function addBarcode(sku: string, barcode: string, kind: 'UNIT' | 'CASE', archived = false) {
+    const multiplier = kind === 'CASE' ? '12' : '1'
+    await admin.db.execute(sql`
+      INSERT INTO product_barcodes (tenant_id, product_id, barcode, kind, qty_multiplier, archived_at)
+      VALUES (${t.tenantId}, ${t.products[sku]!.id}, ${barcode}, ${kind}, ${multiplier},
+              ${archived ? sql`now()` : sql`NULL`})`)
+  }
+
+  const skus = async (search: string, includeArchived = false) => {
+    const page = await listStock(actor, { search, includeArchived }, opts)
+    // Sayfa ile toplam ayrı sorgular; ikisi de aynı satırları saymalı.
+    expect(page.total).toBe(page.rows.length)
+    return page.rows.map((r) => r.sku)
+  }
+
+  beforeAll(async () => {
+    t = await seedTestTenant(admin.db, 'stock-barkod', [
+      { sku: 'B-1', name: 'Mavi Dosya' },
+      { sku: 'B-2', name: 'Yeşil Dosya' },
+      { sku: 'B-3', name: 'Eski Dosya', archived: true },
+    ])
+    actor = { tenantId: t.tenantId, userId: t.staffUserId, role: 'STAFF' }
+    await addBarcode('B-1', '0012345', 'UNIT')
+    await addBarcode('B-1', '8690000000017', 'CASE')
+    await addBarcode('B-2', '8690000000024', 'UNIT', true)
+    await addBarcode('B-2', '8690000000031', 'UNIT')
+    await addBarcode('B-3', '8690000000048', 'UNIT')
+  })
+
+  it('birim ve koli barkodu aynı ürünü tek satırda buluyor', async () => {
+    expect(await skus('0012345')).toEqual(['B-1'])
+    expect(await skus('8690000000017')).toEqual(['B-1'])
+  })
+
+  it('kısmi barkod barkod yolundan eşleşmiyor', async () => {
+    expect(await skus('869000000001')).toEqual([])
+    expect(await skus('90000000017')).toEqual([])
+  })
+
+  it('baştaki sıfırlar korunuyor', async () => {
+    expect(await skus('12345')).toEqual([])
+    expect(await skus('012345')).toEqual([])
+  })
+
+  it('arşivlenmiş barkod eşleşmiyor, ürünün aktif barkodu eşleşiyor', async () => {
+    expect(await skus('8690000000024')).toEqual([])
+    expect(await skus('8690000000024', true)).toEqual([])
+    expect(await skus('8690000000031')).toEqual(['B-2'])
+  })
+
+  it('arşivlenmiş ürün yalnız arşivliler istenince geliyor', async () => {
+    expect(await skus('8690000000048')).toEqual([])
+    expect(await skus('8690000000048', true)).toEqual(['B-3'])
+  })
+
+  it('başka kiracının barkodu eşleşmiyor', async () => {
+    const yabanci = await seedTestTenant(admin.db, 'stock-barkod-yabanci', [
+      { sku: 'Y-1', name: 'Yabancı Dosya' },
+    ])
+    await admin.db.execute(sql`
+      INSERT INTO product_barcodes (tenant_id, product_id, barcode, kind, qty_multiplier)
+      VALUES (${yabanci.tenantId}, ${yabanci.products['Y-1']!.id}, '7770000000011', 'UNIT', '1')`)
+    expect(await skus('7770000000011', true)).toEqual([])
+  })
+
+  it('ad ve stok kodu kısmi eşleşmeye devam ediyor', async () => {
+    expect((await skus('dosya')).sort()).toEqual(['B-1', 'B-2'])
+    expect(await skus('b-2')).toEqual(['B-2'])
+  })
+
+  it('birleşik arama barkoddaki ürünü listede tekrar etmiyor', async () => {
+    const result = await searchAll(actor, '8690000000017', opts)
+    expect(result.barcode?.productId).toBe(t.products['B-1']!.id)
+    expect(result.products).toEqual([])
   })
 })

@@ -46,8 +46,8 @@ async function urunAc(page: Page, sku: string, ad: string, barkod: string) {
  * çalışır), test bunu "anlık arama bozuk" diye okurdu.
  */
 async function aramaAlani(page: Page): Promise<Locator> {
-  // Üst şeritteki genel arama da `name="ara"`; liste alanı yer tutucusundan.
-  const alan = page.getByPlaceholder('Ürün adı veya stok kodu')
+  // Üst şeritteki genel arama da `name="ara"`; liste alanı kimliğinden.
+  const alan = page.locator('#stok-ara')
   await expect
     .poll(() => alan.evaluate((el) => Object.keys(el).some((k) => k.startsWith('__reactProps'))))
     .toBe(true)

@@ -6,7 +6,16 @@ import {
   listStockSchema,
   transferReasonsSqlList,
 } from '@stok/shared'
-import { type Db, currentStock, depots, locations, products, stockMovements, withTenant } from '@stok/db'
+import {
+  type Db,
+  currentStock,
+  depots,
+  locations,
+  productBarcodes,
+  products,
+  stockMovements,
+  withTenant,
+} from '@stok/db'
 import { and, asc, eq, inArray, isNull, or, sql } from 'drizzle-orm'
 import {
   type Actor,
@@ -110,6 +119,37 @@ export function missingPriceCondition() {
   return or(isNull(products.purchasePrice), isNull(products.salePrice))
 }
 
+/**
+ * Stok listesinin ARAMA koşulu (T211). Stok listesi ve Excel dışa aktarımı bu
+ * fonksiyonu paylaşıyor: ikisi ayrı yazılınca biri barkodu bilip öteki
+ * bilmezdi; ekranda bulunan ürün Excel'de olmazdı.
+ *
+ *   - Ad ve stok kodu: parça eşleşme, Türkçe normalizasyon (`tr_norm`, D-4.1).
+ *     Admin barkod okuyucuyu klavye gibi kullanıyor ve okuttuğu şey çoğu
+ *     zaman koddur.
+ *   - Barkod: aktif (arşivlenmemiş) birim ya da koli barkodunda TAM eşleşme,
+ *     `lookupBarcode` ile aynı kural. Okuyucu kodun tamamını yazıyor; parça
+ *     eşleşme yazarken aramada (T258, en az karakter yok) "8" yazınca hemen
+ *     her ürünü getirirdi. Metin olarak karşılaştırılıyor: baştaki sıfırlar
+ *     korunuyor. `tenant_id + barcode` kısmi benzersiz indeksi kullanılıyor.
+ *   - EXISTS, JOIN değil: birim ve koli barkodu olan ürün tek satır kalıyor;
+ *     toplam ve sayfalama ürün sayıyor, barkod değil.
+ *
+ * `search` kırpılmış ve boş değil. Kiracı burada da sınanıyor: RLS'e ek, alt
+ * sorgu başka kiracının barkoduna bakmasın (INV-4).
+ */
+export function stockSearchCondition(tenantId: string, search: string) {
+  return or(
+    sql`${products.nameNorm} LIKE '%' || tr_norm(${search}) || '%'`,
+    sql`tr_norm(${products.sku}) LIKE '%' || tr_norm(${search}) || '%'`,
+    sql`EXISTS (SELECT 1 FROM ${productBarcodes}
+       WHERE ${productBarcodes.tenantId} = ${tenantId}
+         AND ${productBarcodes.productId} = ${products.id}
+         AND ${productBarcodes.archivedAt} IS NULL
+         AND ${productBarcodes.barcode} = ${search})`,
+  )
+}
+
 function whereClause(actor: Actor, q: ReturnType<typeof parseListStock>) {
   const search = q.search?.trim()
   return and(
@@ -122,14 +162,8 @@ function whereClause(actor: Actor, q: ReturnType<typeof parseListStock>) {
     q.onlyMissingPrice ? missingPriceCondition() : undefined,
     // Sayım ve sayfa aynı koşulu kullanıyor (bu fonksiyon); süzgeç sayfalamadan önce.
     q.awaitingAssignment ? awaitingAssignmentCondition(actor.tenantId) : undefined,
-    // Arama HEM ada HEM stok koduna bakıyor: admin barkod okuyucuyu klavye
-    // gibi kullanıyor ve okuttuğu şey çoğu zaman koddur.
-    search
-      ? or(
-          sql`${products.nameNorm} LIKE '%' || tr_norm(${search}) || '%'`,
-          sql`tr_norm(${products.sku}) LIKE '%' || tr_norm(${search}) || '%'`,
-        )
-      : undefined,
+    // Ad, stok kodu ve aktif barkod; Excel ile ortak (T211).
+    search ? stockSearchCondition(actor.tenantId, search) : undefined,
   )
 }
 
@@ -386,15 +420,19 @@ export async function searchAll(
           archived: hit.archivedAt !== null,
         }
       : null,
-    products: page.rows.map((r) => ({
-      productId: r.productId,
-      sku: r.sku,
-      name: r.name,
-      category: r.category,
-      unit: r.unit,
-      qty: r.qty,
-      critical: r.critical,
-    })),
+    // Liste araması barkodu da eşleştirdiği için (T211) barkoddaki ürün
+    // listede de geliyor; süzülmezse her çağıran aynı ürünü iki kez gösterir.
+    products: page.rows
+      .filter((r) => r.productId !== hit?.productId)
+      .map((r) => ({
+        productId: r.productId,
+        sku: r.sku,
+        name: r.name,
+        category: r.category,
+        unit: r.unit,
+        qty: r.qty,
+        critical: r.critical,
+      })),
   }
 }
 

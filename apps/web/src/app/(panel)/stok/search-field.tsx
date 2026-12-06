@@ -115,7 +115,8 @@ export function SearchField({ defaultValue }: { defaultValue: string }) {
       name="ara"
       type="search"
       defaultValue={defaultValue}
-      placeholder="Ürün adı veya stok kodu"
+      // Barkod tam eşleşmeyle (T211, `stockSearchCondition`).
+      placeholder="Ürün adı, stok kodu veya barkod"
       onChange={() => {
         cancelPending(timerRef)
         timerRef.current = window.setTimeout(search, DEBOUNCE_MS)

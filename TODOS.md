@@ -7,7 +7,7 @@ Gerçek iş listesi. **Güncel durum burada değil** (→ `CURRENT_STATE.md`),
 **Kurallar**
 
 - ID `T<n>`. Arşivdeki görevler numaralarını korur. Yeni görev en büyük
-  numaradan devam eder — **sıradaki boş numara: T265**. Numara yeniden
+  numaradan devam eder — **sıradaki boş numara: T266**. Numara yeniden
   kullanılmaz.
 - Biçim: `- [ ] **T<n> (P0–P3)** - <alan> - **Başlık**`. Altında kısa
   **Neden / Kanıt / Bağlı / Doğrula / Kaynak** satırları.
@@ -1576,6 +1576,47 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     satır; başka kiracının barkodu; aynı aramayla `exportStock` aynı ürün kümesini verir
     (`exports.test.ts`). Tarayıcıda `/stok?ara=86910000150` Mavi Klasör'ü gösterir.
   - Kaynak: T200 UAT Senaryo 2, 2026-10-20.
+  - BUILD (2026-12-06, yerelde, commit yok; karar `DAT-31`): `stockSearchCondition` (`stock.ts`)
+    ad ve stok koduna kısmi, aktif barkoda `EXISTS` ile tam eşleşme; `whereClause` ve `exports.ts`
+    `stockWhere` aynı fonksiyonu kullanıyor (kopya koşul kalktı). `searchAll` barkod isabetindeki
+    ürünü ürün listesinden süzüyor (yoksa T85 testi kırmızı: liste artık barkodu da buluyor). `/stok`
+    yer tutucusu "Ürün adı, stok kodu veya barkod"; T258 testi alanı `#stok-ara` ile buluyor. Yeni
+    testler: `stock.test.ts` T211 (8), `exports.test.ts` T211 (1, liste ve Excel aynı küme),
+    `t211-barkod-arama.spec.ts` (1: adres, baştaki sıfır, Excel bağlantısı ve indirme, anlık arama
+    ve odak, Enter, üst şerit, Ctrl+K'da tek satır). `b2b-tedarikci.spec.ts`'e bir adım eklendi:
+    tedarikçi bağlama panelinde barkodla arama ürünü tek satırda ve tek "Bu ürüne bağla" düğmesiyle
+    veriyor (önceden panelde yalnız stok koduyla aranıyordu). Migration, index, bağımlılık yok.
+  - `searchAll` süzgeci: tedarikçi paneli barkod isabetini ve ürün listesini `productId` ile
+    birleştiriyor; arşivli ürünün isabeti panelde zaten gizli ve liste arşivliyi getirmiyor, isabet
+    yoksa süzgeç hiçbir satırı çıkarmıyor; bağlama davranışı aynı. Limit: liste 8 satır istiyor,
+    süzgeç barkoddaki ürünü çıkarıyor. Toplam görünen sonuç en çok 8 (isabet + 7), önceden barkodla
+    yalnız eşleşen üründe en çok 9'du. Fark yalnız tam barkod metni 8'den çok başka ürünün adında
+    ya da stok kodunda geçtiğinde görülür; o durumda bir ürün ilk sayfadan düşer. Değiştirilmedi.
+  - `dogrula` (çekirdek): altı mutasyon uygulandı; beşi testleri kırmızıya düşürdü, M3 yeşil kaldı.
+    M1 barkod koşulu yok → 4 kırmızı; M2 `archived_at IS NULL` yok → 1
+    kırmızı; M3 alt sorgudaki kiracı filtresi yok → YEŞİL kaldı (RLS `product_barcodes`'u süzüyor ve
+    barkod `product_id` ile zaten kiracıya süzülmüş ürüne bağlı; filtre ek savunma katmanı, RLS
+    kapatılmadı); M4 tam yerine kısmi eşleşme → 2 kırmızı; M5 `searchAll` süzgeci yok → 2 kırmızı;
+    M6 Excel'e farklı arama metni → 2 kırmızı. E2E'de M1 → T211 testi kırmızı (satır 66). Hepsi
+    geri alındı; kaynakta iz yok.
+  - Performans (ölçüldü, izole `stok_test_perf_t211`, 2.000 ürün / 2.525 barkod, `stok_app` + RLS,
+    tek koşu): eski koşul 5,58–5,64 ms, yeni 5,76–6,07 ms (ad, barkod ve sayım sorguları). Barkod
+    alt sorgusu mevcut `barcodes_tenant_barcode_uq` index'inden (hashed SubPlan). Rakamlar ölçülen
+    arama sorgusuna (ürün tablosu + arama koşulu) ait; tam `listStock` sorgusu (stok birleştirmesi)
+    ölçülmedi.
+  - Yerel kapılar (hepsi yeşil değil; iki standart koşu bilinen yerel istisnalarla kırmızı):
+    typecheck yeşil; lint depo yolları 306 dosya 0 hata, standart `pnpm lint` 97
+    hata (tümü izlenmeyen `~/`, T206); standart `pnpm test` shared 109/109, db 327/327, core
+    984/985 (T207 `invariant.test` 30 s zaman aşımı); alternatif core (`TZ=UTC`,
+    `--testTimeout=120000`) 985/985, web 222/222; drift "No schema changes"; build yeşil. Tam E2E
+    temiz seed'li izole `stok_test_e2e_t211`'de 77/77 (T211 1, T258 5, T262 4, T263 5, T38 içinde
+    T260 dahil). Aynı kodla eski `stok_test_e2e_t263`'te 76/77: T223 testi önceki koşunun verisine
+    takıldı, T211'le ilgisi yok (T265). Tam E2E'den sonra `searchAll`'da yalnız girinti değişti ve
+    tedarikçi adımı eklendi; yeniden derlemeyle `b2b-tedarikci` 4/4 ve T211 1/1 koşuldu, tam E2E
+    yeniden koşulmadı.
+  - Kalan (açık tutma gerekçesi): commit yok, CI koşmadı; manuel kabul yapılmadı (ertelendi). Seed barkodu
+    `86910000150` tarayıcıda ayrıca denenmedi (E2E kendi ürününü açıyor). Bilinmeyen barkod için
+    "yeni ürün" önerisi kapsam dışı (kullanıcı kararı).
 
 - [ ] **T250 (P2)** - güvenlik - **Yakalanmamış sunucu hatalarını Next.js ham yazıyor; Drizzle mesajı sorgu parametrelerini taşır**
   - Neden: T204 uygulamanın kendi `console.error` yollarını kapattı. Bir sunucu bileşeninin
@@ -1900,6 +1941,20 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     okunamadı)" görünür; log yoksa satır yine yok.
   - Bağlı: `OPS-10`, WS-1.3b (gözetimsiz koşuda son koşunun görünürlüğü).
   - Kaynak: WS-1.3a bağımsız REVIEW (Y4), 2026-10-16.
+
+- [ ] **T265 (P3)** - test - **T223 E2E testi aynı veritabanında ikinci kez koşulamıyor**
+  - Neden: `t223-depoya-atama.spec.ts` "kısmi, sonra tam atama" testi seed ürünü `DEM-0005`'in
+    depoya atanmamış stoğu olduğunu varsayıyor ve testin sonunda bu stoğun tamamını depolara
+    atıyor. Aynı veritabanında ikinci tam koşuda "Depoya atama bekliyor" satırı yok; test 60 s
+    zaman aşımıyla düşüyor. Tam E2E'yi aynı izole veritabanında yeniden koşan kişi ürün hatası
+    sanabilir.
+  - Kanıt: 2026-12-06, izole `stok_test_e2e_t263`'te ikinci tam koşu: 76 geçti, 1 kırmızı
+    (`t223-depoya-atama.spec.ts:100`, `miktar(bekleyen)`). Veritabanında 2026-12-05 koşusunun
+    `Atama A/B 9178526` depoları var; `DEM-0005`'in 38 adedi bu depolara atanmış. Aynı kod temiz
+    seed'li `stok_test_e2e_t211`'de tam koşuldu (sonuç TODOS T211'de). T211'le ilgisi yok.
+  - Bağlı: T150 (E2E'nin seed verisine bağımlılığı), T223.
+  - Doğrula: aynı izole veritabanında tam E2E'yi iki kez arka arkaya koş; ikincide de yeşil.
+  - Kaynak: T211 BUILD, 2026-12-06.
 
 ## Product / Future
 

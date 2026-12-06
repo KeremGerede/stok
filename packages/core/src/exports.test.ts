@@ -17,6 +17,7 @@ import {
 import { RETRY_DELAY_SECONDS, getJob, listFailedJobs, listJobs, runQueuedJobs } from './jobs'
 import { createInMemoryTransport } from './mail'
 import { createMovement, listMovements } from './movements'
+import { listStock } from './stock'
 import { TEST_DB_NAME } from './test/db-name'
 
 /**
@@ -169,6 +170,44 @@ describe('T22 - ekrandaki filtre ile aynı satırlar', () => {
     // "bozuk mu indi" diye düşünmemeli, "sonuç yok" görmeli.
     const res = await asInline(exportStock(boss, { search: 'zzzyok' }, opts))
     expect((await sheetOf(res.buffer)).rowCount).toBe(1)
+  })
+})
+
+describe("T211 - barkod araması listede ve Excel'de aynı", () => {
+  it('aynı süzgeçle liste ve dosya aynı ürün kümesini veriyor', async () => {
+    // Liste ve Excel aynı `stockSearchCondition`ı kullanıyor. Ayrı yazılsaydı
+    // barkodla bulunan ürün ekranda görünür, indirilen dosyada olmazdı (T22).
+    const t = await seedTestTenant(admin.db, 'export-barkod', [
+      { sku: 'XB-1', name: 'Mavi Dosya', caseMultiplier: '12' },
+      { sku: 'XB-2', name: 'Eski Dosya', archived: true },
+    ])
+    const actor: Actor = { tenantId: t.tenantId, userId: t.adminUserId, role: 'ADMIN' }
+    await admin.db.execute(sql`
+      INSERT INTO product_barcodes (tenant_id, product_id, barcode, kind, qty_multiplier, archived_at)
+      VALUES (${t.tenantId}, ${t.products['XB-1']!.id}, '0098765', 'UNIT', '1', NULL),
+             (${t.tenantId}, ${t.products['XB-1']!.id}, '0098766', 'UNIT', '1', now()),
+             (${t.tenantId}, ${t.products['XB-2']!.id}, '0098767', 'UNIT', '1', NULL)`)
+
+    const cases = [
+      { search: '0098765' },
+      { search: t.products['XB-1']!.caseBarcode! },
+      { search: '98765' },
+      { search: '0098766' },
+      { search: '0098767' },
+      { search: '0098767', includeArchived: true },
+      { search: 'dosya', includeArchived: true },
+    ]
+    for (const input of cases) {
+      const listed = (await listStock(actor, input, opts)).rows.map((r) => r.sku).sort()
+      const sheet = await sheetOf((await asInline(exportStock(actor, input, opts))).buffer)
+      const exported: string[] = []
+      for (let i = 2; i <= sheet.rowCount; i++) exported.push(String(sheet.getRow(i).getCell(1).value))
+      expect(exported.sort(), JSON.stringify(input)).toEqual(listed)
+    }
+    // Boş = boş karşılaştırması tek başına bir şey kanıtlamaz; süzgeç gerçekten
+    // bir şey bulmalı.
+    expect((await listStock(actor, { search: '0098765' }, opts)).rows.map((r) => r.sku)).toEqual(['XB-1'])
+    expect((await listStock(actor, { search: '0098767', includeArchived: true }, opts)).total).toBe(1)
   })
 })
 

@@ -20,7 +20,7 @@ import {
   users,
   withTenant,
 } from '@stok/db'
-import { and, asc, eq, gte, isNull, lte, or, sql } from 'drizzle-orm'
+import { and, asc, eq, gte, isNull, lte, sql } from 'drizzle-orm'
 import { type Actor, canSeePrices, movementUserScope, requirePermission } from './authz'
 import {
   type MovementExportRow,
@@ -33,7 +33,7 @@ import {
 import { type JobRecord, enqueueJob, requesterEmail } from './jobs'
 import { type MailTransport, XLSX_CONTENT_TYPE } from './mail'
 import { parseScaled, scaledToNumber } from './numeric'
-import { awaitingAssignmentCondition, missingPriceCondition } from './stock'
+import { awaitingAssignmentCondition, missingPriceCondition, stockSearchCondition } from './stock'
 import { criticalStockCondition, outOfStockCondition } from './stock-rules'
 import { parseOrThrow } from './validate'
 
@@ -121,15 +121,10 @@ function stockWhere(actor: Actor, q: ExportStockInput) {
     q.onlyOutOfStock ? outOfStockCondition() : undefined,
     q.awaitingAssignment ? awaitingAssignmentCondition(actor.tenantId) : undefined,
     q.onlyMissingPrice ? missingPriceCondition() : undefined,
-    // `listStock` ile BİREBİR aynı koşul (tr_norm, hem ad hem stok kodu).
-    // İki yerde farklı yazılsaydı ekranda 12 satır görüp Excel'de 13 satır
-    // almak mümkün olurdu ve hangisinin doğru olduğu belli olmazdı.
-    search
-      ? or(
-          sql`${products.nameNorm} LIKE '%' || tr_norm(${search}) || '%'`,
-          sql`tr_norm(${products.sku}) LIKE '%' || tr_norm(${search}) || '%'`,
-        )
-      : undefined,
+    // `listStock` ile AYNI fonksiyon (ad, stok kodu, aktif barkod; T211).
+    // Kopya olsaydı ekranda 12 satır görüp Excel'de 13 satır almak mümkün
+    // olurdu ve hangisinin doğru olduğu belli olmazdı.
+    search ? stockSearchCondition(actor.tenantId, search) : undefined,
   )
 }
 

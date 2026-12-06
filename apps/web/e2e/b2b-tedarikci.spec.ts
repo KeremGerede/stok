@@ -131,6 +131,14 @@ test('YÖNETİCİ: tedarikçi açar, önizler, kaydeder, eşleştirir; fiyat de�
   // çizildiği, önceden doldurulmuş değerinden bekleniyor (T109'un dersi).
   const aramaKutusu = page.getByRole('searchbox', { name: 'Ürün adı, stok kodu ya da barkod' })
   await expect(aramaKutusu, 'bağlama paneli açılmadı').toHaveValue(`Silgi ${n}`)
+  // Barkodla arama ürünü TEK satırda veriyor (T211): liste araması artık barkodu
+  // da buluyor; barkod isabeti ile ürün listesi aynı ürünü iki kez getirmemeli.
+  await aramaKutusu.fill(elleUrun.barkod)
+  await page.getByRole('button', { name: 'Ara', exact: true }).click()
+  await expect.poll(() => new URL(page.url()).searchParams.get('ara')).toBe(elleUrun.barkod)
+  // Panel satırı kendi bağlama formunu taşıyan `li`; dıştaki kalem satırı da adı içeriyor.
+  await expect(page.locator('li:has(> form)').filter({ hasText: elleUrun.ad })).toHaveCount(1)
+  await expect(page.getByRole('button', { name: 'Bu ürüne bağla' })).toHaveCount(1)
   await aramaKutusu.fill(elleUrun.sku)
   await page.getByRole('button', { name: 'Ara', exact: true }).click()
   await expect(page.locator('main')).toContainText(elleUrun.ad)
