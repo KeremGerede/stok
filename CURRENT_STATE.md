@@ -7,8 +7,8 @@ kararlar → `DECISIONS.md`, model → `PROJECT_BRAIN.md`.
 **Tarih:** 2026-12-06 · **Depo:** `KeremGerede/stok` (eski adres `asadexa/stok` GitHub'da
 yönlendiriliyor) · **Çalışma branch'i:** `development` · **Kararlı dal:** `main` (varsayılan dal).
 `origin/main` = `94e0f3d` (PR #25 merge commit'i, 2026-11-28 23:46 UTC). `origin/development` =
-`eb26072`; `eb26072` itibarıyla `main`'in 12 commit önünde (T259, T260, T262 Aşama 1–2, T258, T263
-ve belge commit'leri; CI #178 yeşil; bu sayıya sonraki belge commit'leri dahil değil); `main` PR'ı açılmadı (2026-12-06 `git fetch` ile doğrulandı). PR CI #163 (`83d566f`) ve `main` CI #164 (`94e0f3d`) yeşil, üç iş.
+`2cf3233`; `2cf3233` itibarıyla `main`'in 14 commit önünde, 0 geride (T259, T260, T262 Aşama 1–2,
+T258, T263, T211 ve belge commit'leri; CI #180 yeşil; bu sayıya sonraki belge commit'leri dahil değil); `main` PR'ı açılmadı (2026-12-06 `git fetch` ile doğrulandı). PR CI #163 (`83d566f`) ve `main` CI #164 (`94e0f3d`) yeşil, üç iş.
 PR #25'in kapsamı: T249 Dilim 1–4, T204, T224 (fiyat geçmişi altyapısı ve kontrollü fiyat
 güncellemesi; geçmiş ekranı yok, T255), `PRD-26` Dilim 0–4 (Mal Kabul, Envanteri Güncelle, tek
 "Dosyadan aktar" ekranı), T256 ve T257; migration 0017–0019. Kod içeren son commit `ac6cfeb`:
@@ -38,9 +38,12 @@ bekliyor (ertelendi), T263 açık. Mükerrer kayıt riski azaldı, kapanmadı: d
 Yerelde görülen T206, T207 ve gece cron saat dilimi (T121) kırmızıları CI'da görülmedi; yerel kapı
 sonuçları TODOS T263'te, yerel E2E izole `stok_test_e2e_t263`'te koştu.
 **Aktif iş (2026-12-06):** T211 stok listesi aramasında aktif barkodla tam eşleşme (`DAT-31`); liste,
-yazarken arama, üst şerit, Ctrl+K ve Excel aynı koşulu kullanıyor. Yerelde BUILD bitti, commit yok;
-tam E2E izole `stok_test_e2e_t211`'de 77/77; standart `pnpm lint` (T206) ve `pnpm test` (T207)
-yerelde kırmızı, ayrıntı TODOS T211'de. CI koşmadı; manuel kabul yapılmadı (ertelendi), T211 açık.
+yazarken arama, üst şerit, Ctrl+K ve Excel aynı koşulu kullanıyor. `development`'ta `2cf3233`,
+CI #180 yeşil (çalışma `47667196758`; üç iş, 1.643/1.643 test, lint 306 dosya 0 hata, drift temiz,
+tek tam koşuda E2E 77/77, T211 1/1, `b2b-tedarikci` 4/4). `2cf3233` itibarıyla `development`,
+`main`'in 14 commit önünde, 0 geride; bu sayıya sonraki belge commit'leri dahil değil. Manuel kabul
+bekliyor (ertelendi), T211 açık. Yerelde görülen T206, T207, T121 ve T265 CI'da görülmedi;
+performans kapsamı, sonuç limiti ve kalan riskler TODOS T211'de.
 **Ertelenen testler (kullanıcı kararı, 2026-11-29):** ayrıntılı manuel kabul testleri (T256,
 T257 açık) ve 20.000 satırlık performans testi (T235) yayın sonrasına ertelendi; yapılmadı.
 Geliştirme dilimlerinde ölçüm en fazla 2.000 satır (karar 2026-11-28).

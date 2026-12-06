@@ -1614,7 +1614,12 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     takıldı, T211'le ilgisi yok (T265). Tam E2E'den sonra `searchAll`'da yalnız girinti değişti ve
     tedarikçi adımı eklendi; yeniden derlemeyle `b2b-tedarikci` 4/4 ve T211 1/1 koşuldu, tam E2E
     yeniden koşulmadı.
-  - Kalan (açık tutma gerekçesi): commit yok, CI koşmadı; manuel kabul yapılmadı (ertelendi). Seed barkodu
+  - Commit ve CI (2026-12-06): `2cf3233` `development`'a push edildi. CI #180 yeşil (çalışma
+    `47667196758`; üç iş): birim 1.643/1.643 (shared 109, db 327, core 985, web 222); tek tam koşuda
+    E2E 77/77 (T211 1/1, güncellenen `b2b-tedarikci` 4/4); lint 306 dosya 0 hata; drift "No schema
+    changes". T206, T207, T121 ve T265 CI'da görülmedi (CI temiz veritabanı ve `~/`'sız çalışma
+    alanı kullanıyor); görevler açık kalıyor.
+  - Kalan (açık tutma gerekçesi): manuel kabul bekliyor (ertelendi). Seed barkodu
     `86910000150` tarayıcıda ayrıca denenmedi (E2E kendi ürününü açıyor). Bilinmeyen barkod için
     "yeni ürün" önerisi kapsam dışı (kullanıcı kararı).
 
