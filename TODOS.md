@@ -1222,7 +1222,18 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - Kalan belirsizlik: takılma yerelde üretilemediği için düzeltmenin CI'daki takılmayı kesin
     giderdiği kanıtlanmadı; `setNetworkInterceptionPatterns`'ın neden dönmediği doğrulanmadı.
     Düzeltme, takılmadan önceki koşulları (bekletilen istek ve yenileme sürerken `unroute`)
-    ortadan kaldırıyor. Kanıt CI koşularında birikecek. Açık tutma gerekçesi: commit ve CI yok.
+    ortadan kaldırıyor. Kanıt CI koşularında birikecek.
+  - Commit ve CI (2026-12-07): `1590670` `development`'a push edildi. CI #182 (çalışma
+    `47705505761`) ilk denemede üç işte yeşil: birim 1.643/1.643; tam E2E 77/77 (2,8 dk); T263
+    testleri 5/5, önceden zaman aşımına uğrayan "ürün sayfası" testi 3,6 s; lint 306 dosya 0 hata;
+    drift "No schema changes". Gözlem: CI sunucu günlüğünde bu testin `delta 3` `duplicate:true`
+    kaydı yok (CI #180 ve #181'in üç denemesinde vardı); bekletilen istek sunucuya ikinci kez
+    gitmedi. Kalan iki `duplicate:true` (delta 5 ve 2) diğer testlerin bilinçli "tekrar kaydet"
+    adımları.
+  - Durum: geliştirme tamamlandı, CI doğrulandı, gözlem sürüyor. Tek yeşil koşu kesin çözüm
+    kanıtı değil: takılma önceden de aralıklıydı (CI #180 yeşil, CI #181'de üç denemenin ikisi
+    kırmızı). Açık tutma gerekçesi: yukarıdaki kalan belirsizlik; sonraki CI koşularında T263
+    "ürün sayfası" testinin süresi ve sonucu izlenecek.
 - [ ] **T262 (P2)** - web - **Sekmeli ürün yönetim ekranı ve hızlı stok işlemi (Aşama 1: ürün sayfası; Aşama 2: stok listesi penceresi)**
   - Neden: ürün sayfası tek uzun sayfaydı; stok girişi/çıkışı yalnız `/hareket` ekranında, sayım
     sayfanın ortasında; kayıttan sonra sayfa baştan çiziliyor, hareket geçmişi ayrı ekranda.

@@ -4,11 +4,11 @@ Yalnız BUGÜNÜN gerçeği. Her merge'te ya da durum değiştiğinde güncellen
 satırlar silinir (tarihçe git'te). Ayrıntı yazılmaz: işler → `TODOS.md`,
 kararlar → `DECISIONS.md`, model → `PROJECT_BRAIN.md`.
 
-**Tarih:** 2026-12-06 · **Depo:** `KeremGerede/stok` (eski adres `asadexa/stok` GitHub'da
+**Tarih:** 2026-12-07 · **Depo:** `KeremGerede/stok` (eski adres `asadexa/stok` GitHub'da
 yönlendiriliyor) · **Çalışma branch'i:** `development` · **Kararlı dal:** `main` (varsayılan dal).
 `origin/main` = `94e0f3d` (PR #25 merge commit'i, 2026-11-28 23:46 UTC). `origin/development` =
-`2cf3233`; `2cf3233` itibarıyla `main`'in 14 commit önünde, 0 geride (T259, T260, T262 Aşama 1–2,
-T258, T263, T211 ve belge commit'leri; CI #180 yeşil; bu sayıya sonraki belge commit'leri dahil değil); `main` PR'ı açılmadı (2026-12-06 `git fetch` ile doğrulandı). PR CI #163 (`83d566f`) ve `main` CI #164 (`94e0f3d`) yeşil, üç iş.
+`1590670`; `1590670` itibarıyla `main`'in 16 commit önünde, 0 geride (T259, T260, T262 Aşama 1–2,
+T258, T263, T211, T266 ve belge commit'leri; CI #182 yeşil; bu sayıya sonraki belge commit'leri dahil değil); `main` PR'ı açılmadı (2026-12-07 `git fetch` ile doğrulandı). PR CI #163 (`83d566f`) ve `main` CI #164 (`94e0f3d`) yeşil, üç iş.
 PR #25'in kapsamı: T249 Dilim 1–4, T204, T224 (fiyat geçmişi altyapısı ve kontrollü fiyat
 güncellemesi; geçmiş ekranı yok, T255), `PRD-26` Dilim 0–4 (Mal Kabul, Envanteri Güncelle, tek
 "Dosyadan aktar" ekranı), T256 ve T257; migration 0017–0019. Kod içeren son commit `ac6cfeb`:
@@ -45,10 +45,13 @@ tek tam koşuda E2E 77/77, T211 1/1, `b2b-tedarikci` 4/4). `2cf3233` itibarıyla
 bekliyor (ertelendi), T211 açık. Yerelde görülen T206, T207, T121 ve T265 CI'da görülmedi;
 performans kapsamı, sonuç limiti ve kalan riskler TODOS T211'de.
 **Aktif iş (2026-12-07):** T266 T263 E2E "ürün sayfası" testinin aralıklı takılması (CI #181
-deneme 1–2 kırmızı, deneme 3 yeşil; `e29b382` yalnız belge). Yerelde yalnız test dosyasında
-BUILD bitti, commit yok. Takılma yerelde üretilemedi (önce 10/10, sonra 10/10). Düzeltmeden sonra
-tam E2E temiz izole `stok_test_e2e_t266d`'de 77/77; ayrıntı TODOS T266'da. CI koşmadı. T263 ve
-T264 ürün riskleri değişmedi.
+deneme 1–2 kırmızı, deneme 3 yeşil; `e29b382` yalnız belge). Yalnız test dosyası değişti;
+`development`'ta `1590670`, CI #182 ilk denemede yeşil (çalışma `47705505761`; üç iş, 1.643/1.643
+test, lint 306 dosya 0 hata, drift temiz, tam E2E 77/77, T263 testleri 5/5, önceden takılan test
+3,6 s; bekletilen istek sunucuya ikinci kez gitmedi). Takılma yerelde üretilemedi (önce 10/10,
+sonra 10/10). Geliştirme tamamlandı, CI doğrulandı, gözlem sürüyor: tek yeşil koşu kesin çözüm
+kanıtı değil, T266 açık; ayrıntı TODOS T266'da. T263 ve T264 ürün riskleri ve manuel kabul
+durumları değişmedi.
 **Ertelenen testler (kullanıcı kararı, 2026-11-29):** ayrıntılı manuel kabul testleri (T256,
 T257 açık) ve 20.000 satırlık performans testi (T235) yayın sonrasına ertelendi; yapılmadı.
 Geliştirme dilimlerinde ölçüm en fazla 2.000 satır (karar 2026-11-28).
