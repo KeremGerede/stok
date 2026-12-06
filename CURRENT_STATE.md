@@ -44,6 +44,11 @@ tek tam koşuda E2E 77/77, T211 1/1, `b2b-tedarikci` 4/4). `2cf3233` itibarıyla
 `main`'in 14 commit önünde, 0 geride; bu sayıya sonraki belge commit'leri dahil değil. Manuel kabul
 bekliyor (ertelendi), T211 açık. Yerelde görülen T206, T207, T121 ve T265 CI'da görülmedi;
 performans kapsamı, sonuç limiti ve kalan riskler TODOS T211'de.
+**Aktif iş (2026-12-07):** T266 T263 E2E "ürün sayfası" testinin aralıklı takılması (CI #181
+deneme 1–2 kırmızı, deneme 3 yeşil; `e29b382` yalnız belge). Yerelde yalnız test dosyasında
+BUILD bitti, commit yok. Takılma yerelde üretilemedi (önce 10/10, sonra 10/10). Düzeltmeden sonra
+tam E2E temiz izole `stok_test_e2e_t266d`'de 77/77; ayrıntı TODOS T266'da. CI koşmadı. T263 ve
+T264 ürün riskleri değişmedi.
 **Ertelenen testler (kullanıcı kararı, 2026-11-29):** ayrıntılı manuel kabul testleri (T256,
 T257 açık) ve 20.000 satırlık performans testi (T235) yayın sonrasına ertelendi; yapılmadı.
 Geliştirme dilimlerinde ölçüm en fazla 2.000 satır (karar 2026-11-28).

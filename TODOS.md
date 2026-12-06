@@ -7,7 +7,7 @@ Gerçek iş listesi. **Güncel durum burada değil** (→ `CURRENT_STATE.md`),
 **Kurallar**
 
 - ID `T<n>`. Arşivdeki görevler numaralarını korur. Yeni görev en büyük
-  numaradan devam eder — **sıradaki boş numara: T266**. Numara yeniden
+  numaradan devam eder — **sıradaki boş numara: T267**. Numara yeniden
   kullanılmaz.
 - Biçim: `- [ ] **T<n> (P0–P3)** - <alan> - **Başlık**`. Altında kısa
   **Neden / Kanıt / Bağlı / Doğrula / Kaynak** satırları.
@@ -1163,6 +1163,66 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     bekle, sonra çıkış yap. Kapsam dışı (kullanıcı kararı 2026-12-03: bu görevde test altyapısına
     ek geliştirme yok); başarısız iş yeniden koşturuldu.
   - Kaynak: T260 CI doğrulaması, 2026-12-03.
+- [ ] **T266 (P2)** - test - **T263 E2E "ürün sayfası" testi aralıklı takılıyor: `ikinci.kaldir()` yeni sayfa yüklenmeden çağrılıyor**
+  - Neden: `t263-mukerrer-kayit.spec.ts:163` testinin "ayrıl" adımında `page.unroute` dönmüyor, test
+    60 s'de düşüyor; `development` CI'ı aynı kodla kırmızı olabiliyor. Kök neden (test tarafı,
+    doğrulandı): `yenilemeSorulur(page, 'ayril')` iletişim kutusunu kabul ettikten sonra
+    `waitForLoadState('load')` ile bekliyor, ama eski belgenin `load`'u zaten olmuş; iz: "not
+    waiting, load event already fired". `ikinci.kaldir()` (satır 201) yenileme sürerken ve
+    `await kapi`'de bekletilen sunucu eylemi isteği hâlâ duraklatılmışken çalışıyor. Playwright
+    1.62.1'de varsayılan `unroute` işleyiciyi beklemiyor; sunucu tarafında yönlendirme kaldırılınca
+    duraklatılmış istek `continue` ile ağa bırakılıyor ve `Fetch.disable` gönderiliyor
+    (`coreBundle.js` `Route.removeHandler`, `_updateProtocolRequestInterceptionForSession`). Başarısız
+    koşularda `Page.setNetworkInterceptionPatterns` çağrısı hiç dönmüyor (süre sınırı `kNoTimeout`).
+    Bu CDP çağrısının neden takıldığı doğrulanmadı (Chromium/Playwright iç davranışı, yenileme ile
+    yarışı olası). Saat bağımlılığı doğrulanmadı: 3. deneme 18:35 UTC'de geçti.
+  - Ürün hatası değil (T109 ayrımı): testin ürün adımları geçti (yenileme sorusu çıktı, kabul
+    edildi). Yönlendirmenin kaldırılmasıyla bırakılan istek sunucuya aynı anahtarla ikinci kez
+    gitti ve `duplicate: true` döndü; ikinci hareket yazılmadı (INV-6 çalışıyor). Bu ikinci istek
+    geçen koşularda da var (CI #180 15:33:04, 3. deneme 18:39:47), yani başarısızlığı ayıran o değil.
+  - Kanıt: CI #181 (çalışma `47683224346`, `e29b382`, yalnız belge commit'i): deneme 1 (18:12 UTC)
+    ve deneme 2 (18:25 UTC) demo işinde 76/77, aynı test aynı satırda `page.unroute` zaman aşımı;
+    deneme 3 (18:35–18:40 UTC) 77/77, test 4,1 s. CI #180 (`2cf3233`, aynı test kodu) geçti.
+    Ortam üç denemede ve CI #180'de aynı (ubuntu-26.04 20261129.15.1, Node 22.23.5, Chromium
+    151.0.7922.34, Playwright 1.62.1). İz `duman-testi-izleri` (deneme 1 ve 2): `Dialog.accept` →
+    2 ms sonra `setNetworkInterceptionPatterns {"patterns":[]}` başlıyor, `after` kaydı yok;
+    tarayıcının POST'u bu sırada 200 alıyor ve eski sayfa RSC istekleri atıyor (yenileme henüz
+    gerçekleşmemiş). Sunucu günlüğü: anahtar `d2725ccb…` önce `duplicate:false`, 17 ms sonra
+    `duplicate:true`.
+  - Düzeltme önerisi (yalnız test): "ayrıl"da yeni belgenin yüklenmesini gerçekten bekle (kabulden
+    önce kurulan `page.waitForEvent('load')` ya da eşdeğeri) ve bekletilen isteği `unroute`'a
+    bırakmadan sonlandır (kapıyı `abort` ile kapatan bir yol); ardından `kaldir()`. Zaman aşımı
+    artırmak ya da testi `@kararsiz` yapmak çözüm değil.
+  - Bağlı: T263, T264, INV-6, T109 (kararsız test ürün hatası çıkmıştı), T261 (benzer bekleme
+    eksikliği), T148.
+  - Doğrula: düzeltmeden önce izole veritabanında `--repeat-each` ile aralıklı takılmayı yerelde
+    yeniden üret; düzeltmeden sonra aynı sayıda tekrarda 0 takılma, ardından tam E2E ve CI.
+  - Kaynak: T211 belge commit'i CI doğrulaması, 2026-12-06.
+  - BUILD (2026-12-07, yerelde, commit yok; yalnız `t263-mukerrer-kayit.spec.ts`): `eylemiBoz`'a
+    `kes()` (kapıdaki isteği `route.abort` ile sonlandırır, işleyicinin bitmesini bekler);
+    `kaldir()` karar verilmemiş kapıda bekleyen istek varsa açık hatayla duruyor, sonra süren
+    işleyicileri bekleyip `unroute` ediyor. `yenilemeSorulur(…, 'ayril', kapiyiKes)`: `load`
+    dinleyicisi yenilemeden önce kuruluyor; kabulden sonra önce kapı kesiliyor, sonra yeni belge
+    bekleniyor (biri ötekini beklemiyor), belge değişimi `performance.timeOrigin` ile doğrulanıyor.
+    "Ayrıl" öncesine "Kaydediliyor…" kontrolü eklendi. Stok (8 ve 9 adet) ve defter (3 hareket)
+    doğrulamaları aynı; zaman aşımı değişmedi, test işaretlenmedi, uygulama kodu değişmedi.
+  - Ölçüm (yerel Windows, Chromium 151, Playwright 1.62.1, her küme yeni izole veritabanında):
+    düzeltmeden önce 10 tekrar 10/10 geçti (`stok_test_e2e_t266a`): CI'daki takılma yerelde
+    YENİDEN ÜRETİLEMEDİ. Her tekrar kendi ürününü açtı (10 `MKR-*`, her biri 3 hareket: 5, 3, 1).
+    Bırakılan isteğin ikinci gidişi her tekrarda oldu (`duplicate:true` 10). Düzeltmeden sonra 10
+    tekrar 10/10 (`stok_test_e2e_t266b`), aynı veri; `duplicate:true` 0 (istek artık `unroute`'a
+    kalmadan kesiliyor). T263 beş testi 5/5 (`stok_test_e2e_t266c`). Tam E2E 77/77
+    (`stok_test_e2e_t266d`, 4,8 dk). Typecheck yeşil; lint depo yolları 306 dosya 0 hata, standart
+    `pnpm lint` 97 hata (tümü `~/`, T206). Birim testleri, drift ve build yeniden koşulmadı
+    (yalnız E2E dosyası değişti; build düzeltmeden önce bu kodla alındı).
+  - `dogrula` (tek koşu, `stok_test_e2e_t266c`): M1 `kes` çağrısı yok → kırmızı, `kaldir()`
+    korumasının hatası; M2 yeni belge beklemesi yok → kırmızı (`page.evaluate`: execution context
+    destroyed); M3 eski `waitForLoadState('load')` → kırmızı, aynı hata (eski bekleme yerelde de
+    yenileme bitmeden dönüyor; CI izindeki bulguyu doğruluyor). Hepsi geri alındı.
+  - Kalan belirsizlik: takılma yerelde üretilemediği için düzeltmenin CI'daki takılmayı kesin
+    giderdiği kanıtlanmadı; `setNetworkInterceptionPatterns`'ın neden dönmediği doğrulanmadı.
+    Düzeltme, takılmadan önceki koşulları (bekletilen istek ve yenileme sürerken `unroute`)
+    ortadan kaldırıyor. Kanıt CI koşularında birikecek. Açık tutma gerekçesi: commit ve CI yok.
 - [ ] **T262 (P2)** - web - **Sekmeli ürün yönetim ekranı ve hızlı stok işlemi (Aşama 1: ürün sayfası; Aşama 2: stok listesi penceresi)**
   - Neden: ürün sayfası tek uzun sayfaydı; stok girişi/çıkışı yalnız `/hareket` ekranında, sayım
     sayfanın ortasında; kayıttan sonra sayfa baştan çiziliyor, hareket geçmişi ayrı ekranda.

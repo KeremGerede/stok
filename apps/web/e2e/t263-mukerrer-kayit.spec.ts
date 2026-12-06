@@ -76,18 +76,29 @@ type Mod = 'gecikme' | 'cevapsiz' | 'ulasmaz'
 
 /**
  * Sunucu eylemi isteklerini bozar. `gecikme`: sunucu yazar, cevap `serbest()`
- * çağrılana kadar bekler. `cevapsiz`: sunucu yazar, cevap tarayıcıya hiç
- * ulaşmaz. `ulasmaz`: istek sunucuya hiç gitmez.
+ * çağrılana kadar bekler; `kes()` cevabı hiç vermeden isteği sonlandırır.
+ * `cevapsiz`: sunucu yazar, cevap tarayıcıya hiç ulaşmaz. `ulasmaz`: istek
+ * sunucuya hiç gitmez.
  */
 async function eylemiBoz(page: Page, mod: Mod) {
-  let serbest!: () => void
-  const kapi = new Promise<void>((r) => {
-    serbest = r
+  let karar!: (k: 'ver' | 'kes') => void
+  let kararVerildi = false
+  const kapi = new Promise<'ver' | 'kes'>((r) => {
+    karar = (k) => {
+      kararVerildi = true
+      r(k)
+    }
   })
   let bitti!: () => void
   const sunucuBitti = new Promise<void>((r) => {
     bitti = r
   })
+  // Kapıda bekleyen istek varken yakalama kaldırılırsa Playwright duraklatılmış
+  // isteği kendisi ağa bırakıyor; bu sırada sayfa yenileniyorsa `unroute` hiç
+  // dönmeyebiliyor (T266). Bu yüzden `kaldir` önce kapı kararını ve süren
+  // işleyicilerin bitmesini şart koşuyor.
+  let kapidaBekleyen = 0
+  const suruyor = new Set<Promise<unknown>>()
   const handler = async (route: Route) => {
     const istek = route.request()
     if (istek.method() !== 'POST' || !istek.headers()['next-action']) return route.fallback()
@@ -103,21 +114,56 @@ async function eylemiBoz(page: Page, mod: Mod) {
         await route.abort('failed')
         return
       }
-      await kapi
-      await route.fulfill({ response: cevap })
+      kapidaBekleyen++
+      try {
+        if ((await kapi) === 'kes') await route.abort('failed')
+        else await route.fulfill({ response: cevap })
+      } finally {
+        kapidaBekleyen--
+      }
     } catch {
       // Sayfa yenilendiyse istek artık yok; cevabın gidecek yeri kalmadı.
     }
   }
-  await page.route('**/*', handler)
-  return { sunucuBitti, serbest, kaldir: () => page.unroute('**/*', handler) }
+  const izle = (route: Route) => {
+    const is = handler(route)
+    suruyor.add(is)
+    void is.finally(() => suruyor.delete(is))
+    return is
+  }
+  await page.route('**/*', izle)
+  const isleyicilerBitsin = () => Promise.all([...suruyor])
+  return {
+    sunucuBitti,
+    serbest: () => karar('ver'),
+    /** Kapıdaki isteği cevapsız sonlandırır ve işleyicinin bitmesini bekler. */
+    kes: async () => {
+      karar('kes')
+      await isleyicilerBitsin()
+    },
+    kaldir: async () => {
+      if (kapidaBekleyen > 0 && !kararVerildi)
+        throw new Error('Kapıda bekleyen sunucu eylemi var: kaldırmadan önce serbest() ya da kes() çağrılmalı (T266).')
+      await isleyicilerBitsin()
+      await page.unroute('**/*', izle)
+    },
+  }
 }
 
 /**
  * Sayfayı yenilemeyi dener ve tarayıcının sorduğunu doğrular. `kal`: soruya
- * "kal" denir, sayfa yerinde kalır; `ayril`: sayfa yenilenir.
+ * "kal" denir, sayfa yerinde kalır; `ayril`: sayfa yenilenir ve YENİ belgenin
+ * yüklenmesi beklenir. `waitForLoadState('load')` burada işe yaramıyor: eski
+ * belgenin `load`'u çoktan olduğu için hemen dönüyordu (T266). Dinleyici bu
+ * yüzden yenilemeden önce kuruluyor ve belge değişimi `timeOrigin` ile
+ * doğrulanıyor. `kapiyiKes` yeni belge beklenmeden ÖNCE çağrılıyor: kesme
+ * yüklemeyi beklemiyor, yükleme de kesilen isteği beklemiyor.
  */
-async function yenilemeSorulur(page: Page, cevap: 'kal' | 'ayril') {
+async function yenilemeSorulur(page: Page, cevap: 'kal' | 'ayril', kapiyiKes?: () => Promise<void>) {
+  const eskiBelge = cevap === 'ayril' ? await page.evaluate(() => performance.timeOrigin) : 0
+  const yeniBelge = cevap === 'ayril' ? page.waitForEvent('load', { timeout: 15_000 }) : null
+  // Soru çıkmazsa bu söz beklenmeden kalır; işlenmemiş ret testi gölgelemesin.
+  yeniBelge?.catch(() => {})
   const soru = page.waitForEvent('dialog', { timeout: 5_000 })
   const yenile = page.evaluate(() => window.location.reload()).catch(() => {})
   const dialog = await soru
@@ -125,7 +171,11 @@ async function yenilemeSorulur(page: Page, cevap: 'kal' | 'ayril') {
   if (cevap === 'kal') await dialog.dismiss()
   else await dialog.accept()
   await yenile
-  if (cevap === 'ayril') await page.waitForLoadState('load')
+  if (cevap === 'ayril') {
+    await kapiyiKes?.()
+    await yeniBelge
+    expect(await page.evaluate(() => performance.timeOrigin)).not.toBe(eskiBelge)
+  }
 }
 
 /** Sayfa sorusuz yenileniyor: kayıt yokken normal kullanım etkilenmiyor. */
@@ -197,7 +247,8 @@ test('ürün sayfası: cevap gecikirken yenileme soruluyor; kalınca kayıt tama
   await doldur(islem, 'Giriş', 'Diğer giriş', '3')
   await islem.getByRole('button', { name: 'Girişi kaydet' }).click()
   await ikinci.sunucuBitti
-  await yenilemeSorulur(page, 'ayril')
+  await expect(islem.getByRole('button', { name: 'Kaydediliyor…' })).toBeVisible()
+  await yenilemeSorulur(page, 'ayril', ikinci.kes)
   await ikinci.kaldir()
   await expect(page.locator('section[aria-label="Özet"]')).toContainText('8 adet')
 
