@@ -114,7 +114,8 @@ function StockQuickDialog({
   // sunucu kaydı yine yazardı; kullanıcı onayı görmeden pencereyi yeniden
   // açınca yeni bir anahtar (ve belki eski miktar) gelir, aynı hareketi
   // yeniden girdiğinde kapı ikinciyi yutmazdı: mükerrer giriş/çıkış. Kayıt
-  // bitince başarıda pencere kendisi kapanıyor, hatada açık kalıyor.
+  // bitince başarıda pencere kendisi kapanıyor, hatada açık kalıyor. Cevap
+  // gelmediyse (sonuç belirsiz, T263) de kapanmıyor; "Vazgeç" kilidi açıyor.
   const [busy, setBusy] = useState(false)
   const busyRef = useRef(false)
   const onBusyChange = useCallback((value: boolean) => {

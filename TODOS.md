@@ -7,7 +7,7 @@ Gerçek iş listesi. **Güncel durum burada değil** (→ `CURRENT_STATE.md`),
 **Kurallar**
 
 - ID `T<n>`. Arşivdeki görevler numaralarını korur. Yeni görev en büyük
-  numaradan devam eder — **sıradaki boş numara: T264**. Numara yeniden
+  numaradan devam eder — **sıradaki boş numara: T265**. Numara yeniden
   kullanılmaz.
 - Biçim: `- [ ] **T<n> (P0–P3)** - <alan> - **Başlık**`. Altında kısa
   **Neden / Kanıt / Bağlı / Doğrula / Kaynak** satırları.
@@ -1223,25 +1223,68 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - Doğrula: manuel kabul (yerel): sekmeler, giriş/çıkış/sayım, özet kartları, stok listesi
     penceresi, mobil, çalışan görünümü. Manuel kabul ertelendi (kullanıcı kararı 2026-12-03).
   - Kaynak: kullanıcı isteği, 2026-12-03.
-- [ ] **T263 (P2)** - web - **Kayıt sürerken sayfa yenilenir ya da terk edilirse aynı stok hareketi ikinci kez yazılabilir (tahmini, doğrulanmadı)**
-  - Neden: hızlı stok işleminin idempotency anahtarı sunucuda sayfa ya da pencere açılırken
-    üretiliyor (`urunler/[id]/page.tsx` `randomUUID()`, pencerede `loadStockOperation`). Kullanıcı
-    "Kaydet"e bastıktan sonra cevap gelmeden sayfayı yenilerse, geri tuşuna basarsa ya da başka
-    sayfaya geçerse sunucu hareketi yazmış olabilir; ekran bunu göstermez. Yeniden açılan sayfa
-    YENİ anahtar üretir, kullanıcı "kaydedilmedi" sanıp aynı işlemi tekrar girerse defter iki
-    hareket alır (append-only, düzeltme ancak ters hareketle). Yavaş depo bağlantısında olası.
-    Pencere kayıt sürerken kapanmıyor (`PRD-27`), ama tarayıcı düzeyinde yenileme ve ayrılma
-    engellenmiyor (`beforeunload` yok).
-  - Kanıt: `components/stock-operation.tsx` `onSubmit` (anahtar `idempotencyKey` prop'undan,
-    `usedKey` yalnız bileşen belleğinde); `urunler/[id]/page.tsx:541`, `:616`. Senaryo tarayıcıda
-    denenmedi; tahmini bulgu.
-  - Bağlı: INV-6 (idempotency), `PRD-27`, T262. Çözüm seçenekleri (karar BUILD PLAN'ında):
-    kayıt sürerken `beforeunload` uyarısı; anahtarı form taslağıyla `sessionStorage`'da tutmak;
-    sonuçta "son hareketler" listesinde yeni kaydı göstermek. Çözüm geliştirilmedi (kullanıcı
-    kararı 2026-12-04).
-  - Doğrula: E2E'de kayıt isteğini geciktir, cevap gelmeden sayfayı yenile; aynı işlemi tekrar
-    gir; hareket sayısının ve uyarının beklenen davranışı.
-  - Kaynak: T258 PLAN oturumu önerisi, kayıt 2026-12-04.
+- [ ] **T263 (P2)** - web - **Kayıt sürerken sayfa yenilenir ya da terk edilirse aynı stok hareketi ikinci kez yazılabilir**
+  - Durum (2026-12-05): BUILD yerelde bitti (A + B, kullanıcı onayı 2026-12-05); commit yok,
+    CI yok, manuel kabul ertelendi. Risk azaltıldı, tamamen kapanmadı: kalanlar T264.
+  - Neden: idempotency anahtarı sayfa ya da pencere çizilirken üretiliyor (`urunler/[id]/page.tsx`
+    `randomUUID()`, pencerede `loadStockOperation`, `/hareket`, atama, transfer). Aynı ekranda
+    tekrar basış güvenliydi (kapı `findByIdempotencyKey` ile ilk hareketi döndürüyor,
+    `movements.ts:672`; yarışta `movements_tenant_idem_uq`). Kayıt sürerken yenileme ya da
+    sekme kapatma YENİ anahtarlı sayfa getiriyordu; kullanıcı işlemi tekrar girerse iki hareket.
+    Ağ hatası metni ("İşlem kaydedilmedi") kesin konuşuyordu; değer değiştirilip aynı anahtarla
+    gönderilen istek kapıda ilk hareketi döndürüp ekranda yeni miktarı "kaydedildi" gösterirdi.
+  - Yapılan: (A) `components/leave-warning.tsx`: kayıt sürerken `beforeunload` uyarısı;
+    `StockOperation` (ürün sayfası, stok listesi penceresi) ve `LeaveWarningWhileSubmitting` ile
+    `/hareket`, depoya atama, transfer. Uyarı istek bitince kalkıyor (`sending`; `useTransition`
+    bekleme durumu kayıttan sonraki `router.refresh()`'i de kapsıyordu, E2E'de yakalandı).
+    (B) Cevap gelmezse sonuç belirsiz: istek saklanıyor, alanlar kilitli, "Tekrar kaydet" aynı
+    isteği aynı anahtarla gönderiyor, uyarı ve pencere kilidi sürüyor; "Vazgeç" kilidi açıyor,
+    anahtarı harcanmış sayıyor (yenileme ya da pencereyi yeniden açma yeni anahtar getiriyor).
+    Sunucu cevap verip reddederse (`ok: false`) kesin: kilit yok. Metin: "Sunucudan cevap
+    alınamadı. İşlem kaydedilmiş olabilir. Değerleri değiştirmeden tekrar Kaydet'e
+    basabilirsiniz." Sunucu, çekirdek, şema, yetki ve kiracı değişmedi.
+  - Test: `e2e/t263-mukerrer-kayit.spec.ts` (5): gecikmede yenileme sorusu, "kal"da kayıt
+    tamamlanıyor, "ayrıl"da yeni sayfa güncel stok; kayıt yokken ve kayıttan hemen sonra soru
+    yok; cevapsız (sunucu yazdı) ve ulaşmayan istekte tekrar kaydet → tek hareket; kilitli
+    alanlar; vazgeç; kesin ret kilitlemiyor; pencere; `/hareket`; atama ve transfer (izole).
+    İzole `stok_test_e2e_t263`'te 5/5; hareket sayıları veritabanından da doğrulandı (MKR 3,
+    BLR 5, PMK 3, HRK 1, transfer 2 bacak, atama koşu başına 1 çift; anahtarlar benzersiz).
+    Vazgeç metni (2026-12-06) gönderilen işlemin geri alınmadığını açıkça söylüyor; metin
+    değişikliğinden sonra yalnız typecheck, depo lint, build ve hedefli E2E (T262 4 + T263 5,
+    9/9) koştu; aşağıdaki tam kapı sonuçları önceki metne ait.
+  - dogrula: uyarı kaldırılınca (M1) ürün/belirsiz/pencere testleri kırmızı; belirsiz durum
+    kurulmayınca (M2) kilit ve pencere testleri kırmızı; alan kilidi kaldırılınca (M3) kırmızı;
+    vazgeç anahtarı harcamayınca (M4) pencere testi kırmızı; form uyarısı kapatılınca (M5)
+    `/hareket` ve atama/transfer kırmızı. Hepsi geri kondu. Saklanan isteğin gönderilmesi
+    (ekrandaki değerler yerine) kilit varken gözlenemiyor; ikinci savunma, mutasyonla sınanmadı.
+  - Yerel kapılar (2026-12-05, TAMAMI yeşil DEĞİL): typecheck, build, drizzle "No schema
+    changes" yeşil. Standart `pnpm lint` kırmızı (97 hata, hepsi izlenmeyen `~/`, T206); depo
+    dosyaları `biome lint apps packages scripts` 305/0. Standart `pnpm test` kırmızı (02:50
+    yerel): shared 109, db 327, core 973/976 — T207 zaman aşımı ve iki `cron.test` T88.1
+    gece 00–03 saat dilimi kırmızısı (T121); web koşmadı. Alternatif: core `TZ=UTC
+    --testTimeout=120000` 976/976, web ayrıca 222/222. Tam E2E izole `stok_test_e2e_t263`'te
+    tek koşu, `E2E_IZOLE_DB=1`: 76/76 (T258 5, T262 4, T263 5, T223, T233 dahil).
+  - Bağlı: INV-6, `PRD-27`, T262, T264. Elenen: anahtarı `sessionStorage`'da tutmak, uygulama
+    içi gezinmeyi engellemek (kullanıcı kararı 2026-12-05).
+  - Doğrula: manuel kabul (ertelendi): yavaş bağlantıda kayıt sırasında yenileme ve sekme kapatma.
+  - Kaynak: T258 PLAN oturumu önerisi, kayıt 2026-12-04; PLAN ve BUILD 2026-12-05.
+- [ ] **T264 (P2)** - web - **T263 sonrası kalan mükerrer stok hareketi riskleri**
+  - Neden: T263 uyarısı yalnız tarayıcı düzeyindeki ayrılmayı yakalıyor. Kalan yollar:
+    (1) uygulama içi bağlantı ve geri tuşu `beforeunload` tetiklemiyor; kayıt sürerken üst
+    menüden çıkılırsa sonuç kayboluyor, dönülen sayfa yeni anahtar alıyor (ürün sayfası,
+    `/hareket`, atama, transfer; pencere arka planı kapattığı için orada dar). (2) Tarayıcı
+    uyarıyı her zaman göstermiyor: sayfayla etkileşim yoksa, mobil tarayıcılarda sekme arka
+    planda öldürülürse, uygulama ya da cihaz kapanırsa soru yok. (3) "Vazgeç"ten sonra kullanıcı
+    güncel stoğa bakmadan işlemi yeniden girerse yeni anahtarla ikinci hareket yazılır (metin
+    uyarıyor, engellemiyor). (4) Bağlantı sunucu yazmadan koparsa sunucunun isteği tamamlayıp
+    tamamlamadığı sınanmadı; E2E yalnız "sunucu yazdı, cevap gecikti/kayboldu" durumunu kuruyor.
+  - Kanıt: T263 PLAN raporu (2026-12-05); `components/leave-warning.tsx` başlığı;
+    `e2e/t263-mukerrer-kayit.spec.ts` başlığı. (1)–(3) kod okumasıyla; (4) doğrulanmadı.
+  - Bağlı: T263, INV-6. Elenen çözümler (kullanıcı kararı 2026-12-05): `sessionStorage`'da anahtar,
+    uygulama içi gezinmeyi engelleyen mekanizma. Yeniden açmak yeni karar ister.
+  - Doğrula: saha geri bildirimi ve hareket geçmişinde aynı ürün/miktar/kullanıcıyla kısa aralıklı
+    çift kayıt araması; gerekirse ayrı PLAN.
+  - Kaynak: T263 BUILD, kayıt 2026-12-05.
 - [x] **T225 (P2)** - core - **Çok depo Dilim 9: dosyayla toplu mal kabulü (Stoğa Ekle)**
   - Neden: `PRD-18`'in Stoğa Ekle tarafı yalnız manuel; dosyayla toplu giriş yok.
   - Kapsam: aynı aktarım hattı, ayrı tür; miktar topladığı için aynı içerik açık onay olmadan

@@ -13,6 +13,7 @@ import { appDb } from '@stok/db'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { Alert, SubmitButton } from '@/components/field'
+import { LeaveWarningWhileSubmitting } from '@/components/leave-warning'
 import { formatMoney } from '@/lib/format'
 import { SaveFeedback } from '@/components/save-feedback'
 import { phoneScannerEnabled } from '@/server/config'
@@ -363,6 +364,8 @@ export default async function MovementEntryPage({
             <input type="hidden" name="barkod" value={found.barcode} />
           )}
           <input type="hidden" name="anahtar" value={idempotencyKey} />
+          {/* Yenilenen sayfa yeni anahtar getirir: kayıt sürerken ayrılma uyarısı (T263). */}
+          <LeaveWarningWhileSubmitting />
 
           <div>
             <p className="text-2xl font-semibold">{found.productName}</p>

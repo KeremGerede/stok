@@ -1,6 +1,7 @@
 'use client'
 
 import { type Unit, formatQty } from '@stok/shared'
+import { LeaveWarningWhileSubmitting } from '@/components/leave-warning'
 import { useState } from 'react'
 import { thousandthsOf, toThousandths } from '@/lib/qty-input'
 
@@ -50,6 +51,8 @@ export function AssignForm({
   return (
     <form action={action} className="space-y-4 p-4">
       <input type="hidden" name="anahtar" value={idempotencyKey} />
+      {/* Yenilenen sayfa yeni anahtar getirir: kayıt sürerken ayrılma uyarısı (T263). */}
+      <LeaveWarningWhileSubmitting />
 
       <label className="block">
         <span className="text-[13px] font-semibold">Hedef depo</span>

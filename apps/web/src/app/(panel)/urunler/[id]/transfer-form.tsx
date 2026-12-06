@@ -2,6 +2,7 @@
 
 import { type Unit, formatQty, transferNoteRoom } from '@stok/shared'
 import { useState } from 'react'
+import { LeaveWarningWhileSubmitting } from '@/components/leave-warning'
 import { thousandthsOf, toThousandths } from '@/lib/qty-input'
 
 /**
@@ -53,6 +54,8 @@ export function TransferForm({
   return (
     <form action={action} className="space-y-4 p-4">
       <input type="hidden" name="anahtar" value={idempotencyKey} />
+      {/* Yenilenen sayfa yeni anahtar getirir: kayıt sürerken ayrılma uyarısı (T263). */}
+      <LeaveWarningWhileSubmitting />
 
       <label className="block">
         <span className="text-[13px] font-semibold">Kaynak depo</span>
