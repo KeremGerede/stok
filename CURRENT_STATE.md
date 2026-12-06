@@ -4,11 +4,11 @@ Yalnız BUGÜNÜN gerçeği. Her merge'te ya da durum değiştiğinde güncellen
 satırlar silinir (tarihçe git'te). Ayrıntı yazılmaz: işler → `TODOS.md`,
 kararlar → `DECISIONS.md`, model → `PROJECT_BRAIN.md`.
 
-**Tarih:** 2026-12-05 · **Depo:** `KeremGerede/stok` (eski adres `asadexa/stok` GitHub'da
+**Tarih:** 2026-12-06 · **Depo:** `KeremGerede/stok` (eski adres `asadexa/stok` GitHub'da
 yönlendiriliyor) · **Çalışma branch'i:** `development` · **Kararlı dal:** `main` (varsayılan dal).
 `origin/main` = `94e0f3d` (PR #25 merge commit'i, 2026-11-28 23:46 UTC). `origin/development` =
-`0c59982`; `0c59982` itibarıyla `main`'in 10 commit önünde (T259, T260, T262 Aşama 1–2, T258 ve
-belge commit'leri; CI #176 yeşil; bu sayıya sonraki belge commit'leri dahil değil); `main` PR'ı açılmadı (2026-12-04 `git fetch` ile doğrulandı). PR CI #163 (`83d566f`) ve `main` CI #164 (`94e0f3d`) yeşil, üç iş.
+`eb26072`; `eb26072` itibarıyla `main`'in 12 commit önünde (T259, T260, T262 Aşama 1–2, T258, T263
+ve belge commit'leri; CI #178 yeşil; bu sayıya sonraki belge commit'leri dahil değil); `main` PR'ı açılmadı (2026-12-06 `git fetch` ile doğrulandı). PR CI #163 (`83d566f`) ve `main` CI #164 (`94e0f3d`) yeşil, üç iş.
 PR #25'in kapsamı: T249 Dilim 1–4, T204, T224 (fiyat geçmişi altyapısı ve kontrollü fiyat
 güncellemesi; geçmiş ekranı yok, T255), `PRD-26` Dilim 0–4 (Mal Kabul, Envanteri Güncelle, tek
 "Dosyadan aktar" ekranı), T256 ve T257; migration 0017–0019. Kod içeren son commit `ac6cfeb`:
@@ -32,9 +32,11 @@ kabul bekliyor (ertelendi), T258 açık. Yerelde standart `pnpm lint` (izlenmeye
 `pnpm test` (T207 zaman aşımı) kırmızı; ikisi de CI'da görülmedi. Yerel demo veritabanı (`stok`) 20 migration'ın 16'sında: hareket yazımı
 kolon hatası veriyor (42703); E2E izole `stok_test_e2e_t258`'de koştu. Demo veritabanına dokunulmadı.
 **Aktif iş (2026-12-05):** T263 kayıt sürerken ayrılma uyarısı ve sonucu belirsiz kayıt (`PRD-27`
-eki); BUILD yerelde, commit ve CI yok, manuel kabul ertelendi, T263 açık. Mükerrer kayıt riski
-azaldı, kapanmadı: kalanlar T264. Yerel kapı sonuçları TODOS T263'te; E2E izole
-`stok_test_e2e_t263`'te koştu.
+eki); `development`'ta `eb26072`, CI #178 yeşil (çalışma `47652775114`; üç iş, 1.634/1.634 test,
+lint 305 dosya 0 hata, drift temiz, tek tam koşuda E2E 76/76, T263 testleri 5/5); manuel kabul
+bekliyor (ertelendi), T263 açık. Mükerrer kayıt riski azaldı, kapanmadı: dört kalan risk T264'te.
+Yerelde görülen T206, T207 ve gece cron saat dilimi (T121) kırmızıları CI'da görülmedi; yerel kapı
+sonuçları TODOS T263'te, yerel E2E izole `stok_test_e2e_t263`'te koştu.
 **Ertelenen testler (kullanıcı kararı, 2026-11-29):** ayrıntılı manuel kabul testleri (T256,
 T257 açık) ve 20.000 satırlık performans testi (T235) yayın sonrasına ertelendi; yapılmadı.
 Geliştirme dilimlerinde ölçüm en fazla 2.000 satır (karar 2026-11-28).

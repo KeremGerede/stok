@@ -1224,8 +1224,11 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     penceresi, mobil, çalışan görünümü. Manuel kabul ertelendi (kullanıcı kararı 2026-12-03).
   - Kaynak: kullanıcı isteği, 2026-12-03.
 - [ ] **T263 (P2)** - web - **Kayıt sürerken sayfa yenilenir ya da terk edilirse aynı stok hareketi ikinci kez yazılabilir**
-  - Durum (2026-12-05): BUILD yerelde bitti (A + B, kullanıcı onayı 2026-12-05); commit yok,
-    CI yok, manuel kabul ertelendi. Risk azaltıldı, tamamen kapanmadı: kalanlar T264.
+  - Durum (2026-12-06): `eb26072` `development`'a push edildi; CI #178 yeşil (çalışma
+    `47652775114`; üç iş, 1.634/1.634 birim testi, lint 305 dosya 0 hata, drizzle "No schema
+    changes", tek tam koşuda E2E 76/76, T263 testleri 5/5). Yerelde görülen T206 (lint `~/`),
+    T207 (invariant zaman aşımı) ve gece cron saat dilimi (T121) kırmızıları CI'da görülmedi.
+    Manuel kabul bekliyor (ertelendi), T263 açık. Risk azaltıldı, tamamen kapanmadı: kalanlar T264.
   - Neden: idempotency anahtarı sayfa ya da pencere çizilirken üretiliyor (`urunler/[id]/page.tsx`
     `randomUUID()`, pencerede `loadStockOperation`, `/hareket`, atama, transfer). Aynı ekranda
     tekrar basış güvenliydi (kapı `findByIdempotencyKey` ile ilk hareketi döndürüyor,
