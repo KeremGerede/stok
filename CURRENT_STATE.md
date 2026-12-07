@@ -7,8 +7,8 @@ kararlar → `DECISIONS.md`, model → `PROJECT_BRAIN.md`.
 **Tarih:** 2026-12-07 · **Depo:** `KeremGerede/stok` (eski adres `asadexa/stok` GitHub'da
 yönlendiriliyor) · **Çalışma branch'i:** `development` · **Kararlı dal:** `main` (varsayılan dal).
 `origin/main` = `94e0f3d` (PR #25 merge commit'i, 2026-11-28 23:46 UTC). `origin/development` =
-`1590670`; `1590670` itibarıyla `main`'in 16 commit önünde, 0 geride (T259, T260, T262 Aşama 1–2,
-T258, T263, T211, T266 ve belge commit'leri; CI #182 yeşil; bu sayıya sonraki belge commit'leri dahil değil); `main` PR'ı açılmadı (2026-12-07 `git fetch` ile doğrulandı). PR CI #163 (`83d566f`) ve `main` CI #164 (`94e0f3d`) yeşil, üç iş.
+`9abbe7f`; `9abbe7f` itibarıyla `main`'in 19 commit önünde, 0 geride (T259, T260, T262 Aşama 1–2,
+T258, T263, T211, T266, T255 ve belge commit'leri; CI #187 yeşil; bu sayıya sonraki belge commit'leri dahil değil); `main` PR'ı açılmadı (2026-12-07 `git fetch` ile doğrulandı). PR CI #163 (`83d566f`) ve `main` CI #164 (`94e0f3d`) yeşil, üç iş.
 PR #25'in kapsamı: T249 Dilim 1–4, T204, T224 (fiyat geçmişi altyapısı ve kontrollü fiyat
 güncellemesi; geçmiş ekranı yok, T255), `PRD-26` Dilim 0–4 (Mal Kabul, Envanteri Güncelle, tek
 "Dosyadan aktar" ekranı), T256 ve T257; migration 0017–0019. Kod içeren son commit `ac6cfeb`:
@@ -67,10 +67,11 @@ Geri yükleme tatbikatlarının ayrımı: 2026-11-25'te canlı S3 yedeği izole 
 tatbikatı başarıyla tamamlandı; WS-1.4 kapsamındaki tekrarlanabilir geri yükleme tatbikatı henüz
 tamamlanmadı. T129 açık.
 **Aktif iş (2026-12-07):** T255 ürün sayfasında yalnız `price:read` sahibine Fiyat Geçmişi sekmesi
-(`PRD-27` eki, `PRC-16` K4-A): güncel fiyatlar ve son 50 değişiklik; migration yok. Çalışma
-ağacında, commit edilmedi; CI koşmadı. Yerel kapılar: izlenen klasörlerde lint 0 hata, typecheck,
-drift ve derleme temiz, tam E2E taze izole `stok_test_e2e_t255b`'de 80/80; birim testlerinde tek
-kırmızı T207. Manuel kabul bekliyor, T255 açık; ayrıntı TODOS T255'te.
+(`PRD-27` eki, `PRC-16` K4-A): güncel fiyatlar ve son 50 değişiklik; migration yok.
+`development`'ta `9abbe7f`, CI #187 ilk denemede yeşil (çalışma `47793116508`; üç iş,
+1.649/1.649 test, lint 309 dosya 0 hata, typecheck, derleme ve drift temiz, tam E2E 80/80, T255
+testleri 3/3). Manuel kabul bekliyor, T255 açık; ayrıntı TODOS T255'te. T266 gözlemi sürüyor:
+önceden takılan test bu koşuda da geçti (3,2 s); bu kesin çözüm kanıtı değil, T266 açık.
 **Ertelenen testler (kullanıcı kararı, 2026-11-29):** ayrıntılı manuel kabul testleri (T256,
 T257 açık) ve 20.000 satırlık performans testi (T235) yayın sonrasına ertelendi; yapılmadı.
 Geliştirme dilimlerinde ölçüm en fazla 2.000 satır (karar 2026-11-28).

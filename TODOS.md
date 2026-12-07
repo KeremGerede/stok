@@ -1011,8 +1011,12 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - Kalan: `INVENTORY_IMPORT` etiketi E2E'de değil; yazımı `inventory-update.test.ts`'te, etiketi
     `prices.test.ts`'te. 50'den eski değişiklikler ekranda yok (sayfalama kapsam dışı).
     TEKNIK_SARTNAME F-16 toplu manuel kabulden sonra güncellenecek (kullanıcı kararı).
-  - Durum (2026-12-07): geliştirme tamamlandı, yerel kapılar yeşil; commit, CI ve manuel kabul
-    bekliyor.
+  - Commit ve CI (2026-12-07): `9abbe7f`, `development`'ta. CI #187 ilk denemede yeşil (çalışma
+    `47793116508`; üç iş): 1.649/1.649 test (shared 110, db 327, core 990, web 222; yerelde zaman
+    aşımına uğrayan T207 testi CI'da geçti), lint 309 dosya 0 hata, typecheck ve derleme temiz,
+    drift "No schema changes", tam E2E 80/80 (`t255-fiyat-gecmisi.spec.ts` 3/3, T262 testleri 4/4,
+    T263 testleri 5/5).
+  - Durum (2026-12-07): geliştirme tamamlandı, CI doğrulandı; manuel kabul bekliyor, T255 açık.
 - [ ] **T256 (P2)** - web - **Panelde toplam stok miktarı (ürün çeşidinden bağımsız)**
   - Neden: panel ürün çeşidi sayısını gösteriyor ("Toplam ürün"), stoktaki toplam miktarı
     göstermiyor; A'dan 10, B'den 5 varken kullanıcı 15'i göremiyor.
