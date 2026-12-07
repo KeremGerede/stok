@@ -981,6 +981,38 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - Bağlı: T224, `PRC-16`, `DAT-29`, ADR-009, F-16.
   - Kaynak: T224 kapsam güncellemesi (2026-11-27) ve `PRD-26` sadeleştirmesi (2026-11-28; Dilim 5
     ertelendi).
+  - Kararlar (kullanıcı, 2026-12-07): sekme sırası Ürün Bilgileri, Stok, Depolar, Geçmiş, Fiyat
+    Geçmişi (`PRD-27` eki); güncel alış ve satış fiyatı ile son 50 değişiklik; yüzde PostgreSQL
+    `numeric` ile bir ondalık, eski ya da yeni fiyat boş ya da sıfırsa yüzde yok; kaynak adları
+    "Elle güncelleme", "Dosyadan aktarım" (eski `PRODUCT_IMPORT` satırları Mal Kabul sayılmaz),
+    "Envanteri Güncelle". Grafik, sayfalama, süzgeç ve Excel kapsam dışı.
+  - BUILD (2026-12-07): migration ve yeni bağımlılık yok. `listProductPriceChanges` satır kimliği
+    ve `changePct` döndürüyor; bozuk kimlikte boş liste, yetki kontrolü önce
+    (`packages/core/src/products.ts`). Etiket sözlükleri `packages/shared/src/prices.ts`. Sayfa
+    sorguyu yalnız `price:read` ile çalıştırıyor; çalışan için panel ve sekme düğmesi hiç
+    basılmıyor, `?sekme=fiyat` Ürün Bilgileri'ne düşüyor (`urunler/[id]/page.tsx`, `tab-ids.ts`,
+    `product-tabs.tsx`, yeni `price-history-table.tsx`). Dar ekran için seçili sekme görünür alana
+    kaydırılıyor ve tablo hücreleri kırılmıyor.
+  - Doğrulama (yerel, 2026-12-07): `price-history.test.ts` 24/24 (5 yeni), `prices.test.ts` 1/1;
+    `pnpm test` shared 110, db 327, core 989/990 (tek kırmızı T207 zaman aşımı), web 222/222;
+    izlenen klasörlerde lint 309 dosya 0 hata (`pnpm lint` yalnız `~/` yüzünden kırmızı, T206);
+    typecheck ve derleme temiz, drift "No schema changes"; tam E2E taze izole
+    `stok_test_e2e_t255b`'de 80/80 (`t255-fiyat-gecmisi.spec.ts` 3/3, T262 testleri 4/4). Aynı
+    veritabanındaki ikinci tam koşuda yalnız T223 testi kırmızı (T265, bilinen). Tarayıcıda
+    yönetici, çalışan, boş durum ve 375 px görünümleri kontrol edildi.
+  - `dogrula` (her biri kaldırıldı, kırmızı görüldü, geri kondu): bozuk kimlik koruması (22P02);
+    kimlik kontrolünü yetkinin önüne alma (çalışan boş liste aldı); yüzdede yeni fiyat > 0 koşulu
+    (0'a inişte "-100.0"); sayfadaki `price:read` koşulu (çalışanın sayfası çöktü); çalışan için
+    sekme listesinin daraltılması (hiçbir sekme seçili değil); `ProductTabs` süzgeci (çalışanda
+    beşinci düğme). Çalışan testi yöneticinin ham cevabında aynı izleri bulduğunu da doğruluyor.
+  - Test notu: bozuk kimlikte durum kodu 404 değil 200; sayfa akışla başladığı için Next
+    "Sayfa bulunamadı" ekranını 200 ile gönderiyor (mevcut davranış). Test 500 ve hata ekranı
+    olmadığını sınıyor. `t262-urun-sekmeleri.spec.ts`'te "Geçmiş" seçicisi `exact` yapıldı.
+  - Kalan: `INVENTORY_IMPORT` etiketi E2E'de değil; yazımı `inventory-update.test.ts`'te, etiketi
+    `prices.test.ts`'te. 50'den eski değişiklikler ekranda yok (sayfalama kapsam dışı).
+    TEKNIK_SARTNAME F-16 toplu manuel kabulden sonra güncellenecek (kullanıcı kararı).
+  - Durum (2026-12-07): geliştirme tamamlandı, yerel kapılar yeşil; commit, CI ve manuel kabul
+    bekliyor.
 - [ ] **T256 (P2)** - web - **Panelde toplam stok miktarı (ürün çeşidinden bağımsız)**
   - Neden: panel ürün çeşidi sayısını gösteriyor ("Toplam ürün"), stoktaki toplam miktarı
     göstermiyor; A'dan 10, B'den 5 varken kullanıcı 15'i göremiyor.

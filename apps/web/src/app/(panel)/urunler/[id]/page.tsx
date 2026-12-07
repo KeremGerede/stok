@@ -21,6 +21,7 @@ import {
   listLocations,
   listMovements,
   listProductOffers,
+  listProductPriceChanges,
   restoreProduct,
   setProductThreshold,
   transferStock,
@@ -48,20 +49,25 @@ import {
 import { currentActor } from '@/server/session'
 import { type AssignDepot, AssignForm } from './assign-form'
 import { HistoryTable } from './history-table'
+import { PriceHistoryTable } from './price-history-table'
 import { ProductTabs } from './product-tabs'
 import { SupplierOffers } from './supplier-offers'
-import { toTabId } from './tab-ids'
+import { TAB_IDS, toTabId } from './tab-ids'
 import { TransferForm } from './transfer-form'
 
 /** Geçmiş sekmesindeki satır sayısı; tamamı `/hareketler?urun=` ekranında. */
 const HISTORY_LIMIT = 20
 
+/** Fiyat Geçmişi sekmesindeki satır sayısı (T255); sayfalama yok. */
+const PRICE_HISTORY_LIMIT = 50
+
 /**
  * ============================================================================
  * T21 — ÜRÜN DÜZENLEME + BARKOD PANELİ; T262 — SEKMELİ ÜRÜN EKRANI
  *
- * Üstte özet kartları (her sekmede görünür), altta dört sekme: Ürün Bilgileri,
- * Stok, Depolar, Geçmiş. Sekme içerikleri bir kez basılıyor, geçiş istemcide
+ * Üstte özet kartları (her sekmede görünür), altta sekmeler: Ürün Bilgileri,
+ * Stok, Depolar, Geçmiş ve yalnız `price:read` sahibine Fiyat Geçmişi (T255).
+ * Sekme içerikleri bir kez basılıyor, geçiş istemcide
  * (`ProductTabs`). Stok işlemi kayıttan sonra sayfayı yerinde yeniliyor
  * (`router.refresh`); kartlar sunucudan yeniden okunuyor. Diğer formlar
  * yönlendirmeyle çalışıyor ve hangi sekmede kalınacağını `?sekme=` söylüyor.
@@ -121,7 +127,7 @@ export default async function ProductPage({
   const canSetThreshold =
     !canEdit && actorCan(actor, 'product:setThreshold') && !product.archivedAt
   // Depo kullanmayan işletmede `null`: Depolar sekmesi boş durumu gösteriyor (T219).
-  const [locations, depotStock, offers, history] = await Promise.all([
+  const [locations, depotStock, offers, history, priceChanges] = await Promise.all([
     canEdit ? listLocations(actor, { db }) : [],
     getProductDepotStock(actor, product.productId, { db }),
     // Tedarikçi fiyatı alış fiyatı niteliğinde (INV-10, T200): çalışan için
@@ -129,6 +135,9 @@ export default async function ProductPage({
     actorCan(actor, 'supplier:read') ? listProductOffers(actor, product.productId, { db }) : null,
     // Kapsam kapıda: çalışan yalnız kendi hareketlerini alıyor (movement:read:own).
     listMovements(actor, { productId: product.productId, limit: HISTORY_LIMIT }, { db }),
+    // Fiyat geçmişi alış fiyatı taşıyor (INV-10, T255): `price:read` yoksa
+    // sorgu HİÇ çalışmıyor ve `null` kalıyor; panel de sekme de basılmıyor.
+    canSeePrices ? listProductPriceChanges(actor, product.productId, { db, limit: PRICE_HISTORY_LIMIT }) : null,
   ])
   const tenantDepots = depotStock ? await listDepots(actor, { db }) : []
   const activeBarcodes = product.barcodes.filter((b) => b.archivedAt === null)
@@ -662,6 +671,42 @@ export default async function ProductPage({
     </section>
   )
 
+  // FİYAT GEÇMİŞİ (T255): yalnız `price:read`. `priceChanges` çalışan için
+  // `null`; panel `undefined` kalıyor ve `ProductTabs` sekmeyi hiç basmıyor.
+  const pricePanel = priceChanges ? (
+    <section aria-label="Fiyat geçmişi" className="rounded-card border border-line bg-surface shadow-card">
+      <div className="border-b border-line px-4 py-3">
+        <h2 className="font-semibold">Fiyat geçmişi</h2>
+        <dl className="mt-2 flex flex-wrap gap-x-8 gap-y-1 text-sm">
+          <div className="flex gap-2">
+            <dt className="text-ink-2">Güncel alış fiyatı</dt>
+            <dd className="tabular font-medium">{priceText(product.purchasePrice)}</dd>
+          </div>
+          <div className="flex gap-2">
+            <dt className="text-ink-2">Güncel satış fiyatı</dt>
+            <dd className="tabular font-medium">{priceText(product.salePrice)}</dd>
+          </div>
+        </dl>
+      </div>
+      {priceChanges.length === 0 ? (
+        <p className="px-4 py-3 text-sm text-ink-2">
+          Bu ürünün kayıtlı fiyat değişikliği yok. Fiyat değişiklikleri, kayıt altına alınmaya
+          başlandığı tarihten sonra burada görünür.
+        </p>
+      ) : (
+        <>
+          <PriceHistoryTable rows={priceChanges} />
+          {priceChanges.length >= PRICE_HISTORY_LIMIT ? (
+            <p className="border-t border-line px-4 py-3 text-sm text-ink-2">
+              Son {PRICE_HISTORY_LIMIT} değişiklik gösteriliyor.
+            </p>
+          ) : null}
+        </>
+      )}
+    </section>
+  ) : undefined
+  const visibleTabs = TAB_IDS.filter((t) => t !== 'fiyat' || pricePanel !== undefined)
+
   const outOfStock = isOutOfStock(product.qty)
   return (
     <>
@@ -736,8 +781,8 @@ export default async function ProductPage({
       </section>
 
       <ProductTabs
-        initial={toTabId(query.sekme)}
-        panels={{ bilgi: infoPanel, stok: stockPanel, depolar: depotsPanel, gecmis: historyPanel }}
+        initial={toTabId(query.sekme, visibleTabs)}
+        panels={{ bilgi: infoPanel, stok: stockPanel, depolar: depotsPanel, gecmis: historyPanel, fiyat: pricePanel }}
       />
     </>
   )

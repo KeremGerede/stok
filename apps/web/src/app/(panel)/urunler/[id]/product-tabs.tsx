@@ -22,6 +22,7 @@ const LABELS: Record<TabId, string> = {
   stok: 'Stok',
   depolar: 'Depolar',
   gecmis: 'Geçmiş',
+  fiyat: 'Fiyat Geçmişi',
 }
 
 const ICONS: Record<TabId, ReactNode> = {
@@ -29,14 +30,35 @@ const ICONS: Record<TabId, ReactNode> = {
   stok: <path d="M12 3 3 7.5 12 12l9-4.5L12 3ZM3 12l9 4.5 9-4.5M3 16.5 12 21l9-4.5" />,
   depolar: <path d="M3 21V9l9-6 9 6v12M7 21v-7h10v7M7 17h10" />,
   gecmis: <path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2" />,
+  fiyat: <path d="M3 3v18h18M7 15l4-4 3 3 5-6" />,
 }
 
-export function ProductTabs({ initial, panels }: { initial: TabId; panels: Record<TabId, ReactNode> }) {
+/**
+ * `panels`'te olmayan sekme HİÇ basılmıyor: ne düğmesi ne paneli (T255).
+ * Sunucu, kullanıcının göremeyeceği sekmeyi (çalışan için Fiyat Geçmişi,
+ * INV-10) listeye koymuyor. Burada "gizle" yetmezdi: gizli panelin içeriği
+ * de istemciye gider.
+ */
+export function ProductTabs({
+  initial,
+  panels,
+}: {
+  initial: TabId
+  panels: Partial<Record<TabId, ReactNode>>
+}) {
+  const tabs = TAB_IDS.filter((t) => panels[t] !== undefined)
   const [tab, setTab] = useState<TabId>(initial)
   const refs = useRef<Partial<Record<TabId, HTMLButtonElement | null>>>({})
 
   // Sunucu eylemi başka bir sekmeye yönlendirdiyse (ör. transfer → Depolar) o sekme açılıyor.
   useEffect(() => setTab(initial), [initial])
+
+  // Dar ekranda sekme şeridi yatay kayıyor: adresle (`?sekme=fiyat`) ya da
+  // klavyeyle seçilen sağdaki sekme ekran dışında kalıyordu ve kullanıcı hangi
+  // sekmede olduğunu göremiyordu (T255). `nearest`: görünen sekmede kaydırma yok.
+  useEffect(() => {
+    refs.current[tab]?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [tab])
 
   function select(next: TabId, focus = false) {
     setTab(next)
@@ -48,16 +70,16 @@ export function ProductTabs({ initial, panels }: { initial: TabId; panels: Recor
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
-    const i = TAB_IDS.indexOf(tab)
+    const i = tabs.indexOf(tab)
     const next =
       e.key === 'ArrowRight'
-        ? TAB_IDS[(i + 1) % TAB_IDS.length]
+        ? tabs[(i + 1) % tabs.length]
         : e.key === 'ArrowLeft'
-          ? TAB_IDS[(i - 1 + TAB_IDS.length) % TAB_IDS.length]
+          ? tabs[(i - 1 + tabs.length) % tabs.length]
           : e.key === 'Home'
-            ? TAB_IDS[0]
+            ? tabs[0]
             : e.key === 'End'
-              ? TAB_IDS[TAB_IDS.length - 1]
+              ? tabs[tabs.length - 1]
               : undefined
     if (!next) return
     e.preventDefault()
@@ -72,7 +94,7 @@ export function ProductTabs({ initial, panels }: { initial: TabId; panels: Recor
         onKeyDown={onKeyDown}
         className="mb-5 flex gap-1 overflow-x-auto border-b border-line"
       >
-        {TAB_IDS.map((t) => (
+        {tabs.map((t) => (
           <button
             key={t}
             ref={(el) => {
@@ -106,7 +128,7 @@ export function ProductTabs({ initial, panels }: { initial: TabId; panels: Recor
           </button>
         ))}
       </div>
-      {TAB_IDS.map((t) => (
+      {tabs.map((t) => (
         <div key={t} role="tabpanel" id={`panel-${t}`} aria-labelledby={`sekme-${t}`} hidden={tab !== t}>
           {panels[t]}
         </div>

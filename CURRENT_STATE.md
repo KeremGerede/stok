@@ -66,6 +66,11 @@ Geri yükleme tatbikatlarının ayrımı: 2026-11-25'te canlı S3 yedeği izole 
 (kullanıcı doğrulaması, "Deploy" bölümü); 2026-12-07'de yerel demo veritabanı yedeğinin geri yükleme
 tatbikatı başarıyla tamamlandı; WS-1.4 kapsamındaki tekrarlanabilir geri yükleme tatbikatı henüz
 tamamlanmadı. T129 açık.
+**Aktif iş (2026-12-07):** T255 ürün sayfasında yalnız `price:read` sahibine Fiyat Geçmişi sekmesi
+(`PRD-27` eki, `PRC-16` K4-A): güncel fiyatlar ve son 50 değişiklik; migration yok. Çalışma
+ağacında, commit edilmedi; CI koşmadı. Yerel kapılar: izlenen klasörlerde lint 0 hata, typecheck,
+drift ve derleme temiz, tam E2E taze izole `stok_test_e2e_t255b`'de 80/80; birim testlerinde tek
+kırmızı T207. Manuel kabul bekliyor, T255 açık; ayrıntı TODOS T255'te.
 **Ertelenen testler (kullanıcı kararı, 2026-11-29):** ayrıntılı manuel kabul testleri (T256,
 T257 açık) ve 20.000 satırlık performans testi (T235) yayın sonrasına ertelendi; yapılmadı.
 Geliştirme dilimlerinde ölçüm en fazla 2.000 satır (karar 2026-11-28).

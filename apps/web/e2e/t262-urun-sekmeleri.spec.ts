@@ -35,7 +35,8 @@ async function girisYap(page: Page, hesap: { email: string; parola: string }) {
  * görülene kadar yeniden tıklanıyor.
  */
 async function sekme(page: Page, ad: string) {
-  const tab = page.getByRole('tab', { name: ad })
+  // `exact`: "Geçmiş" adı "Fiyat Geçmişi" sekmesiyle de eşleşirdi (T255).
+  const tab = page.getByRole('tab', { name: ad, exact: true })
   await expect(async () => {
     await tab.click()
     await expect(tab).toHaveAttribute('aria-selected', 'true', { timeout: 1_000 })
@@ -128,7 +129,7 @@ test('yönetici: sekmeler sunucuya gitmeden değişiyor; giriş/çıkış özet 
 
   // Sayfa yenilenince aynı sekmede kalınıyor.
   await page.reload()
-  await expect(page.getByRole('tab', { name: 'Geçmiş' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('tab', { name: 'Geçmiş', exact: true })).toHaveAttribute('aria-selected', 'true')
 })
 
 test('çalışan: fiyat kartı ve sayım yok; giriş ve çıkış yapabiliyor', async ({ page }) => {

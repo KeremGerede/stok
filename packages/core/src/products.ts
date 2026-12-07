@@ -25,6 +25,7 @@ import {
   withTenant,
 } from '@stok/db'
 import { and, asc, desc, eq, sql } from 'drizzle-orm'
+import { z } from 'zod'
 import { type Actor, actorCan, requirePermission } from './authz'
 import { formatScaled, parseScaled, scaledFromNumber, scaledToNumber } from './numeric'
 import { writeInitialStock } from './movements'
@@ -511,12 +512,21 @@ export async function patchProduct(
 }
 
 export interface ProductPriceChange {
+  id: string
   field: ProductPriceField
   oldPrice: number | null
   newPrice: number | null
   source: ProductPriceChangeSource
   changedAt: Date
   changedBy: { id: string; name: string }
+  /**
+   * Yüzde değişim, işaretli ve bir ondalıklı ("25.0", "-12.5"). Yalnız iki
+   * fiyat da sıfırdan büyükken dolu: ilk fiyat, kaldırılan fiyat ve 0,00
+   * için oran ya tanımsız ya da yanıltıcı (0'dan her artış sonsuz, 0'a her
+   * iniş −%100 görünürdü). Veritabanında `numeric` ile hesaplanıyor (INV-8);
+   * ekranda `Number` ile bölünseydi kuruş farkları kayan nokta hatası taşırdı.
+   */
+  changePct: string | null
 }
 
 /**
@@ -530,17 +540,24 @@ export async function listProductPriceChanges(
   options: ProductOptions & { limit?: number } = {},
 ): Promise<ProductPriceChange[]> {
   requirePermission(actor, 'price:read')
+  // Bozuk kimlik boş liste: PostgreSQL'e gitseydi 22P02 olarak patlar ve
+  // çağıran 500 verirdi (T255). Yetki kontrolü bunun ÖNÜNDE kalmalı; yoksa
+  // çalışan bozuk kimlikle "boş liste" alıp ucun açık olduğunu sanardı.
+  if (!z.string().uuid().safeParse(productId).success) return []
   const limit = Math.min(Math.max(options.limit ?? 50, 1), 500)
   const rows = await withTenant(
     actor.tenantId,
     (tx) =>
       tx
         .select({
+          id: productPriceChanges.id,
           field: productPriceChanges.field,
           oldPrice: productPriceChanges.oldPrice,
           newPrice: productPriceChanges.newPrice,
           source: productPriceChanges.source,
           changedAt: productPriceChanges.changedAt,
+          changePct: sql<string | null>`CASE WHEN ${productPriceChanges.oldPrice} > 0 AND ${productPriceChanges.newPrice} > 0
+            THEN round((${productPriceChanges.newPrice} - ${productPriceChanges.oldPrice}) * 100 / ${productPriceChanges.oldPrice}, 1)::text END`,
           userId: users.id,
           userName: users.name,
         })
@@ -554,12 +571,14 @@ export async function listProductPriceChanges(
     options.db,
   )
   return rows.map((r) => ({
+    id: r.id,
     field: r.field as ProductPriceField,
     oldPrice: r.oldPrice === null ? null : Number(r.oldPrice),
     newPrice: r.newPrice === null ? null : Number(r.newPrice),
     source: r.source as ProductPriceChangeSource,
     changedAt: r.changedAt,
     changedBy: { id: r.userId, name: r.userName },
+    changePct: r.changePct,
   }))
 }
 
