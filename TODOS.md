@@ -1904,8 +1904,15 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     Başlık satırı ilk 20 satırla sınırlı. Hem çift eşleme hem toplam tutar
     engeli olan sütunda önce çift eşleme uyarısı görünür. Büyük dosyada süre ölçülmedi (T235).
     TEKNIK_SARTNAME F-02 ve F-15 toplu manuel kabulden sonra güncellenecek (kullanıcı kararı).
-  - Durum (2026-12-07): geliştirme yerelde tamamlandı; commit ve CI yok. Manuel kabul bekliyor,
-    T229 açık.
+  - CI (2026-12-07): `development`'ta `85fd8d0`. CI #190 yeşil (çalışma `47910982145`; üç iş):
+    shared 110/110, db 327/327, core 1.019/1.019 (T207 CI'da geçti), web 222/222; lint 314 dosya
+    0 hata (Linux ve Windows), typecheck, derleme ve drift temiz; tam E2E 87/87
+    (`t229-sutun-eslestirme.spec.ts` 7/7, T255 3/3, T262 5/5, `t263-mukerrer-kayit.spec.ts` 5/5).
+    Koşu, içeriği aynı boş commit `7c1b170` üzerinde: `85fd8d0`'ın kendi koşusu CI #189 GitHub
+    Actions kesintisinde (2026-12-07, 19:12 UTC) kuyrukta kaldı; iptal ve yeniden başlatma
+    reddedildi, sonuç üretmedi.
+  - Durum (2026-12-07): geliştirme `development`'ta, CI yeşil. `main`'de ve canlıda yok. Manuel
+    kabul bekliyor, T229 açık.
 - [ ] **T209 (P3)** - web - **Başarısız kayıttan sonra hata, yeni önizlemede de görünüyor (tedarikçi sihirbazı)**
   - Neden: `tedarikciler/[id]/refresh-wizard.tsx` hata metnini `sizeError ?? saved.error ??
     state.error` ile seçiyor ve kayıt eyleminin durumu yeni önizlemede sıfırlanmıyor. Kayıt bir

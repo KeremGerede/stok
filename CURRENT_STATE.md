@@ -75,9 +75,11 @@ testleri 3/3). Manuel kabul bekliyor, T255 açık; ayrıntı TODOS T255'te. T266
 **Aktif iş (2026-12-07):** T229 dosya aktarımında elle sütun eşleştirme (`PRD-28`): Mal Kabul ve
 Envanteri Güncelle'de her aktarımda eşleştirme adımı, başlık satırı seçimi, miktar ve fiyat
 eşleştirme korumaları, önizlemede "Eşleştirmeyi değiştir"; migration ve sunucu sözleşmesi
-değişikliği yok. Yerelde, commit edilmedi; CI koşmadı. Yerel kapılar: core 1.018/1.019 (tek kırmızı
-T207), tam E2E izole `stok_test_e2e_t229c`'de 87/87. Manuel kabul bekliyor, T229 açık; ayrıntı
-TODOS T229'da.
+değişikliği yok. `development`'ta `85fd8d0`; CI #190 yeşil (çalışma `47910982145`, içeriği aynı
+boş commit `7c1b170` üzerinde; üç iş, 1.678/1.678 test, lint 314 dosya 0 hata, typecheck, derleme
+ve drift temiz, tam E2E 87/87, T229 testleri 7/7). `85fd8d0`'ın kendi koşusu CI #189 GitHub
+Actions kesintisinde kuyrukta takılı kaldı, sonuç üretmedi. Manuel kabul bekliyor, T229 açık;
+ayrıntı TODOS T229'da.
 **Ertelenen testler (kullanıcı kararı, 2026-11-29):** ayrıntılı manuel kabul testleri (T256,
 T257 açık) ve 20.000 satırlık performans testi (T235) yayın sonrasına ertelendi; yapılmadı.
 Geliştirme dilimlerinde ölçüm en fazla 2.000 satır (karar 2026-11-28).
@@ -330,8 +332,8 @@ bekleyen yok. Çok depo ve Envanteri Güncelle (F-15) manuel kabul testinde kabu
   `/urunler/aktar`: varsayılansız tür seçimi, yüklemeden sonra kilit; `/stok/envanter` yönleniyor;
   Envanteri Güncelle'de fiyat kutuları ve onay penceresi; Mal Kabul'de aynı içerik onayı)
   `cab08f8`, CI #157 (1.568/1.568 test, E2E 58/58). Dilim 4 (belge senkronu) yapıldı; T224 ve
-  T225 kapandı. Sütun eşleştirme ve Gelen Miktar seçimi T229 ile yerelde kodda (commit yok),
-  fiyat geçmişi ekranı T255 ile `development`'ta; ikisi de `main`'de ve canlıda yok. Büyük dosya
+  T225 kapandı. Sütun eşleştirme ve Gelen Miktar seçimi T229 ile, fiyat geçmişi ekranı T255 ile
+  `development`'ta; ikisi de `main`'de ve canlıda yok. Büyük dosya
   süresi ölçülmedi (T235). `main`'de ve canlıda (`94e0f3d`); manuel kabul
   testleri ertelendi.
 - **Panelde toplam stok (T256) ve tüm verileri temizleme (T257, F-17)**: `main`'de ve canlıda
