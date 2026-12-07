@@ -310,6 +310,14 @@ export const ERROR_CODES = {
     // önizleme, iptal edilmiş aktarıma satır ekleme gibi.
     tr: () => 'Aktarım bu adıma uygun durumda değil. Dosyayı yeniden yükleyip tekrar deneyin.',
   },
+  IMPORT_PREVIEW_NOT_DISCARDABLE: {
+    http: 409,
+    retryable: false,
+    // T229: "Eşleştirmeyi değiştir" yalnız önizlemedeki kaydı bırakır. Kayıt başka
+    // sekmede başlatıldıysa kullanıcı aktarımın sürdüğünü bilmeli; kesilmedi.
+    tr: () =>
+      'Bu aktarım başlamış, tamamlanmış ya da iptal edilmiş; eşleştirmesi değiştirilemez. Aktarım etkilenmedi.',
+  },
   IMPORT_RUN_BUSY: {
     http: 409,
     retryable: true,
@@ -407,13 +415,13 @@ export const ERROR_CODES = {
     // tekrar anahtarı ve aynı içerik onayı olmadan stok ikilenebilirdi.
     tr: () => 'Gelen Miktar sütunu olan dosya yalnız aktarım ekranından aktarılabilir.',
   },
-  IMPORT_RECEIPT_COLUMN_INVALID: {
+  IMPORT_MAPPING_INVALID: {
     http: 400,
     retryable: false,
-    // PRD-26: yalnız okunmayan "Miktar" ya da "Adet" sütunu bilerek Gelen Miktar
-    // seçilebilir; mevcut stok ve envanter miktarı eklenecek miktar değildir.
-    tr: (d) =>
-      `"${d.header ?? '—'}" sütunu Gelen Miktar olarak seçilemez. Yalnız Miktar ya da Adet sütunu seçilebilir; dosyada Gelen Miktar sütunu varsa seçim gerekmez.`,
+    // T229: eşleştirme ekranı engeli ve eksik onayı zaten gösteriyor ve "Devam"ı
+    // kapatıyor; bu metin yalnız ekran atlanırsa görünür. Ayrıştırıcı onaysız
+    // miktar ya da toplam tutar eşleştirmesiyle satır üretmiyor.
+    tr: () => 'Sütun eşleştirmesi geçersiz. Eşleştirme ekranındaki uyarıları giderip tekrar deneyin.',
   },
   PRODUCT_CHANGED: {
     http: 409,

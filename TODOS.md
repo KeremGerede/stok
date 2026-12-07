@@ -1863,6 +1863,49 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     (`receiptQtyHeader`, ayrıştırıcıda); ortak "Dosyadan aktar" ekranında kutu yok.
   - Bağlı: T218, `PRD-26`. Cuma'dan sonra (S4).
   - Kaynak: depo bazlı envanter PLAN'ı, 2026-10-27.
+  - Kararlar (kullanıcı, 2026-12-07): `PRD-28`. Kapsam iki tür (Mal Kabul ve Envanteri Güncelle);
+    eşleştirme her aktarımda gösterilir; eşleştirme saklanmaz (manuel kabulden sonra yeniden
+    değerlendirilecek).
+  - BUILD (2026-12-07): migration, yeni bağımlılık ve sunucu sözleşmesi değişikliği yok. Kural
+    core'da yeni `packages/core/src/column-mapping.ts` (sütun dökümü, eşleştirme denetimi, açık
+    eşleştirmeyle ayrıştırma); `product-file.ts` ve `inventory-file.ts` otomatik yolu da aynı
+    işlevden geçiriyor (`parseProductMatrix`, `parseInventoryMatrix`, `inspect…`, `review…`).
+    `parseProductFile`'ın `receiptQtyHeader` seçeneği ve dört başlık listesi kalktı; hata kodu
+    `IMPORT_RECEIPT_COLUMN_INVALID` yerine `IMPORT_MAPPING_INVALID`. İşçi (`parse.worker.ts`)
+    hücre matrisini aklında tutuyor ve dört istek yanıtlıyor (incele, başlık satırı, denetle,
+    ayrıştır). Ekran: yeni `urunler/aktar/column-mapping.tsx`; `wizard.tsx`'te `mapping` aşaması,
+    "Eşleştirmeyi değiştir" (kayıt `CANCELLED` dönmeden ekran dönmüyor) ve önizlemedeki üç işlemi
+    sıraya sokan kilit. Seçme düğmesinin adı "Dosyayı oku" oldu.
+  - Güvenlik düzeltmesi (2026-12-07): "Eşleştirmeyi değiştir" artık iptal eylemini çağırmıyor.
+    İptal, başlamış aktarıma da iptal isteği yazıyor; önizleme başka sekmede ya da yanıtı
+    kaybolan bir onayla başlamışsa aktarım yarıda kesilirdi. Yeni `discardImportPreview` ve
+    `discardInventoryPreview` (`import-runs.ts`): tek koşullu `UPDATE … WHERE status =
+    'PREVIEWED'`, onayın satır kilidiyle yarışta yalnız biri kazanıyor. Diğer durumlarda
+    `IMPORT_PREVIEW_NOT_DISCARDABLE` (409), kayıt değişmiyor. Normal iptal (`cancelRun`) aynı.
+  - Doğrulama (yerel, 2026-12-07): `column-mapping.test.ts` 22/22 (yeni); shared 110/110, db
+    327/327, core 1.018/1.019 (tek kırmızı T207 zaman aşımı), web 222/222; izlenen klasörlerde
+    lint 314 dosya 0 hata (`pnpm lint` yalnız `~/` yüzünden kırmızı, T206); typecheck ve derleme
+    temiz, drift "No schema changes"; tam E2E izole `stok_test_e2e_t229c`'de 87/87
+    (`t229-sutun-eslestirme.spec.ts` 7/7). 16 mevcut E2E dosyası yeni adıma uyarlandı (ortak
+    yardımcı `e2e/aktarim-adimlari.ts`). Tarayıcıda masaüstü ve 375 px görünümleri kontrol edildi.
+  - `dogrula` (her biri kaldırıldı, kırmızı görüldü, geri kondu): çift eşleme engeli; zorunlu
+    alan engeli; ayrıştırıcıdaki onay denetimi (miktar ve belirsiz fiyat testleri kırmızı);
+    toplam tutar yasağı; açılış stoğu yasağı; ekranda "Devam" kilidi; başlık satırı değişince
+    seçim ve onayların silinmesi; iptal doğrulanmadan eşleştirmeye dönmeme; bırakmadaki
+    `PREVIEWED` koşulu (5 core testi kırmızı: `import-runs.test.ts` 4, `inventory-lease.test.ts`
+    1); ekranın bırakma yerine iptal eylemini çağırması (yeni E2E testi kırmızı).
+  - Test notu: ilk tam E2E koşusunda (`stok_test_e2e_t229a`, 85/86) yeni envanter testi kırmızıydı;
+    sebep testteki varsayımdı (Ambar sütunsuz dosyada stoğun artması işletmenin depo sayısına
+    bağlı). Beklenti düzeltildi. İptal edilmiş önizlemenin başlatılamaması sunucuda zaten sınanıyor
+    (`import-runs.test.ts`, `IMPORT_RUN_STATE`).
+  - Kalan: Envanteri Güncelle'de elle eşlenen miktar sütununun adı kayıt notuna yazılmıyor (Mal
+    Kabul'de yazılıyor; sunucu şeması değişmedi). "Eşleştirmeyi değiştir" başlamış kayıtta
+    reddedilince ekran önizlemede kalır; aktarım oradan yeniden onaylanarak sürdürülebilir.
+    Başlık satırı ilk 20 satırla sınırlı. Hem çift eşleme hem toplam tutar
+    engeli olan sütunda önce çift eşleme uyarısı görünür. Büyük dosyada süre ölçülmedi (T235).
+    TEKNIK_SARTNAME F-02 ve F-15 toplu manuel kabulden sonra güncellenecek (kullanıcı kararı).
+  - Durum (2026-12-07): geliştirme yerelde tamamlandı; commit ve CI yok. Manuel kabul bekliyor,
+    T229 açık.
 - [ ] **T209 (P3)** - web - **Başarısız kayıttan sonra hata, yeni önizlemede de görünüyor (tedarikçi sihirbazı)**
   - Neden: `tedarikciler/[id]/refresh-wizard.tsx` hata metnini `sizeError ?? saved.error ??
     state.error` ile seçiyor ve kayıt eyleminin durumu yeni önizlemede sıfırlanmıyor. Kayıt bir

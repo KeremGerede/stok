@@ -1,4 +1,5 @@
 import { type Browser, type Page, expect, test } from '@playwright/test'
+import { okuVeOnizle } from './aktarim-adimlari'
 
 /**
  * ============================================================================
@@ -38,7 +39,7 @@ async function urunAc(page: Page, baslik: string, satir: string, kod: string): P
     mimeType: 'text/csv',
     buffer: Buffer.from([baslik, satir].join('\n'), 'utf-8'),
   })
-  await page.getByRole('button', { name: /oku ve önizle/i }).click()
+  await okuVeOnizle(page)
   await expect(page.locator('section[aria-label="Önizleme"]'), 'önizleme gelmedi').toBeVisible({ timeout: 30_000 })
   await page.getByRole('button', { name: /satırı aktar/i }).click()
   await expect(page.locator('section[aria-label="Sonuç"]')).toContainText('Aktarım tamamlandı.', { timeout: 60_000 })

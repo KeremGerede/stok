@@ -15,6 +15,7 @@ import {
   appendInventoryRowsAction,
   beginInventoryAction,
   cancelInventoryAction,
+  discardInventoryPreviewAction,
   inventoryReportAction,
   previewInventoryAction,
   processInventoryChunkAction,
@@ -24,6 +25,7 @@ import {
   appendImportRowsAction,
   beginImportAction,
   cancelImportAction,
+  discardImportPreviewAction,
   importReportAction,
   previewImportAction,
   processImportChunkAction,
@@ -153,6 +155,7 @@ export default async function TransferPage({ searchParams }: { searchParams: Pro
           begin: beginImportAction,
           chunk: processImportChunkAction,
           cancel: cancelImportAction,
+          discard: discardImportPreviewAction,
           report: importReportAction,
         }}
         inventoryActions={{
@@ -162,6 +165,7 @@ export default async function TransferPage({ searchParams }: { searchParams: Pro
           begin: beginInventoryAction,
           chunk: processInventoryChunkAction,
           cancel: cancelInventoryAction,
+          discard: discardInventoryPreviewAction,
           report: inventoryReportAction,
         }}
         fileBytesLimit={IMPORT_FILE_BYTES_LIMIT}

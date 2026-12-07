@@ -1,4 +1,5 @@
 import { type Locator, type Page, expect, test } from '@playwright/test'
+import { okuVeOnizle } from './aktarim-adimlari'
 
 /**
  * ============================================================================
@@ -45,7 +46,7 @@ async function onizle(page: Page, tur: 'mal-kabul' | 'envanter', ad: string, sat
     mimeType: 'text/csv',
     buffer: Buffer.from(satirlar.join('\n'), 'utf-8'),
   })
-  await page.getByRole('button', { name: /oku ve önizle/i }).click()
+  await okuVeOnizle(page)
   const onizleme = page.locator('section[aria-label="Önizleme"]')
   await expect(onizleme, 'önizleme gelmedi').toBeVisible({ timeout: 30_000 })
   return onizleme
@@ -100,7 +101,7 @@ test('tür seçilmeden dosya seçilemiyor, yükleyince tür kilitleniyor, eski a
     mimeType: 'text/csv',
     buffer: Buffer.from([MAL_KABUL, `KL-${n};Kilit Ürünü;Adet;;;;;`].join('\n'), 'utf-8'),
   })
-  await page.getByRole('button', { name: /oku ve önizle/i }).click()
+  await okuVeOnizle(page)
   await expect(page.locator('section[aria-label="Önizleme"]')).toBeVisible({ timeout: 30_000 })
   await expect(envanter).toBeDisabled()
   await expect(malKabul).toBeDisabled()

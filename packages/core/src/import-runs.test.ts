@@ -9,6 +9,7 @@ import {
   appendImportRows,
   beginImportRun,
   cancelImportRun,
+  discardImportPreview,
   finalizeImportPreview,
   getImportRunProgress,
   importRunReport,
@@ -471,6 +472,79 @@ describe('iptal', () => {
     expect((await cancelImportRun(boss, runId, opts)).status).toBe('CANCELLED')
     expect(await code(beginImportRun(boss, runId, {}, opts))).toBe('IMPORT_RUN_STATE')
     expect(await counts(tenant.tenantId)).toEqual(before)
+  })
+})
+
+/**
+ * "Eşleştirmeyi değiştir" (T229). İptal eylemi çalışan aktarıma da iptal isteği
+ * yazıyor; ekran onu kullansaydı başka sekmede başlamış aktarım yarıda kalırdı.
+ */
+describe('önizlemeyi bırakma (T229)', () => {
+  it('önizlemedeki kayıt bırakılıyor: hiçbir şey yazılmıyor, kayıt yeniden başlamıyor', async () => {
+    const before = await counts(tenant.tenantId)
+    const { runId } = await upload([HEADER, newRow('3')])
+
+    expect((await discardImportPreview(boss, runId, opts)).status).toBe('CANCELLED')
+    expect(await code(beginImportRun(boss, runId, {}, opts))).toBe('IMPORT_RUN_STATE')
+    expect(await code(discardImportPreview(boss, runId, opts))).toBe('IMPORT_PREVIEW_NOT_DISCARDABLE')
+    expect(await counts(tenant.tenantId)).toEqual(before)
+  })
+
+  it('başlamış aktarım reddediliyor: iptal isteği YAZILMIYOR, aktarım tamamlanıyor', async () => {
+    const { runId } = await upload([HEADER, newRow('2'), newRow('2'), newRow('2')])
+    await beginImportRun(boss, runId, {}, opts)
+    await processImportChunk(boss, runId, { ...opts, maxRows: 1 })
+
+    expect(await code(discardImportPreview(boss, runId, opts))).toBe('IMPORT_PREVIEW_NOT_DISCARDABLE')
+    expect(await getImportRunProgress(boss, runId, opts)).toMatchObject({ status: 'RUNNING', cancelRequested: false })
+
+    const closed = await processImportChunk(boss, runId, opts)
+    expect(closed).toMatchObject({ status: 'DONE', processed: 3 })
+    expect(await rowStatuses(runId)).toEqual(['DONE', 'DONE', 'DONE'])
+  })
+
+  it('tamamlanmış ve yüklenmesi bitmemiş kayıt reddediliyor; durum değişmiyor', async () => {
+    const { runId: done } = await upload([HEADER, newRow()])
+    expect((await runToEnd(done)).status).toBe('DONE')
+    expect(await code(discardImportPreview(boss, done, opts))).toBe('IMPORT_PREVIEW_NOT_DISCARDABLE')
+    expect((await getImportRunProgress(boss, done, opts)).status).toBe('DONE')
+
+    const { runId: uploading } = await startImportRun(
+      boss,
+      { fileName: 'a.csv', fileBytes: 1, totalRows: 1, columns: ['sku', 'name'] },
+      opts,
+    )
+    expect(await code(discardImportPreview(boss, uploading, opts))).toBe('IMPORT_PREVIEW_NOT_DISCARDABLE')
+    expect((await getImportRunProgress(boss, uploading, opts)).status).toBe('UPLOADING')
+  })
+
+  it('onay ile bırakma yarışında yalnız biri kazanıyor; aktarım yarım iptal durumunda kalmıyor', async () => {
+    for (let i = 0; i < 5; i += 1) {
+      const { runId } = await upload([HEADER, newRow('1')])
+      const [begun, discarded] = await Promise.all([
+        code(beginImportRun(boss, runId, {}, opts)),
+        code(discardImportPreview(boss, runId, opts)),
+      ])
+      const progress = await getImportRunProgress(boss, runId, opts)
+
+      if (begun === 'OK') {
+        expect(discarded).toBe('IMPORT_PREVIEW_NOT_DISCARDABLE')
+        expect(progress).toMatchObject({ status: 'RUNNING', cancelRequested: false })
+        expect((await processImportChunk(boss, runId, opts)).status).toBe('DONE')
+      } else {
+        expect([begun, discarded]).toEqual(['IMPORT_RUN_STATE', 'OK'])
+        expect(progress.status).toBe('CANCELLED')
+        expect(await rowStatuses(runId)).toEqual(['PENDING'])
+      }
+    }
+  })
+
+  it('çalışan bırakamıyor; başka işletmenin önizlemesi bulunamıyor ve yerinde kalıyor', async () => {
+    const { runId } = await upload([HEADER, newRow()])
+
+    expect(await code(discardImportPreview(staff, runId, opts))).toBe('FORBIDDEN')
+    expect(await code(discardImportPreview(otherBoss, runId, opts))).toBe('NOT_FOUND')
+    expect((await getImportRunProgress(boss, runId, opts)).status).toBe('PREVIEWED')
   })
 })
 

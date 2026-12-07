@@ -1,5 +1,26 @@
 import { AppError, type BarcodeKind, type Unit } from '@stok/shared'
+import {
+  type ColumnAssignment,
+  type FileInspection,
+  type MappingReview,
+  type MappingSpec,
+  assignmentsOf,
+  headerLabel,
+  headerRowOf,
+  inspectMatrix,
+  parseMappedRows,
+  reviewMapping,
+} from './column-mapping'
 import { HEADER_SCAN_ROWS, findHeaderRow, headerKey, normalizeHeader, readSheet, shortHeaderNames } from './sheet'
+
+export type {
+  ColumnAssignment,
+  FileColumn,
+  FileInspection,
+  MappingConsent,
+  MappingIssue,
+  MappingReview,
+} from './column-mapping'
 
 /**
  * ============================================================================
@@ -154,15 +175,6 @@ const AMBIGUOUS_QTY_HEADERS = [
   ...OPENING_HEADERS,
 ]
 
-/**
- * Kullanıcının BİLEREK Gelen Miktar olarak seçebileceği okunmayan başlıklar
- * (PRD-26 ek kabul kriteri: "Miktar" ya da "Adet"). Envanter miktarı (deponun
- * toplamı) ve mevcut stok adları bilerek yok: onlar eklenecek değil eldeki
- * miktar; eklenseydi stok ikilenirdi. Açılış stoğu da yok: eski kurulum
- * dosyasının yeniden yüklenmesi stoğu ikilerdi.
- */
-export const RECEIPT_MAPPABLE_HEADERS = ['miktar', 'adet', 'qty', 'quantity']
-
 /** Başlık satırından sütun indekslerini çıkarır; `strict`: 1. satırın altı, kısa adlar yok. */
 function mapColumns(headers: string[], strict: boolean): Partial<Record<ImportField, number>> {
   const found: Partial<Record<ImportField, number>> = {}
@@ -235,7 +247,9 @@ function unmappedHeaders(
     const field = (Object.entries(COLUMN_ALIASES) as [ImportField, string[]][]).find(([, aliases]) =>
       aliases.includes(key),
     )?.[0]
-    ;(field ? duplicate : unread).push(text.slice(0, IMPORT_HEADER_TEXT_LIMIT))
+    // "Tekrar" yalnız alanı BAŞKA bir sütun doldurduysa (T229): kullanıcı tanınan
+    // bir sütunu aktarım dışında bıraktıysa "aynı bilgi önceki sütunda var" demek yalan olurdu.
+    ;(field && columns[field] !== undefined ? duplicate : unread).push(text.slice(0, IMPORT_HEADER_TEXT_LIMIT))
   })
   return {
     unread: unread.slice(0, IMPORT_HEADER_LIST_LIMIT),
@@ -245,14 +259,114 @@ function unmappedHeaders(
 
 export interface ProductFileOptions {
   rowLimit?: number
-  /**
-   * Gelen Miktar olarak okunacak başlık, dosyadaki yazımıyla (PRD-26). Yalnız
-   * kullanıcının açık seçimi: otomatik eşleme yok. Başlık okunmayan miktar
-   * sütunlarından biri olmalı ve `RECEIPT_MAPPABLE_HEADERS`'ta bulunmalı;
-   * dosyada zaten Gelen Miktar sütunu varsa seçim reddediliyor (iki sütundan
-   * hangisinin ekleneceği belirsiz kalırdı).
-   */
-  receiptQtyHeader?: string
+}
+
+/** Mal Kabul'de eşleştirilmeden devam edilemeyen alanlar. */
+export const PRODUCT_REQUIRED_FIELDS: readonly ImportField[] = ['sku', 'name']
+
+/**
+ * Mal Kabul'ün eşleştirme kuralları (T229). Gelen Miktar'a ELLE eşleme açık onay
+ * istiyor (PRD-26: "Miktar", "Stok", "Adet" yalnız bilerek). Açılış ve devir
+ * başlıkları onayla da eşlenemiyor: eski kurulum dosyasının yeniden yüklenmesi
+ * stoğu ikilerdi.
+ */
+const PRODUCT_MAPPING: MappingSpec<ImportField> = {
+  fields: IMPORT_FIELDS,
+  aliases: COLUMN_ALIASES,
+  required: PRODUCT_REQUIRED_FIELDS,
+  suggest: mapColumns,
+  qtyField: 'receiptQty',
+  priceFields: ['purchasePrice', 'salePrice'],
+  forbiddenQtyHeaders: OPENING_HEADERS,
+}
+
+/** Kullanıcının (ya da otomatik tanımanın) seçtiği başlık satırı ve sütun eşleştirmesi. */
+export interface ProductMapping {
+  headerRowNumber: number
+  assignments: readonly ColumnAssignment<ImportField>[]
+  consents?: readonly string[]
+}
+
+/**
+ * Dosyayı hücre metinleri matrisine çevirir; başlık yorumlamaz. Eşleştirme ekranı
+ * matrisi bir kez okuyup başlık satırı ve eşleştirme değiştikçe yeniden kullanıyor:
+ * her değişiklikte dosyayı baştan açmak büyük dosyada saniyeler sürerdi.
+ */
+export async function readImportMatrix(data: Uint8Array, fileName: string): Promise<string[][]> {
+  if (data.byteLength > IMPORT_FILE_BYTES_LIMIT) {
+    throw new AppError('IMPORT_FILE_TOO_LARGE', 'file exceeds byte limit', {
+      limitMb: IMPORT_FILE_BYTES_LIMIT / (1024 * 1024),
+    })
+  }
+  return readSheet(data, fileName)
+}
+
+function findProductHeader(matrix: string[][]) {
+  return findHeaderRow(matrix, (row, strict) => {
+    const found = mapColumns(row, strict)
+    return Number(found.sku === undefined) + Number(found.name === undefined)
+  })
+}
+
+/**
+ * Eşleştirme ekranının verisi. Otomatik algılama başarısızsa HATA DEĞİL: zorunlu
+ * sütunlara en yakın satır başlık önerilir ve kullanıcı elle eşleştirir. Yalnız
+ * taranan satırların hepsi boşsa eşleştirilecek bir şey yok.
+ */
+export function inspectProductMatrix(matrix: string[][], headerRowNumber?: number): FileInspection<ImportField> {
+  const header = findProductHeader(matrix)
+  if (!header.row) {
+    throw new AppError('IMPORT_NO_HEADER', 'file has no header row', { scanned: HEADER_SCAN_ROWS })
+  }
+  const auto = (header.index ?? header.closestIndex ?? 0) + 1
+  return inspectMatrix(PRODUCT_MAPPING, matrix, headerRowNumber ?? auto, header.index !== undefined)
+}
+
+/** Ekranın "Devam"ı kapatmak için kullandığı denetim; ayrıştırıcı aynısını uyguluyor. */
+export function reviewProductMapping(
+  columns: readonly { index: number; header: string }[],
+  assignments: readonly ColumnAssignment<ImportField>[],
+): MappingReview<ImportField> {
+  return reviewMapping(PRODUCT_MAPPING, headerRowOf(columns), assignments)
+}
+
+/** Açık eşleştirmeyle ham satırlar. Otomatik yol da (`parseProductFile`) buradan geçiyor. */
+export function parseProductMatrix(
+  matrix: string[][],
+  mapping: ProductMapping,
+  options: ProductFileOptions = {},
+): ParsedFile {
+  const mapped = parseMappedRows(PRODUCT_MAPPING, matrix, {
+    ...mapping,
+    rowLimit: options.rowLimit ?? IMPORT_ROW_LIMIT,
+    cellLimit: IMPORT_CELL_LIMIT,
+  })
+  const { headerRow } = mapped
+  const columns = Object.fromEntries(mapped.indexOf) as Partial<Record<ImportField, number>>
+  const used = new Set(mapped.indexOf.values())
+
+  // Gelen Miktar tanınan adıyla gelmediyse kullanıcının seçimidir: kayda not düşülüyor,
+  // raporda hangi sütunun stoğa eklendiği belli olsun.
+  const receiptIndex = columns.receiptQty
+  const chosen =
+    receiptIndex !== undefined && !COLUMN_ALIASES.receiptQty.includes(normalizeHeader(headerRow[receiptIndex] ?? ''))
+      ? headerLabel(headerRow, receiptIndex)
+      : undefined
+
+  const ignoredQtyColumns = headerRow
+    .map((h, index) => (used.has(index) ? '' : h.trim()))
+    .filter((h) => AMBIGUOUS_QTY_HEADERS.includes(normalizeHeader(h)))
+  const { unread, duplicate } = unmappedHeaders(headerRow, mapping.headerRowNumber > 1, columns, ignoredQtyColumns)
+
+  return {
+    rows: mapped.rows,
+    headerRowNumber: mapping.headerRowNumber,
+    columns: mapped.columns,
+    ignoredQtyColumns,
+    ...(chosen ? { receiptQtyHeader: chosen } : {}),
+    unreadColumns: unread,
+    duplicateColumns: duplicate,
+  }
 }
 
 /**
@@ -269,18 +383,8 @@ export async function parseProductFile(
   fileName: string,
   options: ProductFileOptions = {},
 ): Promise<ParsedFile> {
-  const limit = options.rowLimit ?? IMPORT_ROW_LIMIT
-  if (data.byteLength > IMPORT_FILE_BYTES_LIMIT) {
-    throw new AppError('IMPORT_FILE_TOO_LARGE', 'file exceeds byte limit', {
-      limitMb: IMPORT_FILE_BYTES_LIMIT / (1024 * 1024),
-    })
-  }
-
-  const matrix = await readSheet(data, fileName)
-  const header = findHeaderRow(matrix, (row, strict) => {
-    const found = mapColumns(row, strict)
-    return Number(found.sku === undefined) + Number(found.name === undefined)
-  })
+  const matrix = await readImportMatrix(data, fileName)
+  const header = findProductHeader(matrix)
   if (!header.row) {
     throw new AppError('IMPORT_NO_HEADER', 'file has no header row', { scanned: HEADER_SCAN_ROWS })
   }
@@ -295,55 +399,11 @@ export async function parseProductFile(
     })
   }
 
-  const headerRow = header.row
-  const columns = mapColumns(headerRow, header.index > 0)
-  const chosen = options.receiptQtyHeader?.trim()
-  if (chosen) {
-    const index = headerRow.findIndex((h) => h.trim() === chosen)
-    if (
-      index < 0 ||
-      columns.receiptQty !== undefined ||
-      !RECEIPT_MAPPABLE_HEADERS.includes(normalizeHeader(chosen))
-    ) {
-      throw new AppError('IMPORT_RECEIPT_COLUMN_INVALID', 'receipt qty header cannot be mapped', {
-        header: chosen.slice(0, IMPORT_HEADER_TEXT_LIMIT),
-      })
-    }
-    columns.receiptQty = index
-  }
-  const rows: RawRow[] = []
-  for (let i = header.index + 1; i < matrix.length; i += 1) {
-    const raw = matrix[i]!
-    // Tamamen boş satır atlanıyor: Excel dosyalarının sonunda yüzlerce
-    // boş satır olması çok yaygın ve bunları hata olarak raporlamak
-    // raporu okunamaz hâle getirirdi.
-    if (raw.every((c) => c.trim() === '')) continue
-
-    if (rows.length >= limit) {
-      throw new AppError('IMPORT_TOO_LARGE', `file has more than ${limit} rows`, { limit })
-    }
-
-    const cells = {} as Record<ImportField, string>
-    for (const [field, index] of Object.entries(columns) as [ImportField, number][]) {
-      cells[field] = (raw[index] ?? '').trim().slice(0, IMPORT_CELL_LIMIT + 1)
-    }
-    // Satır numarası DOSYADAKİ numara (1 tabanlı, başlık ve üstündeki satırlar
-    // dahil): kullanıcı hatayı Excel'de bu numarayla bulacak.
-    rows.push({ rowNumber: i + 1, cells })
-  }
-
-  const ignoredQtyColumns = headerRow
-    .map((h) => h.trim())
-    .filter((h) => h !== chosen && AMBIGUOUS_QTY_HEADERS.includes(normalizeHeader(h)))
-  const { unread, duplicate } = unmappedHeaders(headerRow, header.index > 0, columns, ignoredQtyColumns)
-
-  return {
-    rows,
-    headerRowNumber: header.index + 1,
-    columns: Object.keys(columns) as ImportField[],
-    ignoredQtyColumns,
-    ...(chosen ? { receiptQtyHeader: chosen } : {}),
-    unreadColumns: unread,
-    duplicateColumns: duplicate,
-  }
+  // Otomatik tanıma, açık eşleştirmenin özel hâli: iki yol ayrı kod olsaydı
+  // "eşleştirmeyi değiştirmeden Devam" bugünkü sonuçtan sapabilirdi (T229).
+  return parseProductMatrix(
+    matrix,
+    { headerRowNumber: header.index + 1, assignments: assignmentsOf(mapColumns(header.row, header.index > 0)) },
+    options,
+  )
 }

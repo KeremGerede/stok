@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
+import { okuVeOnizle } from './aktarim-adimlari'
 
 /**
  * ============================================================================
@@ -371,10 +372,10 @@ test.describe('toplu ürün yükleme', () => {
       buffer: Buffer.from(satirlar, 'utf-8'),
     })
 
-    // Dosya seçmek TEK BAŞINA okuma başlatmıyor — ekran bilerek iki adımlı:
-    // "oku ve önizle", sonra "onayla". Kullanıcı ne yazılacağını görmeden
-    // hiçbir şey kaydedilmiyor.
-    await kaydet(page, /oku ve önizle/i)
+    // Dosya seçmek TEK BAŞINA okuma başlatmıyor — ekran bilerek adımlı:
+    // "oku", "eşleştir ve önizle" (T229), sonra "onayla". Kullanıcı ne
+    // yazılacağını görmeden hiçbir şey kaydedilmiyor.
+    await okuVeOnizle(page)
 
     /**
      * ÖNİZLEME SAYI GÖSTERİYOR, satırları değil (tarayıcıda ölçüldü).

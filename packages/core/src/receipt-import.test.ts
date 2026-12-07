@@ -16,6 +16,14 @@ import {
   previewImport,
 } from './import'
 import {
+  type ColumnAssignment,
+  type ImportField,
+  inspectProductMatrix,
+  parseProductMatrix,
+  readImportMatrix,
+  reviewProductMapping,
+} from './product-file'
+import {
   appendImportRows,
   beginImportRun,
   finalizeImportPreview,
@@ -96,8 +104,24 @@ const HEADER = 'Stok Kodu;Ürün Adı;Birim;Alış Fiyatı;Gelen Miktar'
 /** Ambar sütunlu dosya (PRD-26 ortak depo kuralı): çok depolu işletmede satırın deposu. */
 const HEADER_D = 'Stok Kodu;Ürün Adı;Birim;Alış Fiyatı;Ambar;Gelen Miktar'
 
+/**
+ * `receiptQtyHeader`: kullanıcının eşleştirme ekranında Gelen Miktar seçtiği
+ * başlık (T229). Otomatik öneriye o sütun eklenir ve istenen onaylar verilir.
+ */
 async function parse(lines: string[], receiptQtyHeader?: string) {
-  return parseProductFile(Buffer.from(lines.join('\n'), 'utf8'), 'gelen.csv', receiptQtyHeader ? { receiptQtyHeader } : {})
+  const data = Buffer.from(lines.join('\n'), 'utf8')
+  if (!receiptQtyHeader) return parseProductFile(data, 'gelen.csv')
+  const matrix = await readImportMatrix(data, 'gelen.csv')
+  const seen = inspectProductMatrix(matrix)
+  const assignments: ColumnAssignment<ImportField>[] = seen.columns.flatMap((c) =>
+    c.header === receiptQtyHeader
+      ? [{ index: c.index, field: 'receiptQty' as const }]
+      : c.suggested
+        ? [{ index: c.index, field: c.suggested }]
+        : [],
+  )
+  const consents = reviewProductMapping(seen.columns, assignments).consents.map((c) => c.key)
+  return parseProductMatrix(matrix, { headerRowNumber: seen.headerRowNumber, assignments, consents })
 }
 
 /** Tarayıcının yaptığı: dosyayı okur, kaydı açar, satırları gönderir, önizler. */
@@ -195,7 +219,7 @@ describe('sütun ve hücre kuralları (önizleme, hiçbir şey yazmıyor)', () =
     expect(preview.notices.join('\n')).toContain('"Açılış Stoğu" sütunu okunmadı: açılış stoğu artık dosyadan yazılmıyor')
   })
 
-  it('Miktar ya da Adet yalnız AÇIK seçimle Gelen Miktar oluyor; mevcut stok ve envanter miktarı seçilemiyor', async () => {
+  it('Miktar ya da Adet yalnız AÇIK seçimle Gelen Miktar oluyor; açılış stoğu ve ikinci sütun seçilemiyor', async () => {
     const chosen = await parse(['Stok Kodu;Ürün Adı;Adet', `${uniq('S-')};Ad;4`], 'Adet')
     expect(chosen.columns).toContain('receiptQty')
     expect(chosen.rows[0]!.cells.receiptQty).toBe('4')
@@ -205,18 +229,29 @@ describe('sütun ve hücre kuralları (önizleme, hiçbir şey yazmıyor)', () =
     const { preview } = await upload(plainBoss, ['Stok Kodu;Ürün Adı;Miktar', `${uniq('S-')};Ad;4`], { receiptQtyHeader: 'Miktar' })
     expect(preview.notices).toContain('"Miktar" sütunu sizin seçiminizle Gelen Miktar olarak okunuyor: miktarlar mevcut stoğa eklenecek.')
 
-    for (const [header, choice] of [
-      ['Mevcut Stok', 'Mevcut Stok'],
-      ['Envanter Miktarı', 'Envanter Miktarı'],
-      ['Açılış Stoğu', 'Açılış Stoğu'],
-      ['Miktar', 'Yok Böyle'],
-    ] as const) {
-      expect(await code(parse([`Stok Kodu;Ürün Adı;${header}`, 'X;Ad;1'], choice))).toBe('IMPORT_RECEIPT_COLUMN_INVALID')
+    // T229: dört başlık sınırı kalktı; onay verilince başka adlı sütun da seçilebiliyor.
+    const stock = await parse(['Stok Kodu;Ürün Adı;Mevcut Stok', 'X;Ad;1'], 'Mevcut Stok')
+    expect(stock.receiptQtyHeader).toBe('Mevcut Stok')
+
+    // Açılış ve devir başlıkları onayla da seçilemiyor: eski kurulum dosyası stoğu ikilerdi.
+    for (const header of ['Açılış Stoğu', 'Devir', 'Devir Miktarı']) {
+      expect(await code(parse([`Stok Kodu;Ürün Adı;${header}`, 'X;Ad;1'], header))).toBe('IMPORT_MAPPING_INVALID')
     }
     // Dosyada zaten Gelen Miktar varsa ikinci bir sütun seçilemiyor.
-    expect(await code(parse(['Stok Kodu;Ürün Adı;Gelen Miktar;Miktar', 'X;Ad;1;2'], 'Miktar'))).toBe(
-      'IMPORT_RECEIPT_COLUMN_INVALID',
-    )
+    const two = Buffer.from(['Stok Kodu;Ürün Adı;Gelen Miktar;Miktar', 'X;Ad;1;2'].join('\n'), 'utf8')
+    const matrix = await readImportMatrix(two, 'gelen.csv')
+    expect(() =>
+      parseProductMatrix(matrix, {
+        headerRowNumber: 1,
+        assignments: [
+          { index: 0, field: 'sku' },
+          { index: 1, field: 'name' },
+          { index: 2, field: 'receiptQty' },
+          { index: 3, field: 'receiptQty' },
+        ],
+        consents: ['QTY:receiptQty:3'],
+      }),
+    ).toThrowError(expect.objectContaining({ code: 'IMPORT_MAPPING_INVALID' }))
   })
 
   it('boş ve 0 stok değiştirmiyor; eksi, belirsiz, kesirli adet ve arşivli ürün satır hatası; kiloda kesir kabul', async () => {

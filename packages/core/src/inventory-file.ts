@@ -1,6 +1,17 @@
 import { AppError } from '@stok/shared'
-import { IMPORT_CELL_LIMIT, IMPORT_FILE_BYTES_LIMIT, IMPORT_ROW_LIMIT } from './product-file'
-import { HEADER_SCAN_ROWS, findHeaderRow, headerKey, readSheet } from './sheet'
+import {
+  type ColumnAssignment,
+  type FileInspection,
+  type MappingReview,
+  type MappingSpec,
+  assignmentsOf,
+  headerRowOf,
+  inspectMatrix,
+  parseMappedRows,
+  reviewMapping,
+} from './column-mapping'
+import { IMPORT_CELL_LIMIT, IMPORT_ROW_LIMIT, readImportMatrix } from './product-file'
+import { HEADER_SCAN_ROWS, findHeaderRow, headerKey } from './sheet'
 
 /**
  * ============================================================================
@@ -136,35 +147,97 @@ function mapInventoryColumns(row: string[], strict: boolean) {
   return { found, unread, missing }
 }
 
+/**
+ * Envanteri Güncelle'nin eşleştirme kuralları (T229). Envanter Miktarı'na ELLE
+ * eşleme açık onay istiyor: bu alan stoğu dosyadaki sayıya EŞİTLİYOR; yanlış
+ * sütun (ör. teslim alınan miktar) eşlenirse deponun stoğu ezilir. Fiyat kuralı
+ * Mal Kabul ile aynı (`column-mapping.ts`, PRC-16).
+ */
+const INVENTORY_MAPPING: MappingSpec<InventoryField> = {
+  fields: INVENTORY_FIELDS,
+  aliases: INVENTORY_ALIASES,
+  required: INVENTORY_REQUIRED_FIELDS,
+  suggest: (row, strict) => mapInventoryColumns(row, strict).found,
+  qtyField: 'qty',
+  priceFields: ['purchasePrice', 'salePrice'],
+  forbiddenQtyHeaders: [],
+}
+
+export interface InventoryMapping {
+  headerRowNumber: number
+  assignments: readonly ColumnAssignment<InventoryField>[]
+  consents?: readonly string[]
+}
+
+function findInventoryHeader(matrix: string[][]) {
+  // Tek zorunlu sütun (Malzeme Kodu) varken kodsuz her satır "1 eksik"le eşitleniyor
+  // ve ilk satır (rapor başlığı) en yakın başlık sayılıyordu. Eksik sayısı önce gelir;
+  // eşitlikte tanınan sütunu çok olan satır kazanır. Skor eksik varken hep > 0 kalır,
+  // yani yalnız eksiksiz satır başlık sayılır.
+  return findHeaderRow(matrix, (row, strict) => {
+    const { missing, found } = mapInventoryColumns(row, strict)
+    return missing.length === 0 ? 0 : missing.length * 1000 - Object.keys(found).length
+  })
+}
+
+/** Eşleştirme ekranının verisi; otomatik algılama başarısızsa en yakın satır önerilir. */
+export function inspectInventoryMatrix(
+  matrix: string[][],
+  headerRowNumber?: number,
+): FileInspection<InventoryField> {
+  const header = findInventoryHeader(matrix)
+  if (!header.row) {
+    throw new AppError('IMPORT_NO_HEADER', 'file has no header row', { scanned: HEADER_SCAN_ROWS })
+  }
+  const auto = (header.index ?? header.closestIndex ?? 0) + 1
+  return inspectMatrix(INVENTORY_MAPPING, matrix, headerRowNumber ?? auto, header.index !== undefined)
+}
+
+export function reviewInventoryMapping(
+  columns: readonly { index: number; header: string }[],
+  assignments: readonly ColumnAssignment<InventoryField>[],
+): MappingReview<InventoryField> {
+  return reviewMapping(INVENTORY_MAPPING, headerRowOf(columns), assignments)
+}
+
+/** Açık eşleştirmeyle ham satırlar. Otomatik yol da (`parseInventoryFile`) buradan geçiyor. */
+export function parseInventoryMatrix(
+  matrix: string[][],
+  mapping: InventoryMapping,
+  options: { rowLimit?: number } = {},
+): ParsedInventoryFile {
+  const mapped = parseMappedRows(INVENTORY_MAPPING, matrix, {
+    ...mapping,
+    rowLimit: options.rowLimit ?? IMPORT_ROW_LIMIT,
+    cellLimit: IMPORT_CELL_LIMIT,
+  })
+  const used = new Set(mapped.indexOf.values())
+  const unread = mapped.headerRow
+    .map((h, index) => (used.has(index) ? '' : h.trim().slice(0, INVENTORY_HEADER_LIMIT)))
+    .filter((h) => h !== '')
+  return {
+    rows: mapped.rows,
+    headerRowNumber: mapping.headerRowNumber,
+    columns: mapped.columns,
+    unreadColumns: [...new Set(unread)].slice(0, INVENTORY_UNREAD_COLUMNS_LIMIT),
+  }
+}
+
 /** `.xlsx` ya da `.csv` envanter dosyasını ham satırlara çevirir. */
 export async function parseInventoryFile(
   data: Uint8Array,
   fileName: string,
   options: { rowLimit?: number } = {},
 ): Promise<ParsedInventoryFile> {
-  const limit = options.rowLimit ?? IMPORT_ROW_LIMIT
-  if (data.byteLength > IMPORT_FILE_BYTES_LIMIT) {
-    throw new AppError('IMPORT_FILE_TOO_LARGE', 'file exceeds byte limit', {
-      limitMb: IMPORT_FILE_BYTES_LIMIT / (1024 * 1024),
-    })
-  }
-
-  const matrix = await readSheet(data, fileName)
-  // Tek zorunlu sütun (Malzeme Kodu) varken kodsuz her satır "1 eksik"le eşitleniyor
-  // ve ilk satır (rapor başlığı) en yakın başlık sayılıyordu. Eksik sayısı önce gelir;
-  // eşitlikte tanınan sütunu çok olan satır kazanır. Skor eksik varken hep > 0 kalır,
-  // yani yalnız eksiksiz satır başlık sayılır.
-  const header = findHeaderRow(matrix, (row, strict) => {
-    const { missing, found } = mapInventoryColumns(row, strict)
-    return missing.length === 0 ? 0 : missing.length * 1000 - Object.keys(found).length
-  })
+  const matrix = await readImportMatrix(data, fileName)
+  const header = findInventoryHeader(matrix)
   if (!header.row) {
     throw new AppError('IMPORT_NO_HEADER', 'file has no header row', { scanned: HEADER_SCAN_ROWS })
   }
 
   // Kod, miktar ve depo olmadan hiçbir satır anlamlandırılamaz; satır bazlı
   // hata vermek binlerce kez aynı cümleyi yazmak olurdu.
-  const { found, unread, missing } = mapInventoryColumns(header.row, (header.index ?? 0) > 0)
+  const { found, missing } = mapInventoryColumns(header.row, (header.index ?? 0) > 0)
   if (header.index === undefined) {
     throw new AppError('INVENTORY_MISSING_COLUMN', 'required inventory columns are missing', {
       missing: missing.map((f) => INVENTORY_COLUMN_LABELS[f]).join(', '),
@@ -173,24 +246,9 @@ export async function parseInventoryFile(
     })
   }
 
-  const rows: RawInventoryRow[] = []
-  for (let i = header.index + 1; i < matrix.length; i += 1) {
-    const raw = matrix[i]!
-    if (raw.every((c) => c.trim() === '')) continue
-    if (rows.length >= limit) {
-      throw new AppError('IMPORT_TOO_LARGE', `file has more than ${limit} rows`, { limit })
-    }
-    const cells: Partial<Record<InventoryField, string>> = {}
-    for (const [field, index] of Object.entries(found) as [InventoryField, number][]) {
-      cells[field] = (raw[index] ?? '').trim().slice(0, IMPORT_CELL_LIMIT + 1)
-    }
-    rows.push({ rowNumber: i + 1, cells })
-  }
-
-  return {
-    rows,
-    headerRowNumber: header.index + 1,
-    columns: Object.keys(found) as InventoryField[],
-    unreadColumns: [...new Set(unread)].slice(0, INVENTORY_UNREAD_COLUMNS_LIMIT),
-  }
+  return parseInventoryMatrix(
+    matrix,
+    { headerRowNumber: header.index + 1, assignments: assignmentsOf(found) },
+    options,
+  )
 }

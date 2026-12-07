@@ -3,6 +3,7 @@ import { provisionTenant } from '@stok/db/provision'
 import { config as loadRootEnv } from 'dotenv'
 import { testAdminDb } from '@stok/db/testing'
 import { type Locator, type Page, expect, test } from '@playwright/test'
+import { okuVeOnizle } from './aktarim-adimlari'
 
 /**
  * ============================================================================
@@ -81,7 +82,7 @@ test('kutucuk işaretlenmeden silme yok; onayla silinince panel sıfır', async 
     mimeType: 'text/csv',
     buffer: Buffer.from(['Stok Kodu;Ürün Adı;Birim;Alış Fiyatı;Gelen Miktar', 'TM-1;Temizlenecek;Adet;5;7'].join('\n')),
   })
-  await page.getByRole('button', { name: /oku ve önizle/i }).click()
+  await okuVeOnizle(page)
   const onizleme = page.locator('section[aria-label="Önizleme"]')
   await expect(onizleme).toBeVisible({ timeout: 30_000 })
   await onizleme.getByRole('button', { name: /satırı aktar/ }).click()

@@ -9,7 +9,10 @@ import {
   appendInventoryRows,
   beginInventoryRun,
   cancelInventoryRun,
+  discardImportPreview,
+  discardInventoryPreview,
   finalizeInventoryPreview,
+  getInventoryRunProgress,
   inventoryRunReport,
   processInventoryChunk,
   startInventoryRun,
@@ -336,6 +339,36 @@ describe('kilit sırası (current_stock → import_runs)', () => {
     expect(await result).toBe('IMPORT_RUN_LEASE_LOST')
     expect(await qty(sku)).toBe(10)
     expect(await movementsOf(runId)).toBe(0)
+  })
+})
+
+/**
+ * "Eşleştirmeyi değiştir" (T229): envanterde yarım kesilen aktarım bazı depoları
+ * sayıma eşitlenmiş, bazılarını eski stokta bırakır. Bırakma yalnız önizlemede.
+ */
+describe('önizlemeyi bırakma (T229)', () => {
+  it('önizlemedeki envanter kaydı bırakılıyor; ürün açılmıyor, kayıt yeniden başlamıyor', async () => {
+    const sku = uniq('BIRAK-')
+    const runId = await upload([`${sku};Bırakılan Ürün;Merkez;5;AD`])
+
+    // Ürün aktarımının eylemi envanter kaydını bulmuyor: tür koşulu sunucuda.
+    expect(await code(discardImportPreview(boss, runId, opts))).toBe('NOT_FOUND')
+    expect((await discardInventoryPreview(boss, runId, opts)).status).toBe('CANCELLED')
+    expect(await code(beginInventoryRun(boss, runId, {}, opts))).toBe('IMPORT_RUN_STATE')
+    expect(await productCount(sku)).toBe(0)
+    expect(await movementsOf(runId)).toBe(0)
+  })
+
+  it('başlamış envanter aktarımı reddediliyor: iptal isteği yazılmıyor, sayım uygulanıyor', async () => {
+    const sku = await stocked()
+    const runId = await upload([`${sku};Kiralı Ürün;Merkez;4;AD`])
+    await beginInventoryRun(boss, runId, { confirmNewCount: true }, opts)
+
+    expect(await code(discardInventoryPreview(boss, runId, opts))).toBe('IMPORT_PREVIEW_NOT_DISCARDABLE')
+    expect(await getInventoryRunProgress(boss, runId, opts)).toMatchObject({ status: 'RUNNING', cancelRequested: false })
+
+    expect((await drain(runId)).status).toBe('DONE')
+    expect(await qty(sku)).toBe(4)
   })
 })
 

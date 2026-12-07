@@ -1,4 +1,5 @@
 import { type Page, expect, test } from '@playwright/test'
+import { okuVeOnizle } from './aktarim-adimlari'
 
 /**
  * ============================================================================
@@ -48,7 +49,7 @@ async function onizle(page: Page, satirlar: string[]) {
     mimeType: 'text/csv',
     buffer: Buffer.from(satirlar.join('\n'), 'utf-8'),
   })
-  await page.getByRole('button', { name: /oku ve önizle/i }).click()
+  await okuVeOnizle(page)
   await expect(page.locator('section[aria-label="Önizleme"]')).toBeVisible()
 }
 

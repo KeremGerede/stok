@@ -7,6 +7,7 @@ import {
   appendInventoryRows,
   beginInventoryRun,
   cancelInventoryRun,
+  discardInventoryPreview,
   finalizeInventoryPreview,
   inventoryRunReport,
   processInventoryChunk,
@@ -69,6 +70,11 @@ export async function processInventoryChunkAction(runId: string): Promise<Action
 
 export async function cancelInventoryAction(runId: string): Promise<ActionResult<ImportRunProgress>> {
   return guarded('inventory cancel', (actor, db) => cancelInventoryRun(actor, runId, { db }))
+}
+
+/** "Eşleştirmeyi değiştir" (T229): yalnız önizlemedeki kaydı bırakır; çalışan aktarıma dokunmaz. */
+export async function discardInventoryPreviewAction(runId: string): Promise<ActionResult<ImportRunProgress>> {
+  return guarded('inventory discard', (actor, db) => discardInventoryPreview(actor, runId, { db }))
 }
 
 /** Sonuç ekranındaki ilk sorunlu satırlar; tamamı rapor dosyasında. */

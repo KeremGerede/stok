@@ -7,6 +7,7 @@ import { CountTile } from '@/components/count-tile'
 import { HeaderRowNote } from '@/components/header-row-note'
 import { formatCount, formatDateTime } from '@/lib/format'
 import type { ActionResult } from '@/server/import-action'
+import { ColumnMapping, type MappingState, assignmentsOf, mappingReady, suggestedPicks } from './column-mapping'
 import type { ParseKind, ParseRequest, ParseResult } from './parse.worker'
 
 /**
@@ -43,18 +44,22 @@ export interface ImportActions<P, A = boolean> {
   begin: (runId: string, arg?: A) => Promise<ActionResult<ImportRunProgress>>
   chunk: (runId: string) => Promise<ActionResult<ImportRunProgress>>
   cancel: (runId: string) => Promise<ActionResult<ImportRunProgress>>
+  /** Yalnız önizlemedeki kaydı bırakır (T229); çalışan aktarımı reddeder, kesmez. */
+  discard: (runId: string) => Promise<ActionResult<ImportRunProgress>>
   report: (runId: string) => Promise<ActionResult<ImportRunReportRow[]>>
 }
 
 type Phase<P> =
   | { step: 'select' }
   | { step: 'reading'; fileName: string }
-  | { step: 'uploading'; fileName: string; sent: number; total: number }
+  // Eşleştirme (T229). `work`: başlık satırı okunuyor, dosya ayrıştırılıyor ya da
+  // satırlar gönderiliyor; o sürede seçimler kilitli.
+  | { step: 'mapping'; work: null | { sent: number; total: number } | 'parsing' }
   | { step: 'preview'; fileName: string; runId: string; preview: P; headerRowNumber: number }
   | { step: 'running'; fileName: string; runId: string; progress: ImportRunProgress; cancelling: boolean; stalled: boolean }
   | { step: 'result'; fileName: string; runId: string; progress: ImportRunProgress; report: ImportRunReportRow[] }
 
-type ParsedOk = Extract<ParseResult, { ok: true }>
+type ParsedOk = Extract<ParseResult, { type: 'parsed' }>
 
 /**
  * Bir ekleme isteğinin en fazla kodlanmış boyutu. Sunucu eyleminin gövde
@@ -63,6 +68,7 @@ type ParsedOk = Extract<ParseResult, { ok: true }>
  */
 const APPEND_BYTES = 1_500_000
 const UNREACHABLE = 'Sunucuya ulaşılamadı. Bağlantınızı kontrol edin.'
+const UNREADABLE = 'Dosya bu tarayıcıda okunamadı. Sayfayı yenileyip tekrar deneyin.'
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -93,20 +99,40 @@ async function once<T>(call: () => Promise<ActionResult<T>>): Promise<ActionResu
   }
 }
 
-function parseInWorker(kind: ParseKind, file: File): Promise<ParseResult | null> {
-  return new Promise((resolve) => {
-    const worker = new Worker(new URL('./parse.worker.ts', import.meta.url), { type: 'module' })
-    worker.onmessage = (event: MessageEvent<ParseResult>) => {
+interface Parser {
+  /** Yanıt; işçi yüklenemedi ya da çöktüyse `null`. */
+  ask: (request: ParseRequest) => Promise<ParseResult | null>
+  close: () => void
+}
+
+/**
+ * Dosya işçisiyle oturum (T229). İşçi dosyayı aklında tutuyor; eşleştirme
+ * değiştikçe aynı işçiye soruluyor. İşçi istekleri sırayla yanıtladığı için
+ * yanıtlar bekleyenlerle sırasına göre eşleniyor.
+ */
+function openParser(): Parser {
+  const worker = new Worker(new URL('./parse.worker.ts', import.meta.url), { type: 'module' })
+  let waiting: ((result: ParseResult | null) => void)[] = []
+  worker.onmessage = (event: MessageEvent<ParseResult>) => waiting.shift()?.(event.data)
+  // İşçi yüklenemedi ya da çöktü (ör. bellek): dosyanın suçu olmayabilir.
+  // Bekleyenlerin hepsi boş dönüyor; yanıtsız kalsalardı ekran kilitli kalırdı.
+  const fail = () => {
+    const pending = waiting
+    waiting = []
+    for (const resolve of pending) resolve(null)
+  }
+  worker.onerror = fail
+  return {
+    ask: (request) =>
+      new Promise((resolve) => {
+        waiting.push(resolve)
+        worker.postMessage(request)
+      }),
+    close: () => {
       worker.terminate()
-      resolve(event.data)
-    }
-    // İşçi yüklenemedi ya da çöktü (ör. bellek): dosyanın suçu olmayabilir.
-    worker.onerror = () => {
-      worker.terminate()
-      resolve(null)
-    }
-    worker.postMessage({ kind, file } satisfies ParseRequest)
-  })
+      fail()
+    },
+  }
 }
 
 /**
@@ -119,8 +145,18 @@ function startMeta(parsed: ParsedOk, fileName: string, fileBytes: number) {
     const { rows, columns, unreadColumns } = parsed.file
     return { fileName, fileBytes, totalRows: rows.length, columns, unreadColumns }
   }
-  const { rows, columns, ignoredQtyColumns, unreadColumns, duplicateColumns } = parsed.file
-  return { fileName, fileBytes, totalRows: rows.length, columns, ignoredQtyColumns, unreadColumns, duplicateColumns }
+  const { rows, columns, ignoredQtyColumns, unreadColumns, duplicateColumns, receiptQtyHeader } = parsed.file
+  return {
+    fileName,
+    fileBytes,
+    totalRows: rows.length,
+    columns,
+    ignoredQtyColumns,
+    unreadColumns,
+    duplicateColumns,
+    // T229: kullanıcının elle Gelen Miktar seçtiği başlık; önizleme ve rapor notu için.
+    ...(receiptQtyHeader ? { receiptQtyHeader } : {}),
+  }
 }
 
 const NO_ROWS: Record<ParseKind, string> = {
@@ -226,11 +262,43 @@ export function RunWizard<P, A = boolean>({
   const [phase, setPhase] = useState<Phase<P>>({ step: 'select' })
   const [error, setError] = useState<string | null>(null)
   const cancelRequested = useRef(false)
+  // Eşleştirme (T229). Aşamadan ayrı tutuluyor: önizlemeden "Eşleştirmeyi
+  // değiştir" ile dönüldüğünde seçimler yerinde olmalı.
+  const [map, setMap] = useState<MappingState | null>(null)
+  const parser = useRef<Parser | null>(null)
+  /**
+   * Önizlemedeki üç işlem (onay, fiyat seçeneğiyle yeni önizleme, eşleştirmeyi
+   * değiştirme) AYNI ANDA yürümüyor. Yürüseydi başlamış bir aktarımın ekranı
+   * eşleştirme adımına dönebilir, kullanıcı çalışan aktarımı görmeden yeni bir
+   * kayıt açardı. Ref: iki tıklama aynı çizimde gelirse durum henüz güncel değil.
+   */
+  const lock = useRef(false)
+  const [locked, setLocked] = useState(false)
+
+  function closeParser() {
+    parser.current?.close()
+    parser.current = null
+  }
+  // Sayfadan çıkılınca işçi ve tuttuğu dosya bellekte kalmasın.
+  useEffect(() => () => parser.current?.close(), [])
+
+  async function exclusive(run: () => Promise<boolean>): Promise<boolean> {
+    if (lock.current) return false
+    lock.current = true
+    setLocked(true)
+    try {
+      return await run()
+    } finally {
+      lock.current = false
+      setLocked(false)
+    }
+  }
 
   // Okuma, yükleme ya da aktarım sürerken sekme kapatılırsa tarayıcı soruyor.
   // Aktarım yarıda kalırsa yapılan satırlar korunuyor; uyarı kullanıcının
   // bilmeden durdurmasını önlemek için.
-  const busy = phase.step === 'reading' || phase.step === 'uploading' || phase.step === 'running'
+  const busy =
+    phase.step === 'reading' || phase.step === 'running' || (phase.step === 'mapping' && phase.work !== null)
   useEffect(() => {
     if (!busy) return
     const warn = (event: BeforeUnloadEvent) => {
@@ -240,7 +308,15 @@ export function RunWizard<P, A = boolean>({
     return () => window.removeEventListener('beforeunload', warn)
   }, [busy])
 
-  async function readAndPreview(form: FormData) {
+  function reset() {
+    closeParser()
+    setMap(null)
+    setError(null)
+    setPhase({ step: 'select' })
+  }
+
+  /** Dosyayı okur ve eşleştirme adımını açar. Sunucuda henüz kayıt yok. */
+  async function readFile(form: FormData) {
     setError(null)
     const upload = form.get('dosya')
     if (!(upload instanceof File) || upload.size === 0) {
@@ -253,45 +329,137 @@ export function RunWizard<P, A = boolean>({
       return
     }
 
-    const fileName = upload.name
-    setPhase({ step: 'reading', fileName })
-    const parsed = await parseInWorker(kind, upload)
-    if (!parsed) {
+    closeParser()
+    const session = openParser()
+    parser.current = session
+    setPhase({ step: 'reading', fileName: upload.name })
+    const seen = await session.ask({ type: 'inspect', kind, file: upload })
+    if (!seen?.ok || seen.type !== 'inspection') {
+      closeParser()
       setPhase({ step: 'select' })
-      setError('Dosya bu tarayıcıda okunamadı. Sayfayı yenileyip tekrar deneyin.')
+      setError(seen && !seen.ok ? errorText(seen.code, seen.details) : UNREADABLE)
       return
     }
-    if (!parsed.ok) {
-      setPhase({ step: 'select' })
-      setError(errorText(parsed.code, parsed.details))
+    const next: MappingState = {
+      fileName: upload.name,
+      fileBytes: upload.size,
+      inspection: seen.inspection,
+      fields: seen.fields,
+      picks: suggestedPicks(seen.inspection),
+      consents: [],
+      review: null,
+    }
+    setMap(next)
+    setPhase({ step: 'mapping', work: null })
+    await review(next)
+  }
+
+  /**
+   * Eşleştirmenin engellerini ve gereken onaylarını işçiden alır. Yanıt geldiğinde
+   * seçim değişmişse sonuç atılıyor: eski seçimin denetimi yeni seçimi açmasın.
+   * Artık istenmeyen onaylar düşüyor: sütun başka alana alınıp geri getirilirse
+   * onay yeniden işaretlenmeli.
+   */
+  async function review(state: MappingState) {
+    const session = parser.current
+    const result = await session?.ask({ type: 'review', assignments: assignmentsOf(state) })
+    // Yanıt beklenirken başka dosya seçildi ya da aktarım başladı: işçi bilerek
+    // kapatıldı, bu bir okuma hatası değil.
+    if (parser.current !== session) return
+    if (!result?.ok || result.type !== 'review') {
+      setError(UNREADABLE)
       return
+    }
+    const value = result.review
+    setMap((m) =>
+      m && m.picks === state.picks
+        ? {
+            ...m,
+            review: { picks: state.picks, value },
+            consents: m.consents.filter((key) => value.consents.some((c) => c.key === key)),
+          }
+        : m,
+    )
+  }
+
+  function pick(index: number, field: string | null) {
+    if (!map) return
+    const next = { ...map, picks: { ...map.picks, [index]: field } }
+    setMap(next)
+    void review(next)
+  }
+
+  function consent(key: string, checked: boolean) {
+    setMap((m) =>
+      m ? { ...m, consents: checked ? [...m.consents.filter((k) => k !== key), key] : m.consents.filter((k) => k !== key) } : m,
+    )
+  }
+
+  /**
+   * Başlık satırı değişti: başlıklar, örnekler ve otomatik öneriler yeni satırdan
+   * üretiliyor. Önceki satırın elle seçimleri ve onayları SİLİNİYOR; sütun
+   * sıraları aynı kalsa da başlıkları ve anlamları değişti.
+   */
+  async function changeHeaderRow(headerRowNumber: number) {
+    if (!map) return
+    setError(null)
+    setPhase({ step: 'mapping', work: 'parsing' })
+    const seen = await parser.current?.ask({ type: 'header', headerRowNumber })
+    setPhase({ step: 'mapping', work: null })
+    if (!seen?.ok || seen.type !== 'inspection') {
+      setError(seen && !seen.ok ? errorText(seen.code, seen.details) : UNREADABLE)
+      return
+    }
+    const next: MappingState = {
+      ...map,
+      inspection: seen.inspection,
+      fields: seen.fields,
+      picks: suggestedPicks(seen.inspection),
+      consents: [],
+      review: null,
+    }
+    setMap(next)
+    await review(next)
+  }
+
+  /** Eşleştirme onaylandı: dosya bu eşleştirmeyle ayrıştırılıyor, yükleniyor, önizleniyor. */
+  async function uploadMapped() {
+    if (!map || !mappingReady(map)) return
+    setError(null)
+    setPhase({ step: 'mapping', work: 'parsing' })
+    const parsed = await parser.current?.ask({
+      type: 'parse',
+      mapping: {
+        headerRowNumber: map.inspection.headerRowNumber,
+        assignments: assignmentsOf(map),
+        consents: map.consents,
+      },
+    })
+    if (!parsed?.ok || parsed.type !== 'parsed') {
+      return failUpload(parsed && !parsed.ok ? errorText(parsed.code, parsed.details) : UNREADABLE)
     }
     const rows: unknown[] = parsed.file.rows
-    if (rows.length === 0) {
-      setPhase({ step: 'select' })
-      setError(NO_ROWS[kind])
-      return
-    }
+    if (rows.length === 0) return failUpload(NO_ROWS[kind])
 
-    const started = await once(() => actions.start(startMeta(parsed, fileName, upload.size)))
-    if (!started.ok) return failUpload(started.error)
+    const started = await once(() => actions.start(startMeta(parsed, map.fileName, map.fileBytes)))
+    if (!started.ok) return failUpload(`${started.error} Tekrar deneyin.`)
     const { runId } = started.value
     onLock?.()
 
     let sent = 0
-    setPhase({ step: 'uploading', fileName, sent, total: rows.length })
+    setPhase({ step: 'mapping', work: { sent, total: rows.length } })
     for (const batch of appendBatches(rows, appendMaxRows)) {
       const appended = await once(() => actions.append(runId, batch))
-      if (!appended.ok) return failUpload(appended.error)
+      if (!appended.ok) return failUpload(`${appended.error} Tekrar deneyin.`)
       sent = appended.value.received
-      setPhase({ step: 'uploading', fileName, sent, total: rows.length })
+      setPhase({ step: 'mapping', work: { sent, total: rows.length } })
     }
 
     const previewed = await once(() => actions.preview(runId))
-    if (!previewed.ok) return failUpload(previewed.error)
+    if (!previewed.ok) return failUpload(`${previewed.error} Tekrar deneyin.`)
     setPhase({
       step: 'preview',
-      fileName,
+      fileName: map.fileName,
       runId,
       preview: previewed.value,
       headerRowNumber: parsed.file.headerRowNumber ?? 1,
@@ -299,38 +467,75 @@ export function RunWizard<P, A = boolean>({
   }
 
   function failUpload(message: string) {
-    // Yarım yüklenmiş kayıt 24 saat sonra temizleniyor; kullanıcı dosyayı yeniden seçiyor.
-    setPhase({ step: 'select' })
-    setError(`${message} Dosyayı yeniden seçip tekrar deneyin.`)
+    // Yarım yüklenmiş kayıt 24 saat sonra temizleniyor. Kullanıcı eşleştirme
+    // adımında kalıyor: dosyayı yeniden seçmeden tekrar deneyebilir.
+    setPhase({ step: 'mapping', work: null })
+    setError(message)
   }
 
-  async function begin(fileName: string, runId: string, arg?: A): Promise<boolean> {
-    setError(null)
-    // Argüman yalnız önizleme verdiğinde gidiyor (envanterde yeni sayım onayı,
-    // ürün aktarımında fiyat seçenekleri ve onay kimliği).
-    const begun = await once(() => (arg === undefined ? actions.begin(runId) : actions.begin(runId, arg)))
-    if (!begun.ok) {
-      setError(begun.error)
-      return false
-    }
-    cancelRequested.current = false
-    await drive(fileName, runId, begun.value)
-    return true
+  /**
+   * Önizlemeden eşleştirmeye dönüş (T229). Yeni eşleştirme YENİ bir kayıtla
+   * yükleniyor; eski kayıt önce iptal ediliyor ve iptal DOĞRULANMADAN ekran
+   * eşleştirmeye dönmüyor. Sunucu iptal edilmiş kaydı başlatmıyor
+   * (`IMPORT_RUN_STATE`): eski önizlemenin kimliği ve onayları onunla birlikte
+   * geçersiz. Ekrandaki onay kutuları da siliniyor; yeni eşleştirme yeniden onaylanıyor.
+   *
+   * Başlamış ya da bitmiş kayıt bu yolla düzenlenemiyor ve ETKİLENMİYOR: genel
+   * iptal eylemi değil, yalnız önizlemedeki kaydı kapatan `discard` çağrılıyor.
+   * Kayıt başka sekmede başlatıldıysa sunucu reddediyor, o aktarım sürüyor ve
+   * ekran olduğu gibi kalıyor.
+   */
+  function remap(runId: string): Promise<boolean> {
+    return exclusive(async () => {
+      setError(null)
+      const cancelled = await once(() => actions.discard(runId))
+      if (!cancelled.ok) {
+        setError(`Eşleştirme değiştirilemedi: ${cancelled.error} Önizleme iptal edilmeden yeni aktarım açılmaz.`)
+        return false
+      }
+      if (cancelled.value.status !== 'CANCELLED' || !map || !parser.current) {
+        setError('Bu aktarım başlamış ya da tamamlanmış; eşleştirmesi değiştirilemez.')
+        return false
+      }
+      setMap({ ...map, consents: [] })
+      setPhase({ step: 'mapping', work: null })
+      return true
+    })
+  }
+
+  function begin(fileName: string, runId: string, arg?: A): Promise<boolean> {
+    return exclusive(async () => {
+      setError(null)
+      // Argüman yalnız önizleme verdiğinde gidiyor (envanterde yeni sayım onayı,
+      // ürün aktarımında fiyat seçenekleri ve onay kimliği).
+      const begun = await once(() => (arg === undefined ? actions.begin(runId) : actions.begin(runId, arg)))
+      if (!begun.ok) {
+        setError(begun.error)
+        return false
+      }
+      // Aktarım başladı: eşleştirme artık değişmez, işçi ve tuttuğu dosya bırakılıyor.
+      closeParser()
+      cancelRequested.current = false
+      await drive(fileName, runId, begun.value)
+      return true
+    })
   }
 
   /**
    * Fiyat seçeneği değişti (T224): önizleme sunucuda yeniden hesaplanıyor.
    * Hata olursa ekrandaki önizleme olduğu gibi kalıyor; onayı da hâlâ ona ait.
    */
-  async function repreview(runId: string, options: PriceUpdateOptions): Promise<boolean> {
-    setError(null)
-    const result = await once(() => actions.preview(runId, options))
-    if (!result.ok) {
-      setError(result.error)
-      return false
-    }
-    setPhase((p) => (p.step === 'preview' && p.runId === runId ? { ...p, preview: result.value } : p))
-    return true
+  function repreview(runId: string, options: PriceUpdateOptions): Promise<boolean> {
+    return exclusive(async () => {
+      setError(null)
+      const result = await once(() => actions.preview(runId, options))
+      if (!result.ok) {
+        setError(result.error)
+        return false
+      }
+      setPhase((p) => (p.step === 'preview' && p.runId === runId ? { ...p, preview: result.value } : p))
+      return true
+    })
   }
 
   /** Aktarım kapanana kadar parça iste. */
@@ -417,8 +622,8 @@ export function RunWizard<P, A = boolean>({
         </p>
       ) : null}
 
-      {phase.step === 'select' || phase.step === 'reading' || phase.step === 'uploading' ? (
-        <form action={readAndPreview} className="space-y-4 rounded-card border border-line bg-surface shadow-card p-5">
+      {phase.step === 'select' || phase.step === 'reading' ? (
+        <form action={readFile} className="space-y-4 rounded-card border border-line bg-surface shadow-card p-5">
           <label className="block">
             <span className="text-sm font-medium">Dosya (.xlsx veya .csv)</span>
             <input
@@ -435,18 +640,49 @@ export function RunWizard<P, A = boolean>({
             disabled={phase.step !== 'select'}
             className="h-14 rounded-control bg-accent px-6 text-base font-medium text-accent-ink hover:brightness-110 disabled:opacity-60"
           >
-            {phase.step === 'reading'
-              ? 'Dosya okunuyor…'
-              : phase.step === 'uploading'
-                ? `Gönderiliyor… ${formatCount(phase.sent)} / ${formatCount(phase.total)} satır`
-                : 'Dosyayı oku ve önizle'}
+            {phase.step === 'reading' ? 'Dosya okunuyor…' : 'Dosyayı oku'}
           </button>
         </form>
+      ) : null}
+
+      {phase.step === 'mapping' && map ? (
+        <ColumnMapping
+          kind={kind}
+          state={map}
+          busy={phase.work !== null}
+          progress={
+            phase.work === null
+              ? null
+              : phase.work === 'parsing'
+                ? 'Dosya okunuyor…'
+                : `Gönderiliyor… ${formatCount(phase.work.sent)} / ${formatCount(phase.work.total)} satır`
+          }
+          onPick={pick}
+          onConsent={consent}
+          onHeaderRow={changeHeaderRow}
+          onContinue={uploadMapped}
+          onReset={reset}
+        />
       ) : null}
 
       {phase.step === 'preview' ? (
         <>
           <HeaderRowNote headerRowNumber={phase.headerRowNumber} />
+          {map ? (
+            <div className="flex flex-wrap items-center gap-3 rounded-control border border-line bg-surface-2 p-3">
+              <button
+                type="button"
+                disabled={locked}
+                onClick={() => remap(phase.runId)}
+                className="h-12 rounded-control border border-line-control bg-surface px-5 text-base font-medium hover:bg-surface-2 disabled:opacity-60"
+              >
+                Eşleştirmeyi değiştir
+              </button>
+              <span className="text-sm text-ink-2">
+                Bu önizleme iptal edilir; sütunları yeniden eşleştirip yeni bir önizleme oluşturursunuz.
+              </span>
+            </div>
+          ) : null}
           {renderPreview({
             preview: phase.preview,
             runId: phase.runId,

@@ -72,6 +72,12 @@ tamamlanmadı. T129 açık.
 1.649/1.649 test, lint 309 dosya 0 hata, typecheck, derleme ve drift temiz, tam E2E 80/80, T255
 testleri 3/3). Manuel kabul bekliyor, T255 açık; ayrıntı TODOS T255'te. T266 gözlemi sürüyor:
 önceden takılan test bu koşuda da geçti (3,2 s); bu kesin çözüm kanıtı değil, T266 açık.
+**Aktif iş (2026-12-07):** T229 dosya aktarımında elle sütun eşleştirme (`PRD-28`): Mal Kabul ve
+Envanteri Güncelle'de her aktarımda eşleştirme adımı, başlık satırı seçimi, miktar ve fiyat
+eşleştirme korumaları, önizlemede "Eşleştirmeyi değiştir"; migration ve sunucu sözleşmesi
+değişikliği yok. Yerelde, commit edilmedi; CI koşmadı. Yerel kapılar: core 1.018/1.019 (tek kırmızı
+T207), tam E2E izole `stok_test_e2e_t229c`'de 87/87. Manuel kabul bekliyor, T229 açık; ayrıntı
+TODOS T229'da.
 **Ertelenen testler (kullanıcı kararı, 2026-11-29):** ayrıntılı manuel kabul testleri (T256,
 T257 açık) ve 20.000 satırlık performans testi (T235) yayın sonrasına ertelendi; yapılmadı.
 Geliştirme dilimlerinde ölçüm en fazla 2.000 satır (karar 2026-11-28).
@@ -324,8 +330,9 @@ bekleyen yok. Çok depo ve Envanteri Güncelle (F-15) manuel kabul testinde kabu
   `/urunler/aktar`: varsayılansız tür seçimi, yüklemeden sonra kilit; `/stok/envanter` yönleniyor;
   Envanteri Güncelle'de fiyat kutuları ve onay penceresi; Mal Kabul'de aynı içerik onayı)
   `cab08f8`, CI #157 (1.568/1.568 test, E2E 58/58). Dilim 4 (belge senkronu) yapıldı; T224 ve
-  T225 kapandı. Yok: sütun eşleştirme ve Gelen Miktar seçim kutusu (T229), fiyat geçmişi ekranı
-  (T255); büyük dosya süresi ölçülmedi (T235). `main`'de ve canlıda (`94e0f3d`); manuel kabul
+  T225 kapandı. Sütun eşleştirme ve Gelen Miktar seçimi T229 ile yerelde kodda (commit yok),
+  fiyat geçmişi ekranı T255 ile `development`'ta; ikisi de `main`'de ve canlıda yok. Büyük dosya
+  süresi ölçülmedi (T235). `main`'de ve canlıda (`94e0f3d`); manuel kabul
   testleri ertelendi.
 - **Panelde toplam stok (T256) ve tüm verileri temizleme (T257, F-17)**: `main`'de ve canlıda
   (`94e0f3d`); ekranlar canlıda görüntülendi; manuel kabul testleri ertelendi (TODOS T256, T257).

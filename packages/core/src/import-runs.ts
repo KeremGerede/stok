@@ -1625,6 +1625,64 @@ async function cancelRun(
   return progressIn(actor, runId, kind, db)
 }
 
+/**
+ * ÖNİZLEMEYİ BIRAKMA (T229, "Eşleştirmeyi değiştir"). Yalnız PREVIEWED kaydı
+ * kapatır; başlamış, bitmiş ya da iptal edilmiş kayıtta hiçbir şey yazmadan
+ * reddeder.
+ *
+ * Neden `cancelImportRun` değil: o, ÇALIŞAN aktarıma da iptal isteği yazar. Ekran
+ * önizlemede dururken kayıt başka bir sekmede başlatılmış olabilir; eşleştirmeyi
+ * değiştirmek isteyen kullanıcı o aktarımı bilmeden yarıda keserdi.
+ *
+ * Yarış: durum koşulu UPDATE'in kendisinde. Onay (`beginImportRun`) satırı
+ * kilitleyip RUNNING yapıyor; bu UPDATE kilidi bekler ve koşulu yeniden sınar.
+ * Önce "durumu oku, sonra iptal et" yapılsaydı, arada başlayan aktarım iptal edilirdi.
+ */
+async function discardPreview(
+  actor: Actor,
+  runId: string,
+  kind: ImportRunKind,
+  db?: Db,
+): Promise<ImportRunProgress> {
+  const discarded = await withTenant(
+    actor.tenantId,
+    async (tx) => {
+      const [row] = await tx
+        .update(importRuns)
+        .set({ status: 'CANCELLED', cancelRequestedAt: sql`now()`, finishedAt: sql`now()` })
+        .where(
+          and(
+            eq(importRuns.tenantId, actor.tenantId),
+            eq(importRuns.id, runId),
+            eq(importRuns.kind, kind),
+            eq(importRuns.status, 'PREVIEWED'),
+          ),
+        )
+        .returning({ id: importRuns.id })
+      return row !== undefined
+    },
+    db,
+  )
+  // Kayıt yoksa (ya da başka kiracınınsa) buradan "bulunamadı" çıkar.
+  const progress = await progressIn(actor, runId, kind, db)
+  if (!discarded) {
+    throw new AppError('IMPORT_PREVIEW_NOT_DISCARDABLE', `import run ${runId} is ${progress.status}`, {
+      runId,
+      status: progress.status,
+    })
+  }
+  return progress
+}
+
+export async function discardImportPreview(
+  actor: Actor,
+  runIdRaw: string,
+  options: ImportRunOptions = {},
+): Promise<ImportRunProgress> {
+  requireImport(actor)
+  return discardPreview(actor, runIdOf(runIdRaw), 'PRODUCT', options.db)
+}
+
 // ---------------------------------------------------------------------------
 // SONUÇ VE RAPOR
 // ---------------------------------------------------------------------------
@@ -2283,6 +2341,16 @@ export async function cancelInventoryRun(
 ): Promise<ImportRunProgress> {
   requireInventory(actor)
   return cancelRun(actor, runIdOf(runIdRaw), 'INVENTORY', verifyInventoryRow, options.db)
+}
+
+/** Envanteri Güncelle önizlemesini bırakır; kural `discardPreview`'da. */
+export async function discardInventoryPreview(
+  actor: Actor,
+  runIdRaw: string,
+  options: ImportRunOptions = {},
+): Promise<ImportRunProgress> {
+  requireInventory(actor)
+  return discardPreview(actor, runIdOf(runIdRaw), 'INVENTORY', options.db)
 }
 
 export async function inventoryRunReport(

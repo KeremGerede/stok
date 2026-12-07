@@ -7,6 +7,7 @@ import {
   appendImportRows,
   beginImportRun,
   cancelImportRun,
+  discardImportPreview,
   finalizeImportPreview,
   importRunReport,
   processImportChunk,
@@ -75,6 +76,14 @@ export async function processImportChunkAction(runId: string): Promise<ActionRes
 
 export async function cancelImportAction(runId: string): Promise<ActionResult<ImportRunProgress>> {
   return guarded('import cancel', (actor, db) => cancelImportRun(actor, runId, { db }))
+}
+
+/**
+ * "Eşleştirmeyi değiştir" (T229): yalnız önizlemedeki kaydı bırakır. İptal eylemi
+ * kullanılsaydı başka sekmede başlamış bir aktarım yarıda kesilirdi.
+ */
+export async function discardImportPreviewAction(runId: string): Promise<ActionResult<ImportRunProgress>> {
+  return guarded('import discard', (actor, db) => discardImportPreview(actor, runId, { db }))
 }
 
 /** Sonuç ekranındaki ilk sorunlu satırlar; tamamı rapor dosyasında. */

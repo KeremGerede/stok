@@ -1,4 +1,5 @@
 import { type Locator, type Page, expect, test } from '@playwright/test'
+import { okuVeOnizle } from './aktarim-adimlari'
 
 /**
  * ============================================================================
@@ -65,7 +66,7 @@ async function urunAktar(page: Page, satir: string) {
     mimeType: 'text/csv',
     buffer: Buffer.from(['Stok Kodu;Ürün Adı;Birim;Alış Fiyatı;Barkod;Gelen Miktar', satir].join('\n'), 'utf-8'),
   })
-  await page.getByRole('button', { name: /oku ve önizle/i }).click()
+  await okuVeOnizle(page)
   await expect(page.locator('section[aria-label="Önizleme"]')).toBeVisible({ timeout: 30_000 })
   await page.getByRole('button', { name: /satırı aktar/i }).click()
   await expect(page.locator('section[aria-label="Sonuç"]')).toContainText('Aktarım tamamlandı.', { timeout: 60_000 })
@@ -157,7 +158,7 @@ test.describe('depolu işletme', () => {
         'utf-8',
       ),
     })
-    await page.getByRole('button', { name: /oku ve önizle/i }).click()
+    await okuVeOnizle(page)
     await expect(page.locator('section[aria-label="Önizleme"]')).toBeVisible({ timeout: 30_000 })
     await page.getByRole('button', { name: /satırı uygula/i }).click()
     await expect(page.locator('section[aria-label="Sonuç"]')).toBeVisible({ timeout: 60_000 })
