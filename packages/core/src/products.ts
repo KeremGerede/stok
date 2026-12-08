@@ -3,9 +3,13 @@ import {
   AppError,
   type AddBarcodeInput,
   type BarcodeKind,
+  type ProductArchiveState,
+  type ProductChangeField,
+  type ProductImageChange,
   type ProductPriceChangeSource,
   type ProductPriceField,
   type Unit,
+  PRODUCT_CHANGE_FIELD_VALUES,
   addBarcodeSchema,
   createProductSchema,
   productThresholdSchema,
@@ -19,12 +23,14 @@ import {
   locations,
   pgConstraint,
   productBarcodes,
+  productChanges,
   productPriceChanges,
   products,
   users,
   withTenant,
 } from '@stok/db'
-import { and, asc, desc, eq, sql } from 'drizzle-orm'
+import { randomUUID } from 'node:crypto'
+import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { type Actor, actorCan, requirePermission } from './authz'
 import { formatScaled, parseScaled, scaledFromNumber, scaledToNumber } from './numeric'
@@ -120,6 +126,158 @@ async function recordPriceChanges(
       importRunId,
     }))
   if (rows.length > 0) await tx.insert(productPriceChanges).values(rows)
+}
+
+/** `product_changes`'a yazılacak tek satır; biçim kuralları `productChangeShapeCheckConstraint`'te. */
+interface ProductChangeEntry {
+  field: ProductChangeField
+  oldValue?: string | null
+  newValue?: string | null
+  oldRef?: string | null
+  newRef?: string | null
+  barcodeKind?: BarcodeKind
+}
+
+/**
+ * Ürün değişiklik geçmişini, ürünü değiştiren transaction'ın İÇİNDE yazar (T245,
+ * DAT-35). Gerekçe `recordPriceChanges` ile aynı: ayrı transaction'da biri düşüp
+ * öteki kalabilirdi. Buradaki INSERT düşerse (yabancı anahtar, CHECK) ürün
+ * değişikliği de geri alınıyor: kaydı tutulamayan değişiklik yapılmış sayılmaz.
+ *
+ * Bir çağrı = bir işlem (`change_id`): çağıran, aynı yazma işleminin bütün
+ * satırlarını tek listede veriyor. Boş liste hiçbir şey yazmıyor.
+ *
+ * Kaynak ve aktarım kaydı fiyat geçmişinin seçeneklerinden okunuyor
+ * (`priceChangeSource`, `priceChangeImportRunId`): iki geçmiş aynı akışın iki
+ * yüzü, ayrı seçenek ikisinin ayrışmasına izin verirdi.
+ */
+async function recordProductChanges(
+  tx: Tx,
+  actor: Actor,
+  productId: string,
+  entries: ProductChangeEntry[],
+  options: ProductOptions,
+): Promise<void> {
+  if (entries.length === 0) return
+  const changeId = randomUUID()
+  await tx.insert(productChanges).values(
+    entries.map((e) => ({
+      tenantId: actor.tenantId,
+      productId,
+      changeId,
+      field: e.field,
+      oldValue: e.oldValue ?? null,
+      newValue: e.newValue ?? null,
+      oldRef: e.oldRef ?? null,
+      newRef: e.newRef ?? null,
+      barcodeKind: e.barcodeKind ?? null,
+      source: options.priceChangeSource ?? 'FORM',
+      changedBy: actor.userId,
+      importRunId: options.priceChangeImportRunId ?? null,
+    })),
+  )
+}
+
+/** Geçmişi tutulan ürün sütunları; `patchProduct` yazımdan önce ve sonra bunları okuyor. */
+const TRACKED_COLUMNS = {
+  sku: products.sku,
+  name: products.name,
+  unit: products.unit,
+  category: products.category,
+  brand: products.brand,
+  imageUrl: products.imageUrl,
+  minStock: products.minStock,
+  locationId: products.locationId,
+  purchasePrice: products.purchasePrice,
+  salePrice: products.salePrice,
+}
+
+interface TrackedProduct {
+  sku: string
+  name: string
+  unit: string
+  category: string | null
+  brand: string | null
+  imageUrl: string | null
+  minStock: string
+  locationId: string | null
+  purchasePrice: string | null
+  salePrice: string | null
+}
+
+/**
+ * `updateProductSchema` alanı → geçmiş alanı. Fiyatlar `null`: geçmişleri
+ * `product_price_changes`'ta. `satisfies` tam kapsama zorluyor: şemaya yeni bir
+ * alan eklenirse burada karar verilmeden typecheck geçmez (sessizce geçmişsiz
+ * kalan bir alan olmasın).
+ */
+export const PRODUCT_FIELD_HISTORY = {
+  sku: 'SKU',
+  name: 'NAME',
+  unit: 'UNIT',
+  category: 'CATEGORY',
+  brand: 'BRAND',
+  imageUrl: 'IMAGE',
+  minStock: 'MIN_STOCK',
+  locationId: 'LOCATION',
+  purchasePrice: null,
+  salePrice: null,
+} as const satisfies Record<keyof z.infer<typeof updateProductSchema>, ProductChangeField | null>
+
+/**
+ * Yazımdan önceki ve sonraki satırdan geçmiş satırlarını çıkarır. İki değer de
+ * VERİTABANINDAN: kritik eşik `numeric` metni olarak aynı ölçekte geliyor, eşit
+ * metin eşit miktar demek (INV-8; `Number`'a çevrilmiyor). Değişmeyen alan satır
+ * üretmiyor: ürün formu her kayıtta bütün alanları gönderiyor.
+ */
+async function diffTrackedProduct(
+  tx: Tx,
+  tenantId: string,
+  before: TrackedProduct,
+  after: TrackedProduct,
+): Promise<ProductChangeEntry[]> {
+  const entries: ProductChangeEntry[] = []
+  const text = (field: ProductChangeField, oldValue: string | null, newValue: string | null) => {
+    if (oldValue !== newValue) entries.push({ field, oldValue, newValue })
+  }
+  text('SKU', before.sku, after.sku)
+  text('NAME', before.name, after.name)
+  text('UNIT', before.unit, after.unit)
+  text('CATEGORY', before.category, after.category)
+  text('BRAND', before.brand, after.brand)
+  text('MIN_STOCK', before.minStock, after.minStock)
+
+  // KONUM: karşılaştırma KİMLİKLE. Ad karşılaştırılsaydı aynı adlı iki ayrı
+  // konum arasındaki geçiş (ad tekil değil, yalnız kod tekil) kaydedilmezdi.
+  // Gösterim için konumun bugünkü kodu ve adı satıra kopyalanıyor (ürün
+  // formundaki yazımla aynı: "kod — ad"): konum sonradan yeniden adlandırılsa
+  // da geçmiş o günkü yazımı gösterir.
+  if (before.locationId !== after.locationId) {
+    const ids = [before.locationId, after.locationId].filter((id): id is string => id !== null)
+    const names = new Map(
+      (
+        await tx
+          .select({ id: locations.id, code: locations.code, name: locations.name })
+          .from(locations)
+          .where(and(eq(locations.tenantId, tenantId), inArray(locations.id, ids)))
+      ).map((l) => [l.id, `${l.code} — ${l.name}`]),
+    )
+    entries.push({
+      field: 'LOCATION',
+      oldRef: before.locationId,
+      newRef: after.locationId,
+      oldValue: before.locationId === null ? null : (names.get(before.locationId) ?? ''),
+      newValue: after.locationId === null ? null : (names.get(after.locationId) ?? ''),
+    })
+  }
+
+  // GÖRSEL: adres geçmişe yazılmıyor (K4); yalnız ne olduğu.
+  if (before.imageUrl !== after.imageUrl) {
+    const kind: ProductImageChange =
+      before.imageUrl === null ? 'ADDED' : after.imageUrl === null ? 'REMOVED' : 'CHANGED'
+    entries.push({ field: 'IMAGE', newValue: kind })
+  }
+  return entries
 }
 
 /**
@@ -378,6 +536,22 @@ export async function insertProduct(
           })
       }
 
+      // GEÇMİŞ (T245): tek "oluşturuldu" olayı ve ürünle gelen barkodlar, tek
+      // işlem. Alan başına başlangıç satırı YOK: ürünün ilk değerleri ürün
+      // satırının kendisinde, geçmiş yalnız sonraki değişiklikleri anlatıyor.
+      await recordProductChanges(
+        tx,
+        actor,
+        id,
+        [
+          { field: 'CREATED' },
+          ...input.barcodes.map(
+            (b): ProductChangeEntry => ({ field: 'BARCODE_ADDED', newValue: b.barcode, barcodeKind: b.kind }),
+          ),
+        ],
+        options,
+      )
+
       // Başlangıç stoğu en sonda: ürün ve barkod yazıldıktan sonra, aynı
       // transaction'da. Reddedilirse (depo, birim, yetki) her şey geri alınıyor.
       const initial = options.initialStock
@@ -444,19 +618,17 @@ export async function patchProduct(
         await assertLocation(tx, actor.tenantId, patch.locationId)
       }
 
-      // FİYAT GEÇMİŞİ İÇİN ESKİ DEĞER, KİLİT ALTINDA (T224). Satır kilitlenmeden
-      // okunsaydı aynı anda iki güncelleme aynı "eski" fiyatı görür ve geçmiş
+      // GEÇMİŞ İÇİN ESKİ DEĞERLER, KİLİT ALTINDA (T224, T245). Satır kilitlenmeden
+      // okunsaydı aynı anda iki güncelleme aynı "eski" değeri görür ve geçmiş
       // zincirinde bir değişiklik kaybolurdu. Kilit `xmin`'i değiştirmiyor;
-      // aşağıdaki sürüm karşılaştırması etkilenmiyor. Yalnız fiyat yamada
-      // varsa okunuyor: fiyatsız güncellemenin maliyeti değişmiyor.
-      const touchesPrice = 'purchasePrice' in patch || 'salePrice' in patch
-      const [before] = touchesPrice
-        ? await tx
-            .select({ purchasePrice: products.purchasePrice, salePrice: products.salePrice })
-            .from(products)
-            .where(and(eq(products.tenantId, actor.tenantId), eq(products.id, productId)))
-            .for('update')
-        : []
+      // aşağıdaki sürüm karşılaştırması etkilenmiyor. T245'ten beri HER
+      // güncellemede okunuyor (önceden yalnız fiyat yamadaysa): her alanın
+      // geçmişi tutuluyor. Maliyeti satır başına bir birincil anahtar okuması.
+      const [before] = await tx
+        .select(TRACKED_COLUMNS)
+        .from(products)
+        .where(and(eq(products.tenantId, actor.tenantId), eq(products.id, productId)))
+        .for('update')
 
       const expected = options.expectedVersion
       const updated = await tx
@@ -471,11 +643,7 @@ export async function patchProduct(
             expected === undefined ? undefined : sql`${PRODUCT_VERSION} = ${expected}`,
           ),
         )
-        .returning({
-          id: products.id,
-          purchasePrice: products.purchasePrice,
-          salePrice: products.salePrice,
-        })
+        .returning({ id: products.id, ...TRACKED_COLUMNS })
         .catch((err: unknown) => {
           throw translateProductConflict(err, { sku: String(patch.sku ?? '') })
         })
@@ -490,6 +658,14 @@ export async function patchProduct(
           changes.push({ field: 'SALE', oldPrice: before.salePrice, newPrice: after.salePrice })
         }
         await recordPriceChanges(tx, actor, productId, changes, options)
+        // Fiyat dışındaki alanlar ayrı tabloda (DAT-35); fiyat oraya yazılmıyor.
+        await recordProductChanges(
+          tx,
+          actor,
+          productId,
+          await diffTrackedProduct(tx, actor.tenantId, before, after),
+          options,
+        )
       }
 
       if (updated.length === 0) {
@@ -506,6 +682,116 @@ export async function patchProduct(
         }
         throw new AppError('NOT_FOUND', `product ${productId} not found`, { productId })
       }
+    },
+    options.db,
+  )
+}
+
+export interface ProductChangeItem {
+  /** Geçmiş satırının kimliği; aynı işlemde aynı alandan birden çok satır olabiliyor (barkodlar). */
+  id: string
+  field: ProductChangeField
+  /** Değişiklik anındaki değer; kodlar (birim, arşiv durumu, görsel) ekranda etikete çevriliyor. */
+  oldValue: string | null
+  newValue: string | null
+  /** Yalnız barkod olaylarında. */
+  barcodeKind: BarcodeKind | null
+}
+
+/** Tek yazma işlemi: aynı anda değişen alanlar ve olaylar. */
+export interface ProductChangeGroup {
+  changeId: string
+  changedAt: Date
+  changedBy: { id: string; name: string }
+  source: ProductPriceChangeSource
+  items: ProductChangeItem[]
+}
+
+/**
+ * Ürünün değişiklik geçmişi (T245): en yeni İŞLEM üstte.
+ *
+ * Yetki `product:readHistory` (yalnız yönetici, K1), `product:read` DEĞİL:
+ * geçmiş kimin neyi ne zaman yaptığını gösteriyor. Fiyat içermiyor; fiyat
+ * geçmişi `listProductPriceChanges`'ta ve `price:read` ister.
+ *
+ * `limit` İŞLEM sayısı, satır sayısı değil: önce son işlemler seçiliyor, sonra
+ * o işlemlerin BÜTÜN satırları okunuyor. Satır sayılsaydı sınırdaki işlem
+ * ortasından bölünür ve ekranda yarım görünürdü. Sıra `changed_at` ve eşitlikte
+ * `change_id`: aynı mikrosaniyeye düşen iki işlem her okumada aynı sırada.
+ */
+export async function listProductChanges(
+  actor: Actor,
+  productId: string,
+  options: ProductOptions & { limit?: number } = {},
+): Promise<ProductChangeGroup[]> {
+  requirePermission(actor, 'product:readHistory')
+  const limit = options.limit ?? 50
+  const scope = and(eq(productChanges.tenantId, actor.tenantId), eq(productChanges.productId, productId))
+
+  return withTenant(
+    actor.tenantId,
+    async (tx) => {
+      const at = sql`max(${productChanges.changedAt})`
+      const groups = await tx
+        .select({ changeId: productChanges.changeId, at: at.mapWith(productChanges.changedAt) })
+        .from(productChanges)
+        .where(scope)
+        .groupBy(productChanges.changeId)
+        .orderBy(sql`${at} DESC`, desc(productChanges.changeId))
+        .limit(limit)
+      if (groups.length === 0) return []
+
+      const rows = await tx
+        .select({
+          id: productChanges.id,
+          changeId: productChanges.changeId,
+          field: productChanges.field,
+          oldValue: productChanges.oldValue,
+          newValue: productChanges.newValue,
+          barcodeKind: productChanges.barcodeKind,
+          source: productChanges.source,
+          userId: users.id,
+          userName: users.name,
+        })
+        .from(productChanges)
+        .innerJoin(users, and(eq(users.tenantId, productChanges.tenantId), eq(users.id, productChanges.changedBy)))
+        .where(
+          and(
+            scope,
+            inArray(
+              productChanges.changeId,
+              groups.map((g) => g.changeId),
+            ),
+          ),
+        )
+
+      const order = (field: string) => PRODUCT_CHANGE_FIELD_VALUES.indexOf(field as ProductChangeField)
+      return groups.map((g) => {
+        const own = rows
+          .filter((r) => r.changeId === g.changeId)
+          // Alan sırası sabit listeden; aynı alandan birden çok satır (ürünle
+          // gelen barkodlar) değere, o da eşitse kimliğe göre.
+          .sort(
+            (a, b) =>
+              order(a.field) - order(b.field) ||
+              (a.newValue ?? a.oldValue ?? '').localeCompare(b.newValue ?? b.oldValue ?? '') ||
+              a.id.localeCompare(b.id),
+          )
+        const first = own[0]!
+        return {
+          changeId: g.changeId,
+          changedAt: g.at,
+          changedBy: { id: first.userId, name: first.userName },
+          source: first.source as ProductPriceChangeSource,
+          items: own.map((r) => ({
+            id: r.id,
+            field: r.field as ProductChangeField,
+            oldValue: r.oldValue,
+            newValue: r.newValue,
+            barcodeKind: r.barcodeKind as BarcodeKind | null,
+          })),
+        }
+      })
     },
     options.db,
   )
@@ -607,13 +893,30 @@ export async function setProductThreshold(
   await withTenant(
     actor.tenantId,
     async (tx) => {
+      // Eski eşik kilit altında (T245): gerekçe `patchProduct`'ta.
+      const [before] = await tx
+        .select({ minStock: products.minStock })
+        .from(products)
+        .where(and(eq(products.tenantId, actor.tenantId), eq(products.id, productId)))
+        .for('update')
       const updated = await tx
         .update(products)
         .set({ minStock: qty(input.minStock) })
         .where(and(eq(products.tenantId, actor.tenantId), eq(products.id, productId)))
-        .returning({ id: products.id })
-      if (updated.length === 0) {
+        .returning({ id: products.id, minStock: products.minStock })
+      const [after] = updated
+      if (!before || !after) {
         throw new AppError('NOT_FOUND', `product ${productId} not found`, { productId })
+      }
+      // Çalışanın yazabildiği tek ürün alanı; kim, ne zaman değiştirdi burada.
+      if (before.minStock !== after.minStock) {
+        await recordProductChanges(
+          tx,
+          actor,
+          productId,
+          [{ field: 'MIN_STOCK', oldValue: before.minStock, newValue: after.minStock }],
+          options,
+        )
       }
     },
     options.db,
@@ -656,14 +959,27 @@ async function setArchived(
   await withTenant(
     actor.tenantId,
     async (tx) => {
+      // Önceki durum kilit altında (T245): gerekçe `patchProduct`'ta.
+      const [before] = await tx
+        .select({ archivedAt: products.archivedAt })
+        .from(products)
+        .where(and(eq(products.tenantId, actor.tenantId), eq(products.id, productId)))
+        .for('update')
       const rows = await tx
         .update(products)
         .set({ archivedAt: at })
         .where(and(eq(products.tenantId, actor.tenantId), eq(products.id, productId)))
         .returning({ id: products.id })
 
-      if (rows.length === 0) {
+      if (!before || rows.length === 0) {
         throw new AppError('NOT_FOUND', `product ${productId} not found`, { productId })
+      }
+      // Durum gerçekten değiştiyse kayıt: zaten arşivli ürünü yeniden arşivlemek
+      // (çift tıklama) yalnız tarihi yeniler, yeni bir olay değildir.
+      const was: ProductArchiveState = before.archivedAt === null ? 'ACTIVE' : 'ARCHIVED'
+      const now: ProductArchiveState = at === null ? 'ACTIVE' : 'ARCHIVED'
+      if (was !== now) {
+        await recordProductChanges(tx, actor, productId, [{ field: 'ARCHIVED', oldValue: was, newValue: now }], options)
       }
     },
     options.db,
@@ -714,6 +1030,15 @@ export async function addBarcode(
         .catch((err: unknown) => {
           throw translateBarcodeConflict(err, [input.barcode])
         })
+
+      // Çakışan (mükerrer) barkod yukarıda atıyor: buraya yalnız yazılan gelir.
+      await recordProductChanges(
+        tx,
+        actor,
+        productId,
+        [{ field: 'BARCODE_ADDED', newValue: input.barcode, barcodeKind: input.kind }],
+        options,
+      )
     },
     options.db,
   )
@@ -741,7 +1066,12 @@ export async function archiveBarcode(
     actor.tenantId,
     async (tx) => {
       const [target] = await tx
-        .select({ productId: productBarcodes.productId, archivedAt: productBarcodes.archivedAt })
+        .select({
+          productId: productBarcodes.productId,
+          archivedAt: productBarcodes.archivedAt,
+          barcode: productBarcodes.barcode,
+          kind: productBarcodes.kind,
+        })
         .from(productBarcodes)
         .where(
           and(eq(productBarcodes.tenantId, actor.tenantId), eq(productBarcodes.id, barcodeId)),
@@ -759,12 +1089,30 @@ export async function archiveBarcode(
       // ürün barkodsuz da oluşturulabiliyor ve kimliğiyle ya da stok koduyla
       // harekete katılıyor. Eski kural yanlış girilmiş tek barkodu düzeltmeyi
       // imkânsız kılıyordu (ancak başka bir barkod eklenerek).
-      await tx
+      // `archived_at IS NULL` koşulu UPDATE'te (T245): aynı barkodu aynı anda
+      // kaldıran iki istekten yalnız biri satırı değiştiriyor ve yalnız o geçmişe
+      // yazıyor. Koşul olmasaydı ikisi de "kaldırıldı" kaydı üretirdi.
+      const archived = await tx
         .update(productBarcodes)
         .set({ archivedAt: new Date() })
         .where(
-          and(eq(productBarcodes.tenantId, actor.tenantId), eq(productBarcodes.id, barcodeId)),
+          and(
+            eq(productBarcodes.tenantId, actor.tenantId),
+            eq(productBarcodes.id, barcodeId),
+            isNull(productBarcodes.archivedAt),
+          ),
         )
+        .returning({ id: productBarcodes.id })
+
+      if (archived.length > 0) {
+        await recordProductChanges(
+          tx,
+          actor,
+          target.productId,
+          [{ field: 'BARCODE_REMOVED', oldValue: target.barcode, barcodeKind: target.kind as BarcodeKind }],
+          options,
+        )
+      }
 
       return target.productId
     },

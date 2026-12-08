@@ -11,6 +11,7 @@ import {
   JOB_KIND_VALUES,
   JOB_STATUS_VALUES,
   MOVEMENT_REASON_VALUES,
+  PRODUCT_CHANGE_FIELD_VALUES,
   PRODUCT_PRICE_CHANGE_SOURCE_VALUES,
   PRODUCT_PRICE_FIELD_VALUES,
   ROLE_VALUES,
@@ -142,6 +143,10 @@ describe('DB CHECK constraint kod ile senkron', () => {
       // migration üretilmezse fiyat değişikliği kayıtta 23514 ile düşer.
       ['product_price_changes_field_ck', PRODUCT_PRICE_FIELD_VALUES],
       ['product_price_changes_source_ck', PRODUCT_PRICE_CHANGE_SOURCE_VALUES],
+      // Ürün değişiklik geçmişi (T245): alan listesi fiyat alanlarını içermiyor;
+      // listeye eklenen bir alan migration'sız kalırsa ürün güncellemesi düşer.
+      ['product_changes_field_ck', PRODUCT_CHANGE_FIELD_VALUES],
+      ['product_changes_source_ck', PRODUCT_PRICE_CHANGE_SOURCE_VALUES],
     ]
     for (const [name, values] of expected) {
       const def = await constraintDefinition(name)

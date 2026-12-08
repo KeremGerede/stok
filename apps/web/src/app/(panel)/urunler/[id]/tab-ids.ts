@@ -1,5 +1,5 @@
 /** Ürün sayfasının sekmeleri, ekrandaki sırayla (T262). Sunucu ve istemci aynı listeyi kullanıyor. */
-export const TAB_IDS = ['bilgi', 'stok', 'depolar', 'gecmis', 'fiyat'] as const
+export const TAB_IDS = ['bilgi', 'stok', 'depolar', 'gecmis', 'degisiklik', 'fiyat'] as const
 export type TabId = (typeof TAB_IDS)[number]
 
 /**

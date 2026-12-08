@@ -55,10 +55,31 @@ test, lint 306 dosya 0 hata, drift temiz, tam E2E 77/77, T263 testleri 5/5, önc
 sonra 10/10). Geliştirme tamamlandı, CI doğrulandı, gözlem sürüyor: tek yeşil koşu kesin çözüm
 kanıtı değil, T266 açık; ayrıntı TODOS T266'da. T263 ve T264 ürün riskleri ve manuel kabul
 durumları değişmedi.
-**Yerel demo veritabanı (2026-12-08):** `stok` (`127.0.0.1:5433`) 21/22 migration'da (0000–0020
-uygulandı). Migration 0021 (T127, ters hareket) `development`'ta (`058f904`); yerel demo
-veritabanına ve canlıya uygulanmadı. Geri alma ekranı 0021 olmadan hareket yazamaz.
-Migration 0020 (`depots.archived_at`, T226) 2026-12-08'de `pnpm migrate` ile hatasız uygulandı;
+**Yerel demo veritabanı (2026-12-08):** `stok` (`127.0.0.1:5433`) 22/22 migration'da (0000–0021
+uygulandı). Migration 0021 (T127, ters hareket; `058f904`) 2026-12-08'de `pnpm migrate` ile hatasız
+uygulandı; canlı veritabanına uygulanmadı. Öncesinde `reverses_id` dolu satır 0, açık bağlantı 0.
+`pnpm db:backup` ile doğrulanmış yedek alındı: `C:\stok-yedek\stok-20261208-182032Z.dump`
+(1.215.046 bayt), SHA-256 `c8886bebf1a6802f7e90d9b7292b74ce127a1dec6aa2e6f422d6ed23ba9b4c51`.
+Yedek izole `stok_test_restore_demo_m0021` veritabanına geri yüklendi (`pg_restore` çıkış 0) ve
+tatbikat geçti: durum kaydında tek fark aynı iki CHECK kısıtının parantez yazımı. Mevcut veri
+korundu: migration öncesi ve sonrası bütün veri tablolarının özeti aynı; ürün 1.082 (1.042 + 40),
+stok hareketi 5.996, projeksiyon 267 satır, toplam stok 118.119 (104.539 + 13.580), defter ile
+projeksiyon uyuşmazlığı 0, negatif stok 0; RLS, politikalar ve yetkiler aynı. Fark yalnız 0021'in
+nesneleri: migration kaydı 21 → 22, kısıt 104 → 105 (`movements_reversal_ck`; `movements_reason_ck`
+genişledi), indeks 51 → 52 (`movements_reverses_uq`), `guard_movement_reversal()` ve
+`movements_reversal_guard`. Demo veritabanında depo yok; bütün stok "atanmamış" kovasında.
+İzole doğrulama: `reversal.test.ts` 49/49 (`stok_test_core`); geri yükleme kopyasında ROLLBACK'li
+tek işlemde koruma senaryoları 9/9 (geçerli ters hareket yazıldı, stok 5 → 6; ikinci geri alma,
+ters hareketin geri alınması, yanlış miktar, başka kiracı, yanlış sebep, nedensiz, fiyatlı ve
+bağsız ters sebep reddedildi). Kayıt farkı: 0021 o kopyaya `psql` ile elle uygulandı; kopyanın
+`drizzle.__drizzle_migrations` tablosu 21 kayıtta, şeması 22 seviyesinde (`pnpm migrate` bu kopyada
+0021'i yeniden dener). Salt okunur duman testi `c8e3f0c` geliştirme sunucusunda proje Playwright'ı
+ile 18/18 (giriş, 9 panel sayfası, Hareketler satırları, "Geri al" penceresinin önizlemesi ve
+onaysız kapanışı, ürün sayfasının üç sekmesi; konsol, sayfa ve 5xx hatası 0); test sonrası durum
+kaydı aynı, demo veritabanına stok hareketi yazılmadı. Sınanmayanlar: üretim derlemesi, ikinci
+kiracı (Demir Hırdavat), demo veritabanında gerçek geri alma kaydı. Kanıt:
+`C:\stok-yedek\migration-0021-oncesi-20261208` ve `migration-0021-sonrasi-20261208`.
+Önceki adım (2026-12-08): migration 0020 (`depots.archived_at`, T226) 2026-12-08'de `pnpm migrate` ile hatasız uygulandı;
 21 kaydın özeti depodaki dosyalarla eşleşiyor. Öncesinde `pnpm db:backup` ile doğrulanmış yedek
 alındı: `C:\stok-yedek\stok-20261208-120156Z.dump` (1.214.945 bayt), SHA-256
 `5f1538b90691c238a244867b9902481c3f1dba4df8353c108410750073bb2564`. Yedek izole
@@ -114,12 +135,20 @@ ayrıntı TODOS T226'da. Çift `h1` ayrı iş: T270.
 yönetici tek satırlı giriş/çıkışı ve tekil sayım farkını Hareketler ekranından geri alıyor; özgün
 satır değişmiyor, deftere bağlı ters satır ekleniyor; geri alınan çift faaliyet göstergelerinde
 sayılmıyor, stok hesaplarında kalıyor. Migration 0021 (`movements_reverses_uq`,
-`movements_reversal_ck`, `movements_reversal_guard`). `development`'ta `058f904`. CI #197 (çalışma
+`movements_reversal_ck`, `movements_reversal_guard`) yerel demo veritabanına uygulandı
+(2026-12-08), canlı veritabanına uygulanmadı. `development`'ta `058f904`. CI #197 (çalışma
 `48108013053`) ilk denemede üç işte yeşil: 1.757/1.757 test, tam E2E 96/96, T127 core 49/49 ve
 E2E 7/7, lint 325 dosya 0 hata, typecheck, derleme ve drift temiz; yerelde zaman aşımına uğrayan
 T207 testi CI'da geçti. Transfer ve depoya atamanın geri alınması ayrı dilim: T271. Dilim 1–3
 tamamlandı, manuel kabul bekliyor, T127 açık; kanıt ve sınırlar TODOS T127'de. T266 gözlemi
 sürüyor: önceden takılan test bu koşuda da geçti (4,5 s); bu kesin çözüm kanıtı değil, T266 açık.
+**Aktif iş (2026-12-08):** T245 ürün değişiklik geçmişi, Dilim 1–3 (`DAT-35`, `PRD-27` eki):
+fiyat dışındaki ürün alanları, ürün oluşturma ve barkod olayları `product_changes`'a yazılıyor;
+ürün sayfasında yalnız yöneticiye "Değişiklikler" sekmesi. Yerelde, COMMIT YOK. Migration 0022
+yalnız izole test veritabanlarında; yerel demo (`stok`, 22/22) ve canlı veritabanına uygulanmadı:
+kod yayınlanmadan önce 0022 uygulanmalı (ürün yazımı tabloya bağlı). Yerel kapılar: tam E2E
+100/100 (izole), core 1.131/1.132 (T207), lint proje dosyalarında 0 tanı, typecheck, derleme ve
+drift temiz. Manuel kabul bekliyor, T245 açık; kanıt ve sınırlar TODOS T245'te. Yan bulgu: T273.
 **Güvenlik (2026-12-08):** T268 kapandı: `unzipper` Zip Slip açığı (GHSA-2756-j7rr-9464, high;
 `exceljs` üzerinden) `exceljs>unzipper` 0.12.5 override ve derleme için `@aws-sdk/client-s3` yer
 tutucusuyla giderildi (`20c502e`; gerekçe ve kaldırma koşulu `SEC-15`). CI #193'te güvenlik kapısı

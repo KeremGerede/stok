@@ -21,8 +21,8 @@ güncellenir. Yeni tehdit yeni ID alır; ID yeniden kullanılmaz.
 - **Katman:** PostgreSQL (migration 0002), `packages/db/src/client.ts`.
 - **Test:** `packages/db/src/rls.test.ts` (okuma/yazma reddi, SET LOCAL sızıntısı, FORCE ve politika taraması).
 - **Açık:** FK'lar kiracı-bileşik değil, RI kontrolü RLS'i atlar (T153; ölçüldü 2026-11-27).
-  İstisnalar: `stock_movements.import_run_id` (DAT-25) ve `product_price_changes` (0017, DAT-29)
-  birleşik FK. Supabase'e özgü rol yetkileri doğrulanmadı (S15).
+  İstisnalar: `stock_movements.import_run_id` (DAT-25), `product_price_changes` (0017, DAT-29) ve
+  `product_changes` (0022, DAT-35) birleşik FK. Supabase'e özgü rol yetkileri doğrulanmadı (S15).
 
 ### S2 — IDOR: kimliği değiştirerek başkasının kaydına erişmek
 - **Koruma:** RLS başka kiracının satırını görünmez yapar; işlemler core'da
@@ -89,8 +89,13 @@ güncellenir. Yeni tehdit yeni ID alır; ID yeniden kullanılmaz.
   Yönetici kendini düşüremez, son aktif yönetici korunur. Çalışanın tek ürün
   yazma yetkisi kritik eşik (`product:setThreshold`, `PRD-25`): ayrı servis
   (`setProductThreshold`) yalnız `min_stock` kolonunu yazar, şema fazla alanı
-  reddeder (`strict`); `product:update` çalışana kapalı. Eşik değişikliğinin
-  kaydı yok (T245).
+  reddeder (`strict`); `product:update` çalışana kapalı. Eşik değişikliği
+  kullanıcı ve zamanla kaydediliyor (T245, `DAT-35`): `product_changes`
+  append-only, FORCE RLS ve `tenant_isolation`, `stok_app` satırı güncelleyemez
+  ve silemez, ürün ve kullanıcıya kiracıyla birleşik FK. Geçmişi yalnız yönetici
+  okur (`listProductChanges` → `product:readHistory`); çalışanda sorgu çalışmaz,
+  sekme ve veri HTML ve RSC yüküne girmez. Fiyat ve görsel adresi bu tabloya
+  yazılmaz (INV-10; alan ve biçim CHECK'leri).
 - **Katman:** `packages/core/src/authz.ts`, `users.ts`, `apps/web` sayfaları.
 - **Test:** `role-matrix.test.ts`, `route-authz.test.ts`, `users.test.ts`,
   `stock-levels.test.ts` (eşik izni: genel güncelleme reddi, fazla alan, kiracı),

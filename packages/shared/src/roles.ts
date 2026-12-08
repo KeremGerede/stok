@@ -56,6 +56,8 @@ export const PERMISSIONS = [
   'depot:manage',
   // T127: hatalı stok hareketini ters hareketle geri alma. Yalnız yönetici.
   'movement:reverse',
+  // T245: ürün değişiklik geçmişini okuma. Yalnız yönetici.
+  'product:readHistory',
 ] as const
 
 export type Permission = (typeof PERMISSIONS)[number]
@@ -84,6 +86,7 @@ const ADMIN_PERMISSIONS: PermissionSet = {
   'data:reset': true,
   'depot:manage': true,
   'movement:reverse': true,
+  'product:readHistory': true,
 }
 
 const STAFF_PERMISSIONS: PermissionSet = {
@@ -123,6 +126,9 @@ const STAFF_PERMISSIONS: PermissionSet = {
   // Geri alma başkasının kaydını da etkisizleştirir; kendi hatasını gizlemek
   // isteyen çalışan satışı geri alıp kasa açığı raporundan çıkarabilirdi.
   'movement:reverse': false,
+  // Geçmiş kimin neyi ne zaman değiştirdiğini gösterir (kullanıcı kararı K1):
+  // çalışan başka çalışanların ve yöneticinin işlemlerini izleyemesin.
+  'product:readHistory': false,
 }
 
 export const ROLE_PERMISSIONS = {

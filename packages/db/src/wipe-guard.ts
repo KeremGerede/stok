@@ -169,6 +169,7 @@ export const APP_TABLES: readonly string[] = [
   'import_runs',
   'locations',
   'product_barcodes',
+  'product_changes',
   'product_price_changes',
   'products',
   'stock_movements',

@@ -193,6 +193,14 @@ const MATRIX: MatrixRow[] = [
     staff: false,
     servis: 'reverseMovement, getReversalPreview',
   },
+  {
+    // T245 ile eklendi (DAT-35). Servis yolunun reddi product-changes.test.ts'te.
+    islem: 'Ürün değişiklik geçmişini gör',
+    permissions: ['product:readHistory'],
+    admin: true,
+    staff: false,
+    servis: 'listProductChanges',
+  },
 ]
 
 function expectForbidden(fn: () => void, permission: Permission) {
@@ -234,8 +242,8 @@ describe('T47 - matrisin satırları (plandaki 11 + PRD-14), tek boğazdan', () 
     },
   )
 
-  it('matris planın 11 satırını, tedarikçi (PRD-14), eşik (PRD-25), veri temizleme (T257), depo yönetimi (T226) ve geri alma (T127) satırlarını kapsıyor', () => {
-    expect(MATRIX).toHaveLength(16)
+  it('matris planın 11 satırını, tedarikçi (PRD-14), eşik (PRD-25), veri temizleme (T257), depo yönetimi (T226), geri alma (T127) ve değişiklik geçmişi (T245) satırlarını kapsıyor', () => {
+    expect(MATRIX).toHaveLength(17)
   })
 
   it('her yetki en az bir matris satırında geçiyor', () => {

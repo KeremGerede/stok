@@ -11,6 +11,10 @@ import {
   multiplierCheckConstraint,
   priceOverrideReasonsCheckConstraint,
   priceSourcesCheckConstraint,
+  productChangeBarcodeKindCheckConstraint,
+  productChangeFieldCheckConstraint,
+  productChangeRefCheckConstraint,
+  productChangeShapeCheckConstraint,
   productPriceChangeSourceCheckConstraint,
   productPriceFieldCheckConstraint,
   reasonsCheckConstraint,
@@ -337,6 +341,92 @@ export const productPriceChanges = pgTable(
     check('product_price_changes_distinct_ck', sql`old_price IS DISTINCT FROM new_price`),
     check('product_price_changes_old_price_ck', sql`old_price IS NULL OR old_price >= 0`),
     check('product_price_changes_new_price_ck', sql`new_price IS NULL OR new_price >= 0`),
+  ],
+)
+
+/**
+ * ============================================================================
+ * ÜRÜN DEĞİŞİKLİK GEÇMİŞİ (T245, DAT-35)
+ *
+ * Fiyat DIŞINDAKİ ürün alanlarının kim tarafından, ne zaman, hangi akıştan
+ * değiştirildiği; ayrıca ürünün oluşturulması ve barkod ekleme / kaldırma
+ * olayları. Fiyat `product_price_changes`'ta kalıyor: okuması ayrı yetki
+ * (`price:read`, INV-10) ve bu tablonun alan CHECK'i fiyat alanını reddediyor.
+ *
+ * Satırı, ürünü değiştiren transaction'ın İÇİNDE `packages/core/src/products.ts`
+ * yazıyor. Tetikleyici seçilmedi: kullanıcı ve kaynak (form / dosya) veritabanı
+ * oturumunda yok, yalnız kiracı var; ikisini oturum değişkeniyle taşımak yeni
+ * bir güven sınırı olurdu (`stok_app` her `app.*` ayarını kendisi kurabiliyor).
+ *
+ * APPEND-ONLY: `stok_app`'ten UPDATE/DELETE geri alınmış (migration 0022). Tek
+ * silme yolu işletme verisi temizliği (`tenant_reset_data`, DAT-30). Geçmiş
+ * geriye dönük DOLDURULMAZ: bu tablodan önceki değişiklikler bilinmiyor.
+ *
+ * `change_id`: bir yazma işleminin bütün satırları aynı kimliği taşıyor (formda
+ * birlikte değişen üç alan = üç satır, tek işlem). Ekran işlemi gösteriyor ve
+ * "son 50" işlem sayıyor; satır sayılsaydı bir işlem ortasından bölünürdü.
+ * ============================================================================
+ */
+export const productChanges = pgTable(
+  'product_changes',
+  {
+    id: pk(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    productId: uuid('product_id').notNull(),
+    changeId: uuid('change_id').notNull(),
+    field: text('field').notNull(),
+    /**
+     * Değişiklik ANINDAKİ okunabilir değer (ad, kod, miktar metni). Konumun adı
+     * sonradan değişse ya da konum silinse de satır o gün ne yazıyorsa onu
+     * gösterir. Miktar veritabanının `numeric` metni (INV-8).
+     */
+    oldValue: text('old_value'),
+    newValue: text('new_value'),
+    /** Yalnız konum satırında: konum kimliği. Karşılaştırma bununla, gösterim değerle. */
+    oldRef: uuid('old_ref'),
+    newRef: uuid('new_ref'),
+    /** Yalnız barkod olaylarında: tekli / koli (o andaki tür). */
+    barcodeKind: text('barcode_kind'),
+    source: text('source').notNull(),
+    importRunId: uuid('import_run_id'),
+    changedBy: uuid('changed_by').notNull(),
+    // `clock_timestamp()`: gerekçe `product_price_changes.changed_at`'te.
+    changedAt: timestamp('changed_at', { withTimezone: true })
+      .notNull()
+      .default(sql`clock_timestamp()`),
+  },
+  (t) => [
+    index('product_changes_product_idx').on(t.tenantId, t.productId, t.changedAt.desc()),
+    // Kiracıyla BİRLEŞİK FK'ler: basit FK başka kiracının ürününü, kullanıcısını
+    // ya da aktarım kaydını kabul ederdi (FK denetimi RLS'i atlıyor).
+    foreignKey({
+      name: 'product_changes_product_fk',
+      columns: [t.tenantId, t.productId],
+      foreignColumns: [products.tenantId, products.id],
+    }),
+    foreignKey({
+      name: 'product_changes_changed_by_fk',
+      columns: [t.tenantId, t.changedBy],
+      foreignColumns: [users.tenantId, users.id],
+    }),
+    foreignKey({
+      name: 'product_changes_import_run_fk',
+      columns: [t.tenantId, t.importRunId],
+      foreignColumns: [importRuns.tenantId, importRuns.id],
+    }),
+    // FK'nin silme denetimi için; olmasaydı silinen her aktarım kaydında bütün
+    // geçmiş taranırdı. Kısmi: form değişiklikleri aktarıma bağlı değil.
+    index('product_changes_import_run_idx')
+      .on(t.tenantId, t.importRunId)
+      .where(sql`import_run_id IS NOT NULL`),
+    check('product_changes_import_run_ck', sql`import_run_id IS NULL OR source <> 'FORM'`),
+    check('product_changes_field_ck', sql.raw(productChangeFieldCheckConstraint('field'))),
+    check('product_changes_source_ck', sql.raw(productPriceChangeSourceCheckConstraint('source'))),
+    check('product_changes_shape_ck', sql.raw(productChangeShapeCheckConstraint())),
+    check('product_changes_ref_ck', sql.raw(productChangeRefCheckConstraint())),
+    check('product_changes_barcode_kind_ck', sql.raw(productChangeBarcodeKindCheckConstraint())),
   ],
 )
 

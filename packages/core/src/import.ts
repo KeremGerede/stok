@@ -1376,7 +1376,7 @@ async function attachOrExplain(
 async function attachIfMissing(
   actor: Actor,
   row: PreviewRow,
-  options: ImportOptions,
+  options: ApplyRowOptions,
 ): Promise<void> {
   const current = await listBarcodes(actor, row.productId!, options)
   if (current.some((b) => b.barcode === row.data!.barcode && b.archivedAt === null)) return
@@ -1391,7 +1391,12 @@ async function attachIfMissing(
         ? { qtyMultiplier: row.data!.qtyMultiplier }
         : {}),
     },
-    options,
+    // Değişiklik geçmişinde (T245) kaynak ve aktarım kaydı, ürün adımıyla aynı.
+    {
+      db: options.db,
+      priceChangeSource: options.priceChangeSource ?? ('PRODUCT_IMPORT' as const),
+      ...(options.importRunId ? { priceChangeImportRunId: options.importRunId } : {}),
+    },
   )
 }
 

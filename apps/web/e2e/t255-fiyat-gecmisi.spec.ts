@@ -21,7 +21,8 @@ import { okuVeOnizle } from './aktarim-adimlari'
 const YONETICI = { email: 'admin@yilmaz.example', parola: 'admin123' }
 const CALISAN = { email: 'ahmet@yilmazkirtasiye.example', parola: 'calisan123' }
 const ek = () => `${Date.now().toString().slice(-6)}${Math.floor(Math.random() * 90 + 10)}`
-const SEKMELER = ['Ürün Bilgileri', 'Stok', 'Depolar', 'Geçmiş', 'Fiyat Geçmişi']
+// "Değişiklikler" T245 ile geldi; Fiyat Geçmişi yine en sağda.
+const SEKMELER = ['Ürün Bilgileri', 'Stok', 'Depolar', 'Geçmiş', 'Değişiklikler', 'Fiyat Geçmişi']
 
 async function girisYap(page: Page, hesap: { email: string; parola: string }) {
   await page.goto('/giris')

@@ -1,4 +1,5 @@
 export * from './prices'
+export * from './product-changes'
 export * from './reasons'
 export * from './roles'
 export * from './units'

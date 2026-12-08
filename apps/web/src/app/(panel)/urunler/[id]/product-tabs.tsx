@@ -22,6 +22,7 @@ const LABELS: Record<TabId, string> = {
   stok: 'Stok',
   depolar: 'Depolar',
   gecmis: 'Geçmiş',
+  degisiklik: 'Değişiklikler',
   fiyat: 'Fiyat Geçmişi',
 }
 
@@ -30,6 +31,7 @@ const ICONS: Record<TabId, ReactNode> = {
   stok: <path d="M12 3 3 7.5 12 12l9-4.5L12 3ZM3 12l9 4.5 9-4.5M3 16.5 12 21l9-4.5" />,
   depolar: <path d="M3 21V9l9-6 9 6v12M7 21v-7h10v7M7 17h10" />,
   gecmis: <path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2" />,
+  degisiklik: <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5Z" />,
   fiyat: <path d="M3 3v18h18M7 15l4-4 3 3 5-6" />,
 }
 

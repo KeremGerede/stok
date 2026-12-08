@@ -20,6 +20,7 @@ import {
   listDepots,
   listLocations,
   listMovements,
+  listProductChanges,
   listProductOffers,
   listProductPriceChanges,
   restoreProduct,
@@ -48,6 +49,7 @@ import {
 } from '@/server/form'
 import { currentActor } from '@/server/session'
 import { type AssignDepot, AssignForm } from './assign-form'
+import { ChangesList } from './changes-list'
 import { HistoryTable } from './history-table'
 import { PriceHistoryTable } from './price-history-table'
 import { ProductTabs } from './product-tabs'
@@ -60,6 +62,9 @@ const HISTORY_LIMIT = 20
 
 /** Fiyat Geçmişi sekmesindeki satır sayısı (T255); sayfalama yok. */
 const PRICE_HISTORY_LIMIT = 50
+
+/** Değişiklikler sekmesindeki İŞLEM sayısı (T245); sayfalama yok. */
+const CHANGE_HISTORY_LIMIT = 50
 
 /**
  * ============================================================================
@@ -127,7 +132,7 @@ export default async function ProductPage({
   const canSetThreshold =
     !canEdit && actorCan(actor, 'product:setThreshold') && !product.archivedAt
   // Depo kullanmayan işletmede `null`: Depolar sekmesi boş durumu gösteriyor (T219).
-  const [locations, depotStock, offers, history, priceChanges] = await Promise.all([
+  const [locations, depotStock, offers, history, priceChanges, changes] = await Promise.all([
     canEdit ? listLocations(actor, { db }) : [],
     getProductDepotStock(actor, product.productId, { db }),
     // Tedarikçi fiyatı alış fiyatı niteliğinde (INV-10, T200): çalışan için
@@ -138,6 +143,12 @@ export default async function ProductPage({
     // Fiyat geçmişi alış fiyatı taşıyor (INV-10, T255): `price:read` yoksa
     // sorgu HİÇ çalışmıyor ve `null` kalıyor; panel de sekme de basılmıyor.
     canSeePrices ? listProductPriceChanges(actor, product.productId, { db, limit: PRICE_HISTORY_LIMIT }) : null,
+    // Değişiklik geçmişi kimin neyi ne zaman değiştirdiğini gösteriyor (T245, K1):
+    // `product:readHistory` yoksa sorgu HİÇ çalışmıyor ve `null` kalıyor; panel
+    // de sekme de basılmıyor, HTML ve RSC yüküne veri girmiyor.
+    actorCan(actor, 'product:readHistory')
+      ? listProductChanges(actor, product.productId, { db, limit: CHANGE_HISTORY_LIMIT })
+      : null,
   ])
   const tenantDepots = depotStock ? await listDepots(actor, { db }) : []
   const activeBarcodes = product.barcodes.filter((b) => b.archivedAt === null)
@@ -706,14 +717,46 @@ export default async function ProductPage({
       )}
     </section>
   ) : undefined
-  const visibleTabs = TAB_IDS.filter((t) => t !== 'fiyat' || pricePanel !== undefined)
+
+  // DEĞİŞİKLİKLER (T245): yalnız `product:readHistory`. `changes` yetkisiz
+  // kullanıcı için `null`; panel `undefined` kalıyor ve sekme hiç basılmıyor.
+  const changesPanel = changes ? (
+    <section aria-label="Değişiklikler" className="rounded-card border border-line bg-surface shadow-card">
+      <div className="border-b border-line px-4 py-3">
+        <h2 className="font-semibold">Değişiklikler</h2>
+        <p className="mt-1 text-sm text-ink-2">
+          Ürün bilgilerinde, arşiv durumunda ve barkodlarda yapılan değişiklikler.
+          {canSeePrices ? ' Fiyat değişiklikleri “Fiyat Geçmişi” sekmesinde.' : ''}
+        </p>
+      </div>
+      {changes.length === 0 ? (
+        <p className="px-4 py-3 text-sm text-ink-2">
+          Bu ürünün kayıtlı değişikliği yok. Değişiklikler, kayıt altına alınmaya başlandığı
+          tarihten sonra burada görünür.
+        </p>
+      ) : (
+        <>
+          <ChangesList groups={changes} />
+          {changes.length >= CHANGE_HISTORY_LIMIT ? (
+            <p className="border-t border-line px-4 py-3 text-sm text-ink-2">
+              Son {CHANGE_HISTORY_LIMIT} işlem gösteriliyor.
+            </p>
+          ) : null}
+        </>
+      )}
+    </section>
+  ) : undefined
+  const visibleTabs = TAB_IDS.filter(
+    (t) => (t !== 'fiyat' || pricePanel !== undefined) && (t !== 'degisiklik' || changesPanel !== undefined),
+  )
 
   const outOfStock = isOutOfStock(product.qty)
   return (
     <>
       <h2 className="mb-4 font-display text-lg font-semibold">Ürün</h2>
       <div className="mb-4 flex flex-wrap items-baseline gap-3">
-        <h1 className="text-xl font-semibold">{product.name}</h1>
+        {/* Boşluksuz uzun ad (200 karaktere kadar) dar ekranda bütün sayfayı yatay taşırıyordu (T245). */}
+        <h1 className="min-w-0 break-words text-xl font-semibold">{product.name}</h1>
         <span className="tabular text-sm text-ink-3">{product.sku}</span>
         <Link href="/stok" className="text-sm text-ink-2 underline">
           Stok tablosuna dön
@@ -783,7 +826,14 @@ export default async function ProductPage({
 
       <ProductTabs
         initial={toTabId(query.sekme, visibleTabs)}
-        panels={{ bilgi: infoPanel, stok: stockPanel, depolar: depotsPanel, gecmis: historyPanel, fiyat: pricePanel }}
+        panels={{
+          bilgi: infoPanel,
+          stok: stockPanel,
+          depolar: depotsPanel,
+          gecmis: historyPanel,
+          degisiklik: changesPanel,
+          fiyat: pricePanel,
+        }}
       />
     </>
   )

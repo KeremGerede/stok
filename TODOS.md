@@ -7,7 +7,7 @@ Gerçek iş listesi. **Güncel durum burada değil** (→ `CURRENT_STATE.md`),
 **Kurallar**
 
 - ID `T<n>`. Arşivdeki görevler numaralarını korur. Yeni görev en büyük
-  numaradan devam eder — **sıradaki boş numara: T273**. Numara yeniden
+  numaradan devam eder — **sıradaki boş numara: T274**. Numara yeniden
   kullanılmaz.
 - Biçim: `- [ ] **T<n> (P0–P3)** - <alan> - **Başlık**`. Altında kısa
   **Neden / Kanıt / Bağlı / Doğrula / Kaynak** satırları.
@@ -389,7 +389,14 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - Doğrula: ters hareket sonrası invariant ve kasa açığı raporu testleri.
   - Durum (2026-12-08): Dilim 1–3 tamamlandı (kurallar `DAT-32`, `DAT-33`, `DAT-34`).
     `development`'ta `058f904`, CI #197 yeşil; manuel kabul bekliyor, T127 açık. Migration 0021
-    yalnız izole veritabanlarında ve CI'da uygulandı; yerel demo ve canlı 0021'siz.
+    yerel demo veritabanına uygulandı (2026-12-08, 22/22); canlı veritabanına uygulanmadı.
+    - Yerel demo migration 0021 (2026-12-08): yedek `C:\stok-yedek\stok-20261208-182032Z.dump`
+      (SHA-256 `c8886beb…4c51`), izole `stok_test_restore_demo_m0021`'e geri yükleme tatbikatı geçti.
+      Veri özetleri öncesiyle aynı (5.996 hareket, 1.082 ürün, defter ile projeksiyon uyuşmazlığı 0);
+      fark yalnız 0021'in nesneleri. Demo veritabanında depo yok. İzole doğrulama: `reversal.test.ts`
+      49/49, geri yükleme kopyasında koruma senaryoları 9/9 (ROLLBACK'li). Demoda salt okunur duman
+      testi 18/18; demoya stok hareketi yazılmadı. Kopyada 0021 elle uygulandı: migration tablosu
+      21 kayıtta, şema 22 seviyesinde. Ayrıntı ve kanıt yolu CURRENT_STATE "Yerel demo veritabanı".
     - Dilim 1 (çekirdek): `reverseMovement` üçüncü yazma kapısı, `getReversalPreview`,
       `movement:reverse` (yalnız yönetici), `REVERSAL_IN` / `REVERSAL_OUT`, migration 0021 (kısmi
       tekil indeks, CHECK, INSERT tetikleyicisi).
@@ -1887,6 +1894,45 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - Bağlı: T244 (K3: kayıt tutulmasın kararı), `PRD-25`.
   - Doğrula: değişiklik kaydı eklenirse çalışan eşik değişikliği kullanıcı ve zamanla görünmeli.
   - Kaynak: T244 PLAN v3, K3 kararı, 2026-11-06.
+  - **Durum (2026-12-08): Dilim 1–3 uygulandı, commit yok; manuel kabul bekliyor, görev AÇIK.**
+    Karar `DAT-35`, sekme `PRD-27` T245 eki, güvenlik S6. Kullanıcı kararları K1–K6 (PLAN onayı).
+    - Kapsam: `product_changes` (migration 0022); stok kodu, ad, birim, kategori, marka, kritik
+      eşik, konum, görsel ve arşiv durumu değişiklikleri; "Ürün oluşturuldu", barkod ekleme ve
+      kaldırma olayları; kaynak (form, Mal Kabul, Envanteri Güncelle) ve aktarım kaydı bağlantısı.
+      Ürün sayfasında "Değişiklikler" sekmesi (Geçmiş ile Fiyat Geçmişi arasında), yalnız
+      `product:readHistory` (yönetici), son 50 işlem.
+    - Kanıt (yerel): `product-changes.test.ts` 32/32, shared 113/113, db 327/327, web 222/222;
+      tam `pnpm test` core 1.131/1.132 (tek kırmızı T207; ilk koşuda ayrıca T273). Tam E2E izole
+      `stok_test_e2e_t245b`'de 100/100 (T245 4/4, T255 3/3). Lint proje dosyalarında 0 tanı
+      (T206 sürüyor), typecheck, derleme, drift "No schema changes", `git diff --check` temiz.
+      Denetim: üretim 2, genel 3 orta; yüksek/kritik 0 (T269; kilit dosyası değişmedi).
+    - `dogrula` (9 mutasyon, hepsi kırmızı, dosyalar SHA-1 ile geri kondu): RLS politikası,
+      UPDATE/DELETE yasağı, servis yetkisi, rol matrisi, sayfa + servis yetkisi (E2E), değişmeyen
+      alan süzgeci, fiyat alanı CHECK'i, transaction bütünlüğü, `tenant_reset_data` kapsamı.
+    - Migration 0022 iki dolu izole kopyada (`stok_test_mig_t245a`, `_t245b`; kaynak 0021
+      seviyesi): veri özetleri, eski tabloların RLS, yetki, indeks, kısıt ve sütunları aynı; yeni
+      tablo boş; korumalar yerinde. Yerel demo ve canlı veritabanına UYGULANMADI.
+    - Performans (2.000 satır, Mal Kabul, tek koşu, aynı şema): yeni ürün 78,0 → 86,3 sn (+%10,6;
+      4.000 geçmiş satırı), güncelleme 99,3 → 112,5 sn (+%13,3; 2.000 geçmiş satırı).
+    - Sınırlar: geriye dönük geçmiş yok; geri alma ve Excel dökümü yok; kategori ve marka düz
+      metin (kimlik yok); 50 işlemden eskisi ekranda görünmüyor; TEKNIK_SARTNAME kaydı
+      açılmadı (K6: yeni şartname dosyası beklenecek). Görev dışı düzeltme: ürün sayfası
+      başlığındaki uzun ad 375 px'te sayfayı taşırıyordu (`h1` satır kırıyor).
+
+- [ ] **T273 (P3)** - ci - **`cron.test.ts` "bütün tenant listesi" testleri tam koşuda 13–26 sn sürüyor; 30 sn sınırına bir kez takıldı**
+  - Neden: dört test paylaşılan test veritabanındaki BÜTÜN kiracıları dolaşıyor. Süre, o anda
+    başka test dosyalarının açtığı kiracılara ve yüke bağlı; tek başına 0,4–0,9 sn. Sınıra yakın
+    süre, yerelde ya da CI'da ilgisiz bir değişiklikte kırmızı üretebilir.
+  - Kanıt: 2026-12-08, T245 BUILD. Tam `pnpm test`: "deneme hakkı bitince tur BAŞARISIZ dönüyor"
+    30.021 ms'de zaman aşımı; hemen sonraki tam çekirdek koşusunda aynı test 26.486 ms'de geçti
+    (öteki üç test 14,8–16,2 sn). T245 kodundan DEĞİL: aynı 13 dosyalık alt kümede HEAD
+    çekirdeğiyle (`products.ts` ve `import.ts` HEAD) 13,4–26,2 sn, çalışma ağacıyla 0,7–1,4 sn;
+    yeni test dosyası çıkarılınca da 14,2–25,5 sn. T127 koşusunda (2026-12-08 18:44) 0,35–0,94 sn.
+    Kök neden doğrulanmadı (tahmini: turun, ağır dosyaların kiracılarıyla aynı ana denk gelmesi).
+  - Bağlı: T207 (aynı sınıf: yerel 30 sn sınırı), T240.
+  - Doğrula: yavaş koşuda kiracı başına süre ölçülür; test yalnız kendi kiracılarını dolaşacak
+    biçimde daraltılabiliyorsa tam koşuda süre 2 sn altında kalmalı.
+  - Kaynak: T245 BUILD genel kapıları, 2026-12-08.
 
 - [ ] **T240 (P3)** - ci - **`db-reset.test.ts` dry-run senaryoları yük altında bir kez kırmızı yandı; nedeni bilinmiyor**
   - Neden: yerel kapıda iki "dry-run reddeder ve kesinti yapmaz" senaryosu (large object; demo
