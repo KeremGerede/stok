@@ -68,13 +68,18 @@ test('depo açılıyor, yeniden adlandırılıyor, arşivleniyor ve etkinleştir
   const ilkAd = `Yönetim ${n}`
   const stoklu = `Ana Depo ${n}`
   const bos = `Boş Depo ${n}`
+  const ikinci = `İkinci Depo ${n}`
   const kod = `DYN-${n}`
   await girisYap(page, YONETICI)
 
   // Menüden gidiliyor.
   await page.getByRole('link', { name: 'Depolar', exact: true }).first().click()
   await page.waitForURL('**/depolar')
-  await expect(page.getByRole('heading', { name: 'Depolar', level: 1 })).toBeVisible()
+  // Başlık İÇERİK alanında aranıyor: üst şerit de menü etiketinden "Depolar"
+  // başlığı basıyor. Alan verilmezse seçici, içerik gelmeden bakınca şeridin
+  // başlığıyla yeşil yanıyor, içerik gelince iki başlığa uyup kırılıyordu (CI #193).
+  await expect(page.locator('#icerik').getByRole('heading', { name: 'Depolar', level: 1 })).toBeVisible()
+  await expect(aktifler(page)).toBeVisible()
 
   // Açma: ad kırpılıp boşlukları teklenerek kaydediliyor.
   await depoAc(page, `  ${ilkAd.replace(' ', '   ')} `)
@@ -95,6 +100,12 @@ test('depo açılıyor, yeniden adlandırılıyor, arşivleniyor ve etkinleştir
 
   await depoAc(page, bos)
   await expect(satir(page, bos)).toBeVisible()
+  // Yeni ürün formu depo seçim kutusunu yalnız BİRDEN ÇOK aktif depo varken
+  // gösteriyor. Bu depo olmasaydı aşağıdaki seçim listesi kontrolü, işletmede
+  // başka testlerin açtığı depolara yaslanırdı: dosya tek başına taze
+  // veritabanında koşunca tek aktif depo kalıyor ve kutu hiç basılmıyordu.
+  await depoAc(page, ikinci)
+  await expect(satir(page, ikinci)).toBeVisible()
 
   // Elle açılan depo dosya aktarımında TANINIYOR: aynı adla ikincisi açılmıyor.
   let onizleme = await envanterOnizle(page, [`${kod};Depo Yönetim Ürünü;${stoklu.toLocaleLowerCase('tr-TR')};7;AD`])
@@ -128,6 +139,7 @@ test('depo açılıyor, yeniden adlandırılıyor, arşivleniyor ve etkinleştir
   await page.goto('/urunler/yeni')
   const depoSecimi = page.locator('select[name="depo"]')
   await expect(depoSecimi.locator('option', { hasText: stoklu })).toHaveCount(1)
+  await expect(depoSecimi.locator('option', { hasText: ikinci })).toHaveCount(1)
   await expect(depoSecimi.locator('option', { hasText: bos })).toHaveCount(0)
 
   // Arşivli deponun adı aynı adla yeniden açılamıyor; hata etkinleştirmeyi söylüyor.
@@ -152,6 +164,9 @@ test('depo açılıyor, yeniden adlandırılıyor, arşivleniyor ve etkinleştir
   await satir(page, bos).getByText('Arşivle', { exact: true }).click()
   await satir(page, bos).getByRole('button', { name: 'Evet, arşivle' }).click()
   await expect(arsivSatiri).toBeVisible()
+  await satir(page, ikinci).getByText('Arşivle', { exact: true }).click()
+  await satir(page, ikinci).getByRole('button', { name: 'Evet, arşivle' }).click()
+  await expect(arsivliler(page).locator(`li[data-depot="${ikinci}"]`)).toBeVisible()
 })
 
 test('çalışan Depolar menüsünü görmüyor; adresi yazınca panele dönüyor', async ({ page }) => {

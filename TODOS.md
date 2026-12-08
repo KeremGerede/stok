@@ -7,7 +7,7 @@ Gerçek iş listesi. **Güncel durum burada değil** (→ `CURRENT_STATE.md`),
 **Kurallar**
 
 - ID `T<n>`. Arşivdeki görevler numaralarını korur. Yeni görev en büyük
-  numaradan devam eder — **sıradaki boş numara: T270**. Numara yeniden
+  numaradan devam eder — **sıradaki boş numara: T271**. Numara yeniden
   kullanılmaz.
 - Biçim: `- [ ] **T<n> (P0–P3)** - <alan> - **Başlık**`. Altında kısa
   **Neden / Kanıt / Bağlı / Doğrula / Kaynak** satırları.
@@ -2018,6 +2018,22 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     reddedildi, sonuç üretmedi.
   - Durum (2026-12-07): geliştirme `development`'ta, CI yeşil. `main`'de ve canlıda yok. Manuel
     kabul bekliyor, T229 açık.
+- [ ] **T270 (P3)** - web - **Panel sayfalarında iki `h1` var: üst şerit başlığı ve sayfanın kendi başlığı**
+  - Neden: üst şerit her panel sayfasında bir `h1` basıyor (`PageHeading`: menü etiketi, yoksa
+    yedek metin ya da "Stok Takip"). Dokuz sayfa içerikte ikinci bir `h1` basıyor. Sayfa başına
+    iki `h1`, ekran okuyucuda başlık hiyerarşisini belirsizleştirir (hangisi sayfanın başlığı).
+    Depolar ve Kullanıcılar'da iki başlık aynı metni taşıyor; görsel olarak da tekrar.
+  - Kanıt: `apps/web/src/components/panel-nav.tsx` (`PageHeading`); içerik `h1`'leri
+    `(panel)/depolar`, `kullanicilar`, `hareket`, `saglik`, `tedarikciler`, `tedarikciler/[id]`,
+    `urunler/aktar`, `urunler/yeni`, `urunler/[id]` `page.tsx`. CI #193'te `t226-depo-yonetimi`
+    testi bu yüzden iki öğeye uyan seçiciyle kırıldı (test düzeltildi, sayfa değişmedi).
+    Erişilebilirlik aracıyla ölçülmedi; kod incelemesi.
+  - Bağlı: T226 (Depolar sayfası aynı kalıbı izledi; Kullanıcılar T226'dan önce de böyleydi).
+    Karar gerekir: içerik başlıkları `h2` mi olur, üst şerit başlığı mı `h1` olmaktan çıkar, aynı
+    metinli içerik başlığı kalkar mı.
+  - Doğrula: her panel sayfasında tek `h1`; başlık seviyeleri atlamıyor; başlığa rolle bakan E2E
+    seçicileri (`getByRole('heading', …)`) güncel.
+  - Kaynak: CI #193 incelemesi ve T226 E2E düzeltmesi, 2026-12-08.
 - [ ] **T269 (P3)** - güvenlik - **`glob` orta seviye bulgusu (GHSA-c6wh-w8c3-cv3g) incelenmedi; `exceljs` akışlı okuyucusu `unzipper` 0.12.5 ile sınanmadı**
   - Neden: `pnpm audit --prod` orta seviye `glob` bulgusu veriyor (≤ 14.0.5; `ignore` deseninin
     atlanması). Kurulu sürüm `glob@7.2.3`, yol `packages/core > exceljs > archiver >
