@@ -155,6 +155,20 @@ export const NAV: NavItem[] = [
     ),
   },
   {
+    // Depo yönetimi (T226) yalnız yönetici: `depot:manage`. Alt çubukta yok;
+    // depo açmak ve arşivlemek günlük depo işi değil, kurulum işi.
+    href: '/depolar',
+    label: 'Depolar',
+    adminOnly: true,
+    primary: false,
+    icon: (
+      <Icon>
+        <path d="M3 10l9-6 9 6v10H3z" />
+        <path d="M8 20v-6h8v6" />
+      </Icon>
+    ),
+  },
+  {
     // Raporlar YÖNETİCİ İŞİ: Excel indirme yetkisi (export:excel) çalışanda
     // yok. Menüde göstermek, tıklayınca "yetkiniz yok" diyen bir satır
     // koymak olurdu.

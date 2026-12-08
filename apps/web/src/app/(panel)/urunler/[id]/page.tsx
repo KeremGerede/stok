@@ -574,6 +574,7 @@ export default async function ProductPage({
                   <tr key={d.depotId} className="border-b border-line">
                     <th scope="row" className="px-4 py-2 text-left font-normal">
                       {d.name}
+                      {d.archived ? <span className="ml-2 text-xs text-ink-2">(arşivli)</span> : null}
                     </th>
                     <td className="tabular px-4 py-2 text-right">{formatQty(d.qty, unit)}</td>
                   </tr>

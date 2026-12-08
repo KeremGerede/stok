@@ -897,6 +897,10 @@ export async function getProduct(
 /**
  * İşletmenin depoları, ada göre (T220, hareket formundaki depo seçimi). Depo
  * yoksa boş: form bugünkü gibi depo sormuyor.
+ *
+ * Yalnız AKTİF depolar (T226): bütün seçim listeleri (hareket, yeni ürün, atama,
+ * transfer) buradan besleniyor. Arşivli depo listede kalsaydı kullanıcı seçer,
+ * yazma kapısı reddederdi. Yönetim ekranının tam listesi `listManagedDepots`.
  */
 export async function listDepots(
   actor: Actor,
@@ -909,7 +913,7 @@ export async function listDepots(
       tx
         .select({ id: depots.id, name: depots.name })
         .from(depots)
-        .where(eq(depots.tenantId, actor.tenantId))
+        .where(and(eq(depots.tenantId, actor.tenantId), isNull(depots.archivedAt)))
         .orderBy(asc(depots.name)),
     options.db,
   )
@@ -917,7 +921,7 @@ export async function listDepots(
 
 export interface ProductDepotStock {
   /** Ürünün hareket gördüğü depolar, ada göre; miktar 0 olan da (sayımla sıfırlanmış) dahil. */
-  depots: { depotId: string; name: string; qty: number }[]
+  depots: { depotId: string; name: string; qty: number; archived: boolean }[]
   /** Deposu bilinmeyen eski stok (`depot_id` boş hareketler); depo kullanılmadan önce girilmiş. */
   unassigned: number
   /** Depolar + atanmamış = `current_stock` (INV-1, DAT-21). */
@@ -953,12 +957,15 @@ export async function getProductDepotStock(
         .select({
           depotId: stockMovements.depotId,
           name: depots.name,
+          // Arşivli depo geçmişiyle birlikte dağılımda kalıyor (T226): gizlenseydi
+          // ürünün o depodaki eski hareketleri hiçbir satırda görünmezdi.
+          archivedAt: depots.archivedAt,
           qty: sql<string>`COALESCE(SUM(${stockMovements.delta}), 0)::text`,
         })
         .from(stockMovements)
         .leftJoin(depots, and(eq(depots.id, stockMovements.depotId), eq(depots.tenantId, actor.tenantId)))
         .where(and(eq(stockMovements.tenantId, actor.tenantId), eq(stockMovements.productId, productId)))
-        .groupBy(stockMovements.depotId, depots.name)
+        .groupBy(stockMovements.depotId, depots.name, depots.archivedAt)
         .orderBy(asc(depots.name))
 
       let unassigned = 0n
@@ -968,7 +975,7 @@ export async function getProductDepotStock(
         const qty = parseScaled(r.qty)
         total += qty
         if (r.depotId === null) unassigned += qty
-        else list.push({ depotId: r.depotId, name: r.name ?? '', qty: scaledToNumber(qty) })
+        else list.push({ depotId: r.depotId, name: r.name ?? '', qty: scaledToNumber(qty), archived: r.archivedAt !== null })
       }
       return { depots: list, unassigned: scaledToNumber(unassigned), total: scaledToNumber(total) }
     },

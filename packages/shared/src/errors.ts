@@ -113,6 +113,40 @@ export const ERROR_CODES = {
         ? 'Bu işletmede depo var; stok düzeltmesi için depo seçilmeli'
         : 'Bu işletmede birden fazla depo var; hareket için depo seçilmeli',
   },
+  // T226 — depo yönetimi. Depo silinmiyor, arşivleniyor; adlar arşivliler dahil tekil.
+  DEPOT_ARCHIVED: {
+    http: 409,
+    retryable: false,
+    tr: (d) => `"${d.name ?? 'Depo'}" deposu arşivde; bu depoya stok hareketi yazılamaz`,
+  },
+  DEPOT_NAME_INVALID: {
+    http: 400,
+    retryable: false,
+    tr: (d) => (typeof d.reason === 'string' ? d.reason : 'Depo adı geçersiz'),
+  },
+  DEPOT_NAME_TAKEN: {
+    http: 409,
+    retryable: false,
+    // `String(...)`: form hataları adres çubuğunda taşınıyor ve ayrıntı metne dönüyor;
+    // yalnız `=== true` sınansaydı ekranda arşiv bilgisi kaybolurdu.
+    tr: (d) =>
+      String(d.archived) === 'true'
+        ?`"${d.name ?? ''}" adında arşivlenmiş bir depo var. Yeni depo açmak yerine onu yeniden etkinleştirin`
+        : `"${d.name ?? ''}" adında bir depo zaten var`,
+  },
+  DEPOT_HAS_STOCK: {
+    http: 409,
+    retryable: false,
+    // Arşivli depoya hareket yazılamıyor: stok orada kalsaydı çıkışı da transferi de yapılamazdı.
+    tr: (d) =>
+      `Bu depoda stoğu olan ${d.products ?? ''} ürün var. Önce stoğu başka bir depoya aktarın ya da sayımla sıfırlayın`,
+  },
+  DEPOT_LAST_ACTIVE: {
+    http: 409,
+    retryable: false,
+    // Aktif depo kalmasaydı yeni hareketler depoya atanmamış stoğa yazılırdı (DAT-23).
+    tr: () => 'Son aktif depo arşivlenemez. Önce başka bir depo açın ya da etkinleştirin',
+  },
   UNASSIGNED_OUT_ONLY: {
     http: 400,
     retryable: false,

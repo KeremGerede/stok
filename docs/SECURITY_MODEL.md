@@ -465,8 +465,24 @@ güncellenir. Yeni tehdit yeni ID alır; ID yeniden kullanılmaz.
     `transfer_id` dolu" DB CHECK'i tek bacaklı transferi veritabanında reddediyor. Test:
     `transfers.test.ts`; `dogrula` (2026-11-05): kaynak depo kiracı araması kaldırılınca başka
     kiracının deposu NOT_FOUND yerine INSUFFICIENT_STOCK aldı (kırmızı).
-- **Katman:** `packages/core/src/movements.ts`; `packages/shared/src/schemas.ts`, `roles.ts`;
-  `packages/db/migrations/0014_depots.sql`.
+  - Depo yönetimi (T226, `PRD-29`): açma, yeniden adlandırma, arşivleme ve etkinleştirme yalnız
+    `depot:manage` ile (yalnız yönetici, `roles.ts`); kontrol core'da (`depot-management.ts`),
+    `/depolar` sayfasındaki yönlendirme ek katman. Depo kiracı içinde aranıyor; başka kiracının
+    depo kimliği `NOT_FOUND`. Arşivli depoya hareket tek yazma kapısında reddediliyor
+    (`resolveDepot`, `DEPOT_ARCHIVED`): hareket depo satırını `FOR KEY SHARE` okuyor; arşiv önce
+    aktif depoları kimlik sırasıyla `FOR NO KEY UPDATE`, sonra hedefi `FOR UPDATE` kilitliyor ve
+    stoğu kilitten sonra sayıyor. Böylece arşivle yarışan hareket arşivli depoya stok yazamıyor,
+    eşzamanlı iki arşiv son aktif depoyu arşivleyemiyor. Dosyadaki arşivli depo adı depoyu
+    etkinleştirmiyor ve yeniden açmıyor. Test: `depot-management.test.ts`,
+    `t226-depo-yonetimi.spec.ts`. `dogrula` (2026-12-08, yalnız `stok_test_*`; her biri
+    kaldırıldı, kırmızı görüldü, geri kondu): kapıdaki arşiv reddi; kapıdaki `KEY SHARE` kilidi;
+    arşivin hedef kilidi; stok kontrolü; son aktif depo kontrolü; arşivleri sıraya sokan kilit;
+    `depot:manage` kontrolü; seçim listesindeki aktif filtresi; envanter aktarımındaki arşiv
+    dalı; sayfadaki yönetici yönlendirmesi (E2E); depo vermeyen hareketin tek depoyu kilitli
+    yoldan çözmesi (kaldırılınca etkinleştirme ve arşivle yarışan hareket arşivli depoya yazdı).
+- **Katman:** `packages/core/src/movements.ts`, `depot-management.ts`;
+  `packages/shared/src/schemas.ts`, `roles.ts`; `packages/db/migrations/0014_depots.sql`,
+  `0020_depot_archive.sql`.
 - **Test:** `depots.test.ts` (başka kiracının depo, ürün ve aktarım kimliği; çalışan reddi; normal
   şemadan `COUNT_ADJUST` reddi; `STOCK_CHANGED`, kilit altında araya giren satış dahil; ad
   normalizasyonu ve CHECK; uygulama rolüyle başka kiracının deposu görünmüyor); `rls.test.ts`
@@ -479,7 +495,12 @@ güncellenir. Yeni tehdit yeni ID alır; ID yeniden kullanılmaz.
   - Bugün kapıyı envanter seçeneğiyle çağıran üretim yolu ve depo açan yol yok; dosya hattının
     korumaları (fiyat sütunlarının sunucuya gitmemesi, aynı içerik onayının sunucuda zorunlu
     olması) Dilim 2'de yazılacak (T218).
-  - Depoyu kimin açtığı izlenmiyor; depo arşivleme yok (T226).
+  - Depoyu kimin açtığı, yeniden adlandırdığı ve arşivlediği izlenmiyor (T267). Arşivleme
+    `PRD-29` ile geldi (T226).
+  - Geri dönüş sınırı: migration 0020'den önceki uygulama imajı `archived_at` sütununu tanımaz;
+    o imaja dönülürse arşivli depolar yeniden seçilebilir ve hareket alır (`PRD-29`).
+  - `stok_app` rolünün `depots` üzerinde DELETE yetkisi duruyor; uygulamada depo silen yol yok
+    ve hareketi olan depoyu yabancı anahtar korur. Yetki daraltılmadı.
   - FK'ların genel kiracı-bileşik olmaması S1'in açığı olarak duruyor (T153).
 
 ---

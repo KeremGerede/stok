@@ -172,6 +172,13 @@ export const depots = pgTable(
       sql`tr_norm(regexp_replace(btrim(name), '\\s+', ' ', 'g'))`,
     ),
     createdAt: createdAt(),
+    /**
+     * Arşiv (T226). Depo SİLİNMİYOR: geçmiş hareketler `depot_id` ile ona bağlı.
+     * Arşivli depo ad tekilliğine dahil kalıyor (indeks koşulsuz); olmasaydı aynı
+     * adla ikinci bir depo açılır ve geçmişte iki "Merkez" ayırt edilemezdi.
+     * Yeni hareketi yazma kapısı reddediyor (`movements.ts`, `resolveDepot`).
+     */
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
   },
   (t) => [
     uniqueIndex('depots_tenant_name_key_uq').on(t.tenantId, t.nameKey),

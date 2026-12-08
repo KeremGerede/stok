@@ -4,11 +4,11 @@ Yalnız BUGÜNÜN gerçeği. Her merge'te ya da durum değiştiğinde güncellen
 satırlar silinir (tarihçe git'te). Ayrıntı yazılmaz: işler → `TODOS.md`,
 kararlar → `DECISIONS.md`, model → `PROJECT_BRAIN.md`.
 
-**Tarih:** 2026-12-07 · **Depo:** `KeremGerede/stok` (eski adres `asadexa/stok` GitHub'da
+**Tarih:** 2026-12-08 · **Depo:** `KeremGerede/stok` (eski adres `asadexa/stok` GitHub'da
 yönlendiriliyor) · **Çalışma branch'i:** `development` · **Kararlı dal:** `main` (varsayılan dal).
 `origin/main` = `94e0f3d` (PR #25 merge commit'i, 2026-11-28 23:46 UTC). `origin/development` =
-`9abbe7f`; `9abbe7f` itibarıyla `main`'in 19 commit önünde, 0 geride (T259, T260, T262 Aşama 1–2,
-T258, T263, T211, T266, T255 ve belge commit'leri; CI #187 yeşil; bu sayıya sonraki belge commit'leri dahil değil); `main` PR'ı açılmadı (2026-12-07 `git fetch` ile doğrulandı). PR CI #163 (`83d566f`) ve `main` CI #164 (`94e0f3d`) yeşil, üç iş.
+`e316ad2`; `e316ad2` itibarıyla `main`'in 23 commit önünde, 0 geride (T259, T260, T262 Aşama 1–2,
+T258, T263, T211, T266, T255, T229 ve belge commit'leri; CI #191 yeşil; T226 commit edilmedi, bu sayıya dahil değil); `main` PR'ı açılmadı (2026-12-08 `git fetch` ile doğrulandı). PR CI #163 (`83d566f`) ve `main` CI #164 (`94e0f3d`) yeşil, üç iş.
 PR #25'in kapsamı: T249 Dilim 1–4, T204, T224 (fiyat geçmişi altyapısı ve kontrollü fiyat
 güncellemesi; geçmiş ekranı yok, T255), `PRD-26` Dilim 0–4 (Mal Kabul, Envanteri Güncelle, tek
 "Dosyadan aktar" ekranı), T256 ve T257; migration 0017–0019. Kod içeren son commit `ac6cfeb`:
@@ -80,10 +80,18 @@ boş commit `7c1b170` üzerinde; üç iş, 1.678/1.678 test, lint 314 dosya 0 ha
 ve drift temiz, tam E2E 87/87, T229 testleri 7/7). `85fd8d0`'ın kendi koşusu CI #189 GitHub
 Actions kesintisinde kuyrukta takılı kaldı, sonuç üretmedi. Manuel kabul bekliyor, T229 açık;
 ayrıntı TODOS T229'da.
+**Aktif iş (2026-12-08):** T226 depo yönetimi (`PRD-29`): yöneticiye "Depolar" sayfası (açma,
+yeniden adlandırma, arşivleme, etkinleştirme), arşivli depoya hareket reddi, migration 0020
+(`depots.archived_at`). Yalnız çalışma ağacında: commit edilmedi, CI koşmadı, demo ve canlı
+veritabanına migration uygulanmadı. Yerel kapılar: 1.700/1.701 test (tek kırmızı T207 zaman
+aşımı), lint 319 dosya 0 hata, typecheck, derleme ve drift temiz, tam E2E izole veritabanında
+89/89. Sonradan beş yarış testi eklendi (`depot-management.test.ts` 26/26) ve migration 0019
+seviyesindeki verili kopyada sınandı (veri, RLS, indeks ve stok miktarları aynı). Manuel kabul
+bekliyor, T226 açık; ayrıntı TODOS T226'da.
 **Ertelenen testler (kullanıcı kararı, 2026-11-29):** ayrıntılı manuel kabul testleri (T256,
 T257 açık) ve 20.000 satırlık performans testi (T235) yayın sonrasına ertelendi; yapılmadı.
 Geliştirme dilimlerinde ölçüm en fazla 2.000 satır (karar 2026-11-28).
-Açık kalanlar: T255 (fiyat geçmişi ekranı), T229, T235, T238, T112 (`CRON_SECRET` canlıda yok).
+Açık kalanlar: T255 (fiyat geçmişi ekranı), T229, T226, T235, T238, T112 (`CRON_SECRET` canlıda yok).
 Dal modeli `OPS-13`: `master` fast-forward ile ilerletilip `main` olarak yeniden
 adlandırıldı; `development` → `main` PR'ları merge commit ile birleşir. Ruleset'ler: `main` PR, üç zorunlu CI işi, silme ve force-push yasağı; `development`
 silme ve force-push yasağı; `backup/*` silme ve force-push yasağı. Yedek dallar
@@ -316,7 +324,9 @@ bekleyen yok. Çok depo ve Envanteri Güncelle (F-15) manuel kabul testinde kabu
   bilinmeyen ürünü 0 saymıyor, sayısını gösteriyor. PR #20 ile `main`'de ve Lightsail'deki
   `bf99ae7` imajında: tek ürün sayım düzeltmesi (T232, kabul edildi); depoya atama (T223), depolar
   arası transfer (T233), stok listesinde "Depoya atama bekliyor" rozeti ve süzgeci (T221) (manuel
-  kabul bekliyor). Yok: elle depo açma/arşivleme (T226). Dosyayla toplu mal kabulü `PRD-26` Mal Kabul (T225 kapandı).
+  kabul bekliyor). Depo yönetimi (Depolar sayfası: açma, yeniden adlandırma, arşivleme,
+  etkinleştirme; `PRD-29`, T226) yalnız çalışma ağacında, commit edilmedi; `main`'de ve canlıda
+  yok. Dosyayla toplu mal kabulü `PRD-26` Mal Kabul (T225 kapandı).
 - **Fiyat geçmişi ve dosyadan fiyat güncellemesi (T224, F-16)**: `main`'de ve canlıda (`94e0f3d`).
   Dilim 1 (geçmiş çekirdeği) `94dee2e`, CI #149. Dilim 2 (ürün aktarımı çekirdeği, migration
   0018) `839d680`, CI #150. Dilim 3 (Ürün Toplu Aktarma ekranında fiyat kutuları, önizleme, modal

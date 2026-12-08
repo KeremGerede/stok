@@ -7,7 +7,7 @@ Gerçek iş listesi. **Güncel durum burada değil** (→ `CURRENT_STATE.md`),
 **Kurallar**
 
 - ID `T<n>`. Arşivdeki görevler numaralarını korur. Yeni görev en büyük
-  numaradan devam eder — **sıradaki boş numara: T267**. Numara yeniden
+  numaradan devam eder — **sıradaki boş numara: T268**. Numara yeniden
   kullanılmaz.
 - Biçim: `- [ ] **T<n> (P0–P3)** - <alan> - **Başlık**`. Altında kısa
   **Neden / Kanıt / Bağlı / Doğrula / Kaynak** satırları.
@@ -1855,6 +1855,65 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - Bağlı: T218, T219. Kapsamlı depo yönetimi şimdilik ürün kapsamı dışında (`PRD-17`); açılmadan
     önce kapsam kararı gerekir.
   - Kaynak: CEO Review (WARNING), 2026-10-27.
+  - Kararlar (kullanıcı, 2026-12-08): `PRD-29`. Bağımsız "Depolar" sayfası; açma, yeniden
+    adlandırma, arşivleme, etkinleştirme; yalnız yönetici; silme yok; ad arşivliler dahil tekil;
+    stoklu depo ve son aktif depo arşivlenemez. Denetim kaydı ayrı iş: T267.
+  - BUILD (2026-12-08): migration 0020 (`depots.archived_at`, boş = aktif; eklemeli, mevcut
+    satırlara dokunmaz). Yeni bağımlılık yok. Yeni yetki `depot:manage` ve hata kodları
+    `DEPOT_ARCHIVED`, `DEPOT_NAME_INVALID`, `DEPOT_NAME_TAKEN`, `DEPOT_HAS_STOCK`,
+    `DEPOT_LAST_ACTIVE`. Kural core'da yeni `packages/core/src/depot-management.ts`; hareket
+    reddi tek yazma kapısında (`movements.ts`, `resolveDepot`). Aktif depo filtresi: `listDepots`
+    (`stock.ts`), `implicitRowDepot` (`depot-keys.ts`); dosya aktarımında arşivli depo adı stok
+    adımını atlatıyor (`import.ts`, `inventory-import.ts`). Ekran:
+    `apps/web/src/app/(panel)/depolar/` ve menü maddesi; ürün sayfasındaki dağılımda "(arşivli)" etiketi.
+  - Eşzamanlılık: hareket depo satırını `FOR KEY SHARE` okur; arşiv önce aktif depoları kimlik
+    sırasıyla `FOR NO KEY UPDATE`, sonra hedefi `FOR UPDATE` kilitler, stoğu kilitten sonra sayar
+    (READ COMMITTED). `KEY SHARE` ile `NO KEY UPDATE` çakışmadığı için iki depo kilitleyen
+    transferle kilitlenme (deadlock) yolu yok; arşiv hedef kilidinden sonra başka kilit istemiyor.
+    Depo açma tekil indekse dayanıyor (`ON CONFLICT DO NOTHING`). Etkinleştirme ya da açma ile
+    yarışan depo vermeyen hareket: karar anındaki aktif depo sayısına göre ya tek depoya yazılır
+    ya `DEPOT_REQUIRED` alır; arşivli depoya yazılmaz. Karar ile yazım arasına giren depo açma ya
+    da etkinleştirme hareketi karar anındaki duruma göre yazdırır (deposuz işletmede atanmamış,
+    tek depoluda o depo); depolar + atanmamış = toplam (`DAT-21`) korunur. Beş kilit sıralı test
+    (son doğrulama, 2026-12-08); kod düzeltmesi gerekmedi. Deposuz işletmede ilk depoyla yarışan
+    hareketin atanmamış yazılması T226 öncesinde de vardı (dosya aktarımının açtığı depo,
+    `DAT-24` notu); ürün "Depoya atama bekliyor" uyarısı alır, veri bozulmaz.
+  - Migration kanıtı (2026-12-08): 0019 seviyesindeki verili `stok_test_e2e_t229c`'nin kopyası
+    `stok_test_mig_t226`'da 0020 uygulandı (396 ürün, 21 depo, 5.999 hareket). Öncesi ve sonrası
+    özetleri aynı: ürün, depo (yeni sütun hariç), hareket, `current_stock`, depo bazlı miktarlar,
+    RLS politikaları ve bayrakları, indeksler, kısıtlar, `stok_app` yetkileri; defter ile
+    projeksiyon farkı 0. 21 deponun hepsi aktif (`archived_at` boş). Değişen tek değer migration
+    kayıt sayısı (20 → 21).
+  - Doğrulama (yerel, 2026-12-08): `depot-management.test.ts` 21/21 (yeni; son doğrulamada beş
+    yarış testiyle 26/26, bütün paket yeniden koşulmadı); shared 110/110, db
+    327/327, core 1.041/1.042 (tek kırmızı T207 zaman aşımı), web 222/222; izlenen klasörlerde
+    lint 319 dosya 0 hata (`pnpm lint` yalnız `~/` yüzünden kırmızı, T206); typecheck ve derleme
+    temiz, drift "No schema changes"; migration taze `stok_test_e2e_t226b`'de 21 kayıt olarak
+    uygulandı; tam E2E aynı veritabanında 89/89 (`t226-depo-yonetimi.spec.ts` 2/2). Tarayıcıda
+    masaüstü ve 375 px görünümleri kontrol edildi. İlk tam birim koşusunda core'da 4 ek kırmızı
+    görüldü (`cron.test.ts` 2, `import.test.ts` 2; test süreleri saatlerle ölçüldü, bilgisayar
+    koşu sırasında uykuya geçti); iki dosya ve ardından bütün core paketi yeniden koşuldu, yeşil.
+  - `dogrula` (her biri kaldırıldı, kırmızı görüldü, geri kondu, sha1 aynı): kapıdaki arşiv reddi
+    (4 test); kapıdaki `KEY SHARE` kilidi (2); arşivin hedef kilidi (1); stok kontrolü (3); son
+    aktif depo kontrolü (2); arşivleri sıraya sokan kilit (1); `depot:manage` kontrolü (1);
+    `listDepots` aktif filtresi (2); envanter aktarımındaki arşiv dalı (1); sayfadaki yönetici
+    yönlendirmesi (E2E çalışan testi); depo vermeyen hareketin tek depoyu kilitli yoldan çözmesi
+    (2 yarış testi).
+  - Bulunan ürün hatası (düzeltildi): hata ayrıntısı adres çubuğunda metin olarak taşındığı için
+    `DEPOT_NAME_TAKEN` arşivli depo mesajını hiç göstermiyordu (`=== true` karşılaştırması);
+    `errors.ts` metni de kabul ediyor, core testi eklendi.
+  - Plandan sapmalar: dosyadaki arşivli depo için ayrı bir satır türü açılmadı, mevcut "depo
+    belirlenemedi" atlama yolu kendi mesajıyla kullanıldı (sayım o grupta görünür). Yeniden
+    adlandırma yalnız aktif listeden. "Depoya atama bekliyor" koşulu ve stok listesi rozeti
+    değişmedi (en az bir aktif depo her zaman kaldığı için eşdeğer). İlk depo açılırken ekranda
+    uyarı var (mevcut stok atanmamış sayılır).
+  - Kalan: denetim kaydı yok (T267). Eski atama ve transfer açıklamaları eski depo adını metin
+    olarak taşır (defter değişmez). Depo özeti sorgusu büyük defterde ölçülmedi (depo sütununda
+    indeks yok). `stok_app` rolünün `depots` DELETE yetkisi duruyor (S22). Geri dönüş sınırı:
+    0020'den önceki imaj arşivi tanımaz (`PRD-29`). TEKNIK_SARTNAME toplu manuel kabulden sonra
+    güncellenecek (kullanıcı kararı).
+  - Durum (2026-12-08): yalnız çalışma ağacında; commit edilmedi, CI koşmadı. Demo ve canlı
+    veritabanına migration uygulanmadı. Manuel kabul bekliyor, T226 açık.
 - [ ] **T229 (P3)** - import - **Envanter dosyasında manuel sütun eşleştirme**
   - Neden: ilk sürüm gerçek dosyanın başlıklarını otomatik tanıyor (S4); farklı başlıklı dosya
     kritik sütun eksik diye reddedilir.
@@ -1913,6 +1972,18 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     reddedildi, sonuç üretmedi.
   - Durum (2026-12-07): geliştirme `development`'ta, CI yeşil. `main`'de ve canlıda yok. Manuel
     kabul bekliyor, T229 açık.
+- [ ] **T267 (P3)** - core - **Depo denetim kaydı yok: depoyu kimin açtığı, yeniden adlandırdığı ve arşivlediği izlenmiyor**
+  - Neden: `depots` satırında yalnız `created_at` ve `archived_at` var; kullanıcı kimliği yok.
+    Yanlış arşivlenen ya da yeniden adlandırılan depoda "kim, ne zaman" sorusu cevapsız kalır.
+    Yeniden adlandırmada eski ad hiçbir yerde tutulmuyor (yalnız atama ve transfer
+    açıklamalarına yazılmış metinlerde kalıyor). Dosya aktarımının açtığı depo aktarım kaydına
+    bağlı değil.
+  - Kanıt: `packages/db/src/schema.ts` (`depots`), `packages/core/src/depot-management.ts`.
+  - Bağlı: T226, `PRD-29`; S22'nin açığı. Kapsam kararı gerekir: satırda `created_by` /
+    `archived_by` mi, ayrı bir olay tablosu mu (yeniden adlandırma geçmişi için ikincisi gerekir).
+  - Doğrula: depo açma, yeniden adlandırma, arşivleme ve etkinleştirmeden sonra işlemi yapan
+    kullanıcı ve zaman kaydı okunabiliyor; başka kiracının kaydı görünmüyor.
+  - Kaynak: T226 PLAN ve BUILD kararı (kullanıcı, 2026-12-08: ayrı geliştirme).
 - [ ] **T209 (P3)** - web - **Başarısız kayıttan sonra hata, yeni önizlemede de görünüyor (tedarikçi sihirbazı)**
   - Neden: `tedarikciler/[id]/refresh-wizard.tsx` hata metnini `sizeError ?? saved.error ??
     state.error` ile seçiyor ve kayıt eyleminin durumu yeni önizlemede sıfırlanmıyor. Kayıt bir

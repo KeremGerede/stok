@@ -1451,6 +1451,14 @@ async function resolveProduct(tx: Tx, tenantId: string, productId: string | unde
  * göründüğü için ancak bir sonraki sayımda "kayıp" olarak ortaya çıkardı.
  *
  * Yabancı anahtar kiracıyı kontrol etmiyor (RLS'i atlar); kontrol burada.
+ *
+ * ARŞİVLİ DEPO (T226). Arşivli depoya hareket yazılmıyor ve arşivli depolar
+ * sayılmıyor ("tek depo" = tek AKTİF depo). Depo satırı `FOR KEY SHARE` ile
+ * okunuyor ve transaction sonuna kadar tutuluyor: arşiv aynı satırı `FOR UPDATE`
+ * ile alıp stoğu ondan SONRA sayıyor (`depot-management.ts`). Kilitsiz okunsaydı
+ * arşiv "stok yok" dedikten sonra bu hareket arşivli depoya stok yazardı.
+ * Arşiv kilidi tutuyorsa bu okuma bekliyor ve satırın güncel halini görüyor.
+ * `KEY SHARE`: yeniden adlandırmayı ve diğer hareketleri bekletmiyor.
  */
 async function resolveDepot(
   tx: Tx,
@@ -1459,21 +1467,27 @@ async function resolveDepot(
 ): Promise<{ id: string; name: string } | null> {
   if (depotId !== undefined) {
     const [row] = await tx
-      .select({ id: depots.id, name: depots.name })
+      .select({ id: depots.id, name: depots.name, archivedAt: depots.archivedAt })
       .from(depots)
       .where(and(eq(depots.tenantId, tenantId), eq(depots.id, depotId)))
       .limit(1)
+      .for('key share')
     if (!row) throw new AppError('NOT_FOUND', `depot ${depotId} not found`, { depotId })
-    return row
+    if (row.archivedAt !== null) {
+      throw new AppError('DEPOT_ARCHIVED', `depot ${depotId} is archived`, { depotId, name: row.name })
+    }
+    return { id: row.id, name: row.name }
   }
 
   const rows = await tx
-    .select({ id: depots.id, name: depots.name })
+    .select({ id: depots.id })
     .from(depots)
-    .where(eq(depots.tenantId, tenantId))
+    .where(and(eq(depots.tenantId, tenantId), isNull(depots.archivedAt)))
     .limit(2)
   if (rows.length === 0) return null
-  if (rows.length === 1) return rows[0]!
+  // Tek depo: aynı kilitli yoldan. Bu sorgu ile yazım arasında arşivlenmiş
+  // olabilir; o durumda sessizce atanmamış stoğa yazmak yerine reddediliyor.
+  if (rows.length === 1) return resolveDepot(tx, tenantId, rows[0]!.id)
   throw new AppError('DEPOT_REQUIRED', 'tenant has several depots; depot is required')
 }
 

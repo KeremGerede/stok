@@ -52,6 +52,8 @@ export const PERMISSIONS = [
   'supplier:manage',
   // T257, ADR-010: işletmenin bütün stok verisini siler (geri alınamaz). Yalnız yönetici.
   'data:reset',
+  // T226: depo açma, yeniden adlandırma, arşivleme. Yalnız yönetici.
+  'depot:manage',
 ] as const
 
 export type Permission = (typeof PERMISSIONS)[number]
@@ -78,6 +80,7 @@ const ADMIN_PERMISSIONS: PermissionSet = {
   'supplier:read': true,
   'supplier:manage': true,
   'data:reset': true,
+  'depot:manage': true,
 }
 
 const STAFF_PERMISSIONS: PermissionSet = {
@@ -111,6 +114,9 @@ const STAFF_PERMISSIONS: PermissionSet = {
   'supplier:read': false,
   'supplier:manage': false,
   'data:reset': false, // işletmenin bütün stok verisini geri alınamaz biçimde siler
+  // Arşivlenen depo herkesin hareket formundan kalkar; yanlış depoyu arşivleyen
+  // çalışan bütün ekibin mal kabulünü durdururdu.
+  'depot:manage': false,
 }
 
 export const ROLE_PERMISSIONS = {

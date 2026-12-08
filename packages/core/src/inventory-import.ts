@@ -12,7 +12,7 @@ import { type Db, type Tx, importRunRows, products, stockMovements, withTenant }
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { type Actor, requirePermission } from './authz'
-import { NO_DEPOT_MESSAGE, depotKeys, depotNameIssue, depotNameOf, implicitRowDepot } from './depot-keys'
+import { NO_DEPOT_MESSAGE, archivedDepotMessage, depotKeys, depotNameIssue, depotNameOf, implicitRowDepot } from './depot-keys'
 import {
   type ImportIssue,
   type PreviewRow,
@@ -603,9 +603,15 @@ export async function previewInventory(
         depotKey = implicit.key
         depotName = implicit.name
       }
+      const archivedDepot = depotKey ? found.depots.byKey.get(depotKey) : undefined
       if (p.depotName === '' && implicit.kind === 'multi') {
         data.stockSkip = 'NO_DEPOT'
         message = NO_DEPOT_MESSAGE
+      } else if (archivedDepot?.archived) {
+        // Arşivli depo sessizce etkinleşmiyor ve aynı adla yenisi açılmıyor (T226):
+        // sayım yazılmıyor, ürün bilgisi yine güncelleniyor.
+        data.stockSkip = 'NO_DEPOT'
+        message = archivedDepotMessage(archivedDepot.name)
       } else {
         const existingDepot = depotKey ? found.depots.byKey.get(depotKey) : undefined
         const byDepot = product ? found.stock.get(product.id) : undefined

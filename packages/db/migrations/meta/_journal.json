@@ -141,6 +141,13 @@
       "when": 1795890139791,
       "tag": "0019_tenant_reset",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796684747637,
+      "tag": "0020_depot_archive",
+      "breakpoints": true
     }
   ]
 }

@@ -1,0 +1,11 @@
+-- ---------------------------------------------------------------------------
+-- DEPO ARŞİVİ (T226). Yalnız ekleme: mevcut depolar NULL kalır, yani aktif;
+-- hiçbir satır değişmiyor. Ad tekilliği (`depots_tenant_name_key_uq`) koşulsuz
+-- kalıyor: arşivli deponun adıyla ikinci bir depo açılamaz. RLS ve yetkiler
+-- tabloya bağlı, yeni sütun için ek satır gerekmiyor.
+--
+-- GERİ DÖNÜŞ SINIRI: bu migration'dan önceki web imajı sütunu bilmiyor ve
+-- arşivli depoya hareket yazar. Bir depo arşivlendikten sonra eski imaja
+-- dönülürse arşiv koruması çalışmaz (veri bozulmaz; depo yeniden stoklu görünür).
+-- ---------------------------------------------------------------------------
+ALTER TABLE "depots" ADD COLUMN "archived_at" timestamp with time zone;

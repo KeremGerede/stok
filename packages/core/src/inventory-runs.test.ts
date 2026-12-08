@@ -620,8 +620,8 @@ describe('ürün sayfası ve ürün aktarımı (T219)', () => {
     const k1 = await productId(tenant, 'K1-A')
     expect(await getProductDepotStock(boss, k1, opts)).toEqual({
       depots: [
-        { depotId: await depotId(tenant, 'K1 Depo 1'), name: 'K1 Depo 1', qty: 5 },
-        { depotId: await depotId(tenant, 'K1 Depo 2'), name: 'K1 Depo 2', qty: 20 },
+        { depotId: await depotId(tenant, 'K1 Depo 1'), name: 'K1 Depo 1', qty: 5, archived: false },
+        { depotId: await depotId(tenant, 'K1 Depo 2'), name: 'K1 Depo 2', qty: 20, archived: false },
       ],
       unassigned: 0,
       total: 25,

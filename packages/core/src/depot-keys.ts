@@ -46,8 +46,17 @@ export function depotNameIssue(name: string): string | undefined {
 export interface DepotKeys {
   /** Dosyadaki depo adı → depo anahtarı (veritabanı ifadesiyle). */
   keyOf: Map<string, string>
-  /** Kiracının mevcut depoları, anahtarla. */
-  byKey: Map<string, { id: string; name: string }>
+  /**
+   * Kiracının mevcut depoları, anahtarla. ARŞİVLİLER DAHİL (T226): dışarıda
+   * kalsalardı dosyadaki ad "yeni depo" sayılır, onayda tekil indekse çarpar ve
+   * satır arşivli depoya bağlanırdı. Arşivli depo satır hatası olarak bildiriliyor.
+   */
+  byKey: Map<string, { id: string; name: string; archived: boolean }>
+}
+
+/** Dosyadaki Ambar arşivli bir depoysa satırın hatası (Mal Kabul ve Envanteri Güncelle ortak). */
+export function archivedDepotMessage(name: string): string {
+  return `"${name}" deposu arşivde; bu satırın stoğu yazılamaz. Depoyu Depolar sayfasından yeniden etkinleştirin ya da dosyada başka bir depo yazın.`
 }
 
 /**
@@ -67,12 +76,14 @@ export async function depotKeys(tx: Tx, tenantId: string, names: readonly string
           `)),
         ]
   const existing = await tx
-    .select({ id: depots.id, name: depots.name, key: depots.nameKey })
+    .select({ id: depots.id, name: depots.name, key: depots.nameKey, archivedAt: depots.archivedAt })
     .from(depots)
     .where(eq(depots.tenantId, tenantId))
   return {
     keyOf: new Map(keyed.map((d) => [d.name, d.key])),
-    byKey: new Map(existing.map((d) => [d.key as string, { id: d.id, name: d.name }])),
+    byKey: new Map(
+      existing.map((d) => [d.key as string, { id: d.id, name: d.name, archived: d.archivedAt !== null }]),
+    ),
   }
 }
 
@@ -83,10 +94,14 @@ export type ImplicitRowDepot =
   | { kind: 'multi' }
 
 export function implicitRowDepot(found: DepotKeys, newDepots: ReadonlyMap<string, string>): ImplicitRowDepot {
-  const total = found.byKey.size + [...newDepots.keys()].filter((k) => !found.byKey.has(k)).length
+  // Yalnız AKTİF depolar sayılıyor: yazma kapısı da öyle sayıyor (`resolveDepot`).
+  // Arşivli depo sayılsaydı tek aktif depolu işletme "çok depolu" görünür ve Ambar
+  // boş satırların stoğu gereksiz yere atlanırdı.
+  const active = [...found.byKey].filter(([, d]) => !d.archived)
+  const total = active.length + [...newDepots.keys()].filter((k) => !found.byKey.has(k)).length
   if (total === 0) return { kind: 'none' }
   if (total > 1) return { kind: 'multi' }
-  const [key, existing] = [...found.byKey][0] ?? []
+  const [key, existing] = active[0] ?? []
   if (key && existing) return { kind: 'single', key, name: existing.name, id: existing.id }
   const [newKey, newName] = [...newDepots][0]!
   return { kind: 'single', key: newKey, name: newName }

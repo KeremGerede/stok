@@ -177,6 +177,14 @@ const MATRIX: MatrixRow[] = [
     staff: false,
     servis: 'resetTenantData',
   },
+  {
+    // T226 ile eklendi. Servis yolunun reddi depot-management.test.ts'te.
+    islem: 'Depo yönetimi (aç, yeniden adlandır, arşivle)',
+    permissions: ['depot:manage'],
+    admin: true,
+    staff: false,
+    servis: 'createDepot, renameDepot, archiveDepot, restoreDepot',
+  },
 ]
 
 function expectForbidden(fn: () => void, permission: Permission) {
@@ -218,8 +226,8 @@ describe('T47 - matrisin satırları (plandaki 11 + PRD-14), tek boğazdan', () 
     },
   )
 
-  it('matris planın 11 satırını, tedarikçi (PRD-14), eşik (PRD-25) ve veri temizleme (T257) satırlarını kapsıyor', () => {
-    expect(MATRIX).toHaveLength(14)
+  it('matris planın 11 satırını, tedarikçi (PRD-14), eşik (PRD-25), veri temizleme (T257) ve depo yönetimi (T226) satırlarını kapsıyor', () => {
+    expect(MATRIX).toHaveLength(15)
   })
 
   it('her yetki en az bir matris satırında geçiyor', () => {

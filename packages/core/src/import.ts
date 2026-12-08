@@ -27,7 +27,7 @@ import {
 } from '@stok/db'
 import { and, eq, inArray, isNull } from 'drizzle-orm'
 import { type Actor, requirePermission } from './authz'
-import { NO_DEPOT_MESSAGE, depotKeys, depotNameIssue, depotNameOf, implicitRowDepot } from './depot-keys'
+import { NO_DEPOT_MESSAGE, archivedDepotMessage, depotKeys, depotNameIssue, depotNameOf, implicitRowDepot } from './depot-keys'
 import { createMovement } from './movements'
 import { type RunPriceGrant, grantedPrices, leaseGuard } from './run-grant'
 import {
@@ -390,7 +390,15 @@ async function planReceiptDepots(
     if (data.depot) {
       const key = found.keyOf.get(data.depot)!
       const existing = found.byKey.get(key)
-      target(data, key, existing?.name ?? newDepots.get(key)!, existing?.id)
+      if (existing?.archived) {
+        // Arşivli depo sessizce etkinleşmiyor ve aynı adla yenisi açılmıyor (T226):
+        // stok eklenmiyor, ürün yine yazılıyor; önizleme ve sonuç nedeni söylüyor.
+        data.receiptSkip = true
+        data.receiptSkipReason = `"${existing.name}" deposu arşivde`
+        r.warnings = [archivedDepotMessage(existing.name)]
+      } else {
+        target(data, key, existing?.name ?? newDepots.get(key)!, existing?.id)
+      }
     } else if (implicit.kind === 'single') {
       target(data, implicit.key, implicit.name, implicit.id)
     } else if (implicit.kind === 'multi') {
@@ -1050,6 +1058,8 @@ export type ReceiptRowData = ParsedRow & {
   depotKey?: string
   depotName?: string
   receiptSkip?: boolean
+  /** Atlamanın nedeni, varsayılandan (depo belirlenemedi) farklıysa: arşivli depo (T226). */
+  receiptSkipReason?: string
 }
 
 /**
@@ -1216,7 +1226,8 @@ async function writeReceipt(
   const failed = (reason: string) => ({ outcome: 'FAILED' as const, message: `${done}; ${reason}. ${RECEIPT_RETRY_HINT}` })
   // Depo belirlenemedi (çok depo, boş Ambar): önizlemenin söylediği gibi stok eklenmiyor.
   if (data.receiptSkip) {
-    return { outcome: 'SKIPPED', message: `${done}; stok eklenmedi: depo belirlenemedi (işletmede birden fazla depo var, Ambar hücresi boş). ${RECEIPT_RETRY_HINT}` }
+    const reason = data.receiptSkipReason ?? 'depo belirlenemedi (işletmede birden fazla depo var, Ambar hücresi boş)'
+    return { outcome: 'SKIPPED', message: `${done}; stok eklenmedi: ${reason}. ${RECEIPT_RETRY_HINT}` }
   }
   if (!options.importRunId) {
     return failed(`stok eklenmedi: ${messageOf(new AppError('IMPORT_RECEIPT_REQUIRES_RUN', 'no import run'))}`)
