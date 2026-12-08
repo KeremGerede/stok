@@ -159,7 +159,9 @@ export const ERROR_CODES = {
     tr: (d) =>
       d.reason === 'REVERSAL'
         ? 'Geri alma hareketi geri alınamaz. Gerekirse hareketi yeniden girin'
-        : 'Depo transferi ve depoya atama bu ekrandan geri alınamaz',
+        : // T271: transferin iki kaydı (kaynak ve hedef) birlikte geri alınır.
+          // Çift eksik ya da uyumsuzsa yalnız birini geri almak toplamı bozardı.
+          'Bu transferin kaynak ve hedef kayıtları birbiriyle uyuşmuyor; geri alınamaz',
   },
   REVERSAL_INSUFFICIENT_STOCK: {
     http: 409,
@@ -182,7 +184,9 @@ export const ERROR_CODES = {
     // Kullanıcı onay penceresinde başka bir sonuç gördü; hareket yazılmadı.
     tr: (d) =>
       d.reason === 'LATER_COUNT'
-        ? 'Bu sayımdan sonra aynı ürün için başka bir sayım yapılmış. Uyarıyı okuyup yeniden onaylayın'
+        ? d.kind === 'TRANSFER'
+          ? 'Bu transferden sonra ilgili depolardan birinde sayım yapılmış. Uyarıyı okuyup onay kutusunu işaretleyin'
+          : 'Bu sayımdan sonra aynı ürün için başka bir sayım yapılmış. Uyarıyı okuyup yeniden onaylayın'
         : 'Stok, pencere açıldıktan sonra değişti. Güncel miktarı kontrol edip yeniden onaylayın',
   },
   UNASSIGNED_OUT_ONLY: {

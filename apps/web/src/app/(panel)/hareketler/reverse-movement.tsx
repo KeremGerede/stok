@@ -32,6 +32,14 @@ import { type ReversalDialogData, loadReversal, submitReversal } from '@/server/
  * BAŞARIDA PENCERE AÇIK KALIYOR, liste kapanınca yenileniyor: yenileme satırdaki
  * düğmeyi (ve bu bileşeni) kaldırıyor, onay metni okunmadan kaybolurdu.
  *
+ * TRANSFER VE DEPOYA ATAMA (T271): aynı pencere. Transferin iki satırı da
+ * (kaynaktan çıkış, hedefe giriş) bu pencereyi açıyor ve ikisi de AYNI işlemi
+ * anlatıyor: iki bacak birlikte geri alınıyor. Pencere tek kova yerine kaynağı
+ * ve hedefi yan yana gösteriyor; toplam değişmediği için kapıya iki kovanın
+ * gösterilen miktarı da gidiyor. Transferden sonra iki kovadan birinde sayım
+ * yapıldıysa uyarının altındaki kutu işaretlenmeden onay düğmesi açılmıyor
+ * (kullanıcı kararı K4); kutu sunucuda da sınanıyor.
+ *
  * Katman `stock-quick.tsx` ile aynı düzende: masaüstünde ortada, mobilde alttan
  * açılan panel; Tab pencere içinde dönüyor, kapanınca odak düğmeye dönüyor.
  * ============================================================================
@@ -97,6 +105,8 @@ function ReverseMovementDialog({
   const [uncertain, setUncertain] = useState(false)
   const [abandoned, setAbandoned] = useState(false)
   const [done, setDone] = useState<{ newQty: number } | null>(null)
+  /** Transferde sonraki sayım uyarısının onay kutusu (T271, K4). */
+  const [countAck, setCountAck] = useState(false)
 
   const busy = sending || uncertain
   useLeaveWarning(busy)
@@ -171,6 +181,16 @@ function ReverseMovementDialog({
 
   const trimmed = note.trim()
   const noteValid = trimmed.length >= REVERSAL_NOTE_MIN && trimmed.length <= REVERSAL_NOTE_MAX
+  const transfer = data?.transfer ?? null
+  // Sayımın geri alınmasında uyarı bilgilendirme (T127); transferde açık onay.
+  const needsCountAck = transfer !== null && data?.laterCount === true
+  const canConfirm = noteValid && (!needsCountAck || countAck)
+  const subject = transfer ? (transfer.isAssignment ? 'Depoya atama' : 'Transfer') : 'Hareket'
+  const title = transfer
+    ? transfer.isAssignment
+      ? 'Depoya atamayı geri al'
+      : 'Transferi geri al'
+    : 'Hareketi geri al'
   // Aynı turda gelen ikinci tıklama `sending` durumunu henüz görmez.
   const sendingRef = useRef(false)
 
@@ -187,7 +207,16 @@ function ReverseMovementDialog({
         note: trimmed,
         idempotencyKey: data.idempotencyKey,
         expectedQty: data.totalBefore,
-        acknowledgeLaterCount: data.laterCount,
+        acknowledgeLaterCount: data.transfer ? data.laterCount && countAck : data.laterCount,
+        ...(data.transfer
+          ? {
+              expectedFromQty: data.transfer.fromBefore,
+              expectedToQty: data.transfer.toBefore,
+              // Onay bu penceredeki sayımlara verildi; sunucu güncel sayımlarla karşılaştırıyor.
+              acknowledgedFromCountId: data.transfer.fromCountId,
+              acknowledgedToCountId: data.transfer.toCountId,
+            }
+          : {}),
       })
     } catch {
       // Cevap yok: sunucu yazmış olabilir. Reddedilmiş sayılmıyor.
@@ -204,6 +233,8 @@ function ReverseMovementDialog({
       return
     }
     if (result.value.status === 'RECONFIRM') {
+      // Sayılar ya da uyarı değişti: önceki işaret ESKİ durumu onaylıyordu.
+      setCountAck(false)
       setData(result.value.data)
       setNotice(result.value.message)
       return
@@ -213,7 +244,7 @@ function ReverseMovementDialog({
 
   function onSubmit(e: FormEvent) {
     e.preventDefault()
-    if (uncertain || noteValid) void send()
+    if (uncertain || canConfirm) void send()
   }
 
   function abandon() {
@@ -246,7 +277,7 @@ function ReverseMovementDialog({
       >
         <div className="mb-4 flex items-start justify-between gap-3">
           <h2 id="geri-al-baslik" className="text-lg font-semibold">
-            Hareketi geri al
+            {title}
           </h2>
           <button
             type="button"
@@ -283,14 +314,27 @@ function ReverseMovementDialog({
               <dd className="tabular">{data.createdAtText}</dd>
               <dt className="text-ink-2">Kullanıcı</dt>
               <dd>{data.userName}</dd>
-              {data.bucketName !== null ? (
+              {transfer ? (
                 <>
-                  <dt className="text-ink-2">Depo</dt>
-                  <dd>{data.bucketName}</dd>
+                  <dt className="text-ink-2">Kaynak</dt>
+                  <dd>{transfer.fromName}</dd>
+                  <dt className="text-ink-2">Hedef</dt>
+                  <dd>{transfer.toName}</dd>
+                  <dt className="text-ink-2">Miktar</dt>
+                  <dd className="tabular font-semibold">{formatQty(transfer.qty, data.unit)}</dd>
                 </>
-              ) : null}
-              <dt className="text-ink-2">Miktar</dt>
-              <dd className="tabular font-semibold">{signedQty(data.delta, data.unit)}</dd>
+              ) : (
+                <>
+                  {data.bucketName !== null ? (
+                    <>
+                      <dt className="text-ink-2">Depo</dt>
+                      <dd>{data.bucketName}</dd>
+                    </>
+                  ) : null}
+                  <dt className="text-ink-2">Miktar</dt>
+                  <dd className="tabular font-semibold">{signedQty(data.delta, data.unit)}</dd>
+                </>
+              )}
             </dl>
 
             {done ? (
@@ -299,7 +343,7 @@ function ReverseMovementDialog({
                   <span aria-hidden className="text-giris">
                     ✓{' '}
                   </span>
-                  Hareket geri alındı. Güncel stok:{' '}
+                  {subject} geri alındı. {transfer ? 'Toplam stok değişmedi' : 'Güncel stok'}:{' '}
                   <span className="tabular font-semibold">{formatQty(done.newQty, data.unit)}</span>
                 </p>
                 <button type="button" data-kapat onClick={requestClose} className={secondary}>
@@ -325,26 +369,44 @@ function ReverseMovementDialog({
                 </button>
               </>
             ) : (
-              <form onSubmit={onSubmit} aria-label="Hareketi geri al" className="space-y-4">
-                <dl
-                  aria-label="Stok etkisi"
-                  className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5 rounded-control border border-line bg-surface-2 p-3"
-                >
-                  <dt className="text-ink-2">Geri alma ile uygulanacak</dt>
-                  <dd className="tabular text-right font-semibold">{signedQty(-data.delta, data.unit)}</dd>
-                  <dt className="text-ink-2">Mevcut stok</dt>
-                  <dd className="tabular text-right">{formatQty(data.totalBefore, data.unit)}</dd>
-                  <dt className="text-ink-2">Geri alma sonrası stok</dt>
-                  <dd className="tabular text-right font-semibold">{formatQty(data.totalAfter, data.unit)}</dd>
-                  {data.bucketName !== null && data.bucketBefore !== null && data.bucketAfter !== null ? (
-                    <>
-                      <dt className="text-ink-2">{data.bucketName}: mevcut</dt>
-                      <dd className="tabular text-right">{formatQty(data.bucketBefore, data.unit)}</dd>
-                      <dt className="text-ink-2">{data.bucketName}: geri alma sonrası</dt>
-                      <dd className="tabular text-right font-semibold">{formatQty(data.bucketAfter, data.unit)}</dd>
-                    </>
-                  ) : null}
-                </dl>
+              <form onSubmit={onSubmit} aria-label={title} className="space-y-4">
+                {transfer ? (
+                  <dl
+                    aria-label="Stok etkisi"
+                    className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5 rounded-control border border-line bg-surface-2 p-3"
+                  >
+                    <dt className="text-ink-2">{transfer.fromName}: mevcut</dt>
+                    <dd className="tabular text-right">{formatQty(transfer.fromBefore, data.unit)}</dd>
+                    <dt className="text-ink-2">{transfer.fromName}: geri alma sonrası</dt>
+                    <dd className="tabular text-right font-semibold">{formatQty(transfer.fromAfter, data.unit)}</dd>
+                    <dt className="text-ink-2">{transfer.toName}: mevcut</dt>
+                    <dd className="tabular text-right">{formatQty(transfer.toBefore, data.unit)}</dd>
+                    <dt className="text-ink-2">{transfer.toName}: geri alma sonrası</dt>
+                    <dd className="tabular text-right font-semibold">{formatQty(transfer.toAfter, data.unit)}</dd>
+                    <dt className="text-ink-2">Toplam stok (değişmez)</dt>
+                    <dd className="tabular text-right">{formatQty(data.totalBefore, data.unit)}</dd>
+                  </dl>
+                ) : (
+                  <dl
+                    aria-label="Stok etkisi"
+                    className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5 rounded-control border border-line bg-surface-2 p-3"
+                  >
+                    <dt className="text-ink-2">Geri alma ile uygulanacak</dt>
+                    <dd className="tabular text-right font-semibold">{signedQty(-data.delta, data.unit)}</dd>
+                    <dt className="text-ink-2">Mevcut stok</dt>
+                    <dd className="tabular text-right">{formatQty(data.totalBefore, data.unit)}</dd>
+                    <dt className="text-ink-2">Geri alma sonrası stok</dt>
+                    <dd className="tabular text-right font-semibold">{formatQty(data.totalAfter, data.unit)}</dd>
+                    {data.bucketName !== null && data.bucketBefore !== null && data.bucketAfter !== null ? (
+                      <>
+                        <dt className="text-ink-2">{data.bucketName}: mevcut</dt>
+                        <dd className="tabular text-right">{formatQty(data.bucketBefore, data.unit)}</dd>
+                        <dt className="text-ink-2">{data.bucketName}: geri alma sonrası</dt>
+                        <dd className="tabular text-right font-semibold">{formatQty(data.bucketAfter, data.unit)}</dd>
+                      </>
+                    ) : null}
+                  </dl>
+                )}
 
                 {notice ? (
                   <p role="alert" className="rounded-control border border-warn bg-warn-soft p-3 text-warn-soft-ink">
@@ -359,7 +421,27 @@ function ReverseMovementDialog({
                   </p>
                 ) : null}
 
-                {data.laterCount ? (
+                {data.laterCount && transfer ? (
+                  <div className="space-y-2 rounded-control border border-warn bg-warn-soft p-3 text-warn-soft-ink">
+                    <p>
+                      <span aria-hidden>⚠ </span>
+                      Bu işlemden sonra {transfer.fromName} ya da {transfer.toName} için sayım yapılmış. Geri alma, o
+                      sayımın eşitlediği miktarı {formatQty(transfer.qty, data.unit)} kaydırır. Devam etmeden önce
+                      yukarıdaki stok miktarlarını kontrol edin.
+                    </p>
+                    <label className="flex min-h-11 items-start gap-2 font-semibold">
+                      <input
+                        type="checkbox"
+                        name="sayim-onayi"
+                        checked={countAck}
+                        onChange={(e) => setCountAck(e.target.checked)}
+                        disabled={busy}
+                        className="mt-0.5 size-5 shrink-0"
+                      />
+                      <span>Sonraki sayımı gördüm; geri almayı onaylıyorum.</span>
+                    </label>
+                  </div>
+                ) : data.laterCount ? (
                   <p className="rounded-control border border-warn bg-warn-soft p-3 text-warn-soft-ink">
                     <span aria-hidden>⚠ </span>
                     Bu sayımdan sonra bu ürün için yeni bir sayım yapılmış. Önceki sayım farkını geri almak, güncel
@@ -396,7 +478,9 @@ function ReverseMovementDialog({
                 </label>
 
                 <p className="text-ink-2">
-                  Orijinal hareket silinmez ve değiştirilmez. Deftere, bu harekete bağlı yeni bir ters hareket eklenir.
+                  {transfer
+                    ? 'Orijinal iki kayıt (kaynaktan çıkış ve hedefe giriş) silinmez ve değiştirilmez. Deftere, bu kayıtlara bağlı iki ters hareket birlikte eklenir.'
+                    : 'Orijinal hareket silinmez ve değiştirilmez. Deftere, bu harekete bağlı yeni bir ters hareket eklenir.'}
                 </p>
 
                 {error ? (
@@ -408,10 +492,10 @@ function ReverseMovementDialog({
                 <div className="flex flex-wrap items-center gap-3">
                   <button
                     type="submit"
-                    disabled={sending || (!uncertain && !noteValid)}
+                    disabled={sending || (!uncertain && !canConfirm)}
                     className="h-13 rounded-control bg-accent px-6 text-base font-semibold text-accent-ink hover:brightness-110 disabled:opacity-60"
                   >
-                    {sending ? 'Geri alınıyor…' : uncertain ? 'Tekrar dene' : 'Hareketi geri al'}
+                    {sending ? 'Geri alınıyor…' : uncertain ? 'Tekrar dene' : title}
                   </button>
                   {/* Belirsiz sonuçta "Vazgeç" pencereyi kapatmıyor, kilidi açıp uyarıyı gösteriyor. */}
                   <button type="button" onClick={uncertain ? abandon : requestClose} disabled={sending} className={secondary}>

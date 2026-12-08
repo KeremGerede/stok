@@ -49,14 +49,27 @@ güncellenir. Yeni tehdit yeni ID alır; ID yeniden kullanılmaz.
   yoksa NOT_FOUND. `REVERSAL_*` normal hareket şemasından seçilemiyor. Kapı atlansa da veritabanı
   reddediyor: aynı hareketin ikinci ters satırı (kısmi tekil indeks), bağsız `REVERSAL_*` ya da
   fiyat taşıyan ters satır (CHECK), başka kiracının, başka ürünün ya da başka deponun hareketine
-  bağlanan, miktarı tutmayan ve ters hareketi ya da transferi geri alan satır (INSERT tetikleyicisi;
+  bağlanan, miktarı tutmayan ve ters hareketi geri alan satır (INSERT tetikleyicisi;
   özgün satır `tenant_id` ile aranıyor). Test: `reversal.test.ts`; `dogrula` (2026-12-08): yetki,
   yeterlilik, arşiv, tür engeli, onaylanan stok, sonraki sayım onayı, anahtar eşleşmesi, kilit
   altındaki ikinci bakış, tekil indeks, tetikleyici, CHECK ve şema süzgeci tek tek kaldırılınca
   kırmızı (14/14); rapor süzgeçleri 6/6.
-- **Açık (T127):** onay penceresindeki "sonraki sayım" uyarısı farkı sıfır olan sayımı göremiyor
-  (deftere satır yazılmıyor; sayım oturumu kaydıyla kapanır: T155). Transfer ve atama geri
-  alınamıyor (T271).
+- **Transferin ve atamanın geri alınması (T271, `DAT-33` eki):** aynı kapı ve aynı yetki; iki
+  bacak tek transaction'da birlikte geri alınıyor. Özgün transfer ve iki bacağı kiracı içinde
+  aranıyor; başka işletme NOT_FOUND alıyor. Hedef depo yeterliliği, arşivli ürün ve arşivli depo
+  kapıda, ürün kilidi altında sınanıyor. Kapı atlansa da veritabanı reddediyor (migration 0023):
+  ertelenmiş kısıt tetikleyicisi `movements_transfer_reversal_pair` COMMIT anında tek bacağı geri
+  alan, farklı transferlerin bacaklarını eşleyen ve iki uyumlu bacağı olmayan transfere bağlanan
+  işlemi geri sarıyor; özgün satır `tenant_id` ile aranıyor, görünmüyorsa ret (fail-closed).
+  Test: `transfer-reversal.test.ts`; `dogrula` (2026-12-09): çift bütünlüğü, ters miktar, kiracı
+  koşulu, yetki, tekil indeks, hedef yeterliliği, tetikleyicinin varlığı ve ertelenmesi, depo
+  arşivi ve depo kilidi, anahtar eşleşmesi, onaylanan miktarlar, sonraki sayım onayı ve rapor
+  süzgeçleri tek tek kaldırılınca kırmızı (18/18). Sayım onayı kullanıcının gördüğü sayım
+  satırlarının kimliğine bağlı: onaydan sonra yapılan yeni sayım, miktarlar aynı kalsa da yeniden
+  onay istiyor; eksik ya da uyuşmayan kimlik onay sayılmıyor (`dogrula`: kaynak kimliği, hedef
+  kimliği ve sunucu kontrolü kaldırılınca kırmızı, 3/3).
+- **Açık (T127, T271):** onay penceresindeki "sonraki sayım" uyarısı farkı sıfır olan sayımı
+  göremiyor (deftere satır yazılmıyor; sayım oturumu kaydıyla kapanır: T155).
 
 ### S4 — Paylaşılan cihazda "kim yaptı" bilgisinin bozulması
 - **Koruma (web):** her kullanıcının kendi girişi; hareket `user_id`'yi token'dan

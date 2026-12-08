@@ -435,10 +435,12 @@ export default async function MovementsPage({
                     <td className="px-4 py-2 text-ink-2">{m.note ?? ''}</td>
                     {canReverse ? (
                       <td className="px-4 py-2 text-right">
-                        {/* Düğme yalnız geri alınabilir satırda: ters hareketin kendisi,
-                            zaten geri alınmış hareket ve transfer bacakları kapıda da
-                            reddediliyor. Arşiv ve stok engelleri pencerede açıklanıyor;
-                            düğmeyi gizlemek kullanıcıya nedenini söylemezdi. */}
+                        {/* Düğme yalnız geri alınabilir satırda: ters hareketin kendisi ve
+                            zaten geri alınmış hareket kapıda da reddediliyor. Transferin
+                            İKİ satırında da düğme var ve ikisi aynı işlemi açıyor: kapı
+                            iki bacağı birlikte geri alıyor (T271). Arşiv ve stok engelleri
+                            pencerede açıklanıyor; düğmeyi gizlemek kullanıcıya nedenini
+                            söylemezdi. */}
                         {isReversibleReason(m.reason as MovementReason) && !m.reversedBy && !m.reverses ? (
                           <ReverseMovementButton
                             movementId={m.id}

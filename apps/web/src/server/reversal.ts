@@ -25,6 +25,13 @@ import { type ActionResult, guarded } from './import-action'
  * çevirseydi pencere eski miktarları göstermeye devam eder, kullanıcı aynı
  * düğmeye basıp aynı reddi alırdı. Bu yüzden eylem güncel önizlemeyi de
  * döndürüyor; kullanıcı yeni sayıları görüp yeniden onaylıyor.
+ *
+ * TRANSFER VE DEPOYA ATAMA (T271). Aynı iki eylem, aynı kapı: hareket bir
+ * transfer bacağıysa önizleme `transfer` alanını dolduruyor ve pencere kaynak
+ * ile hedefi birlikte gösteriyor. Toplam stok değişmediği için kapıya toplamla
+ * birlikte iki kovanın gösterilen miktarı da gidiyor. Sonraki sayım uyarısı bu
+ * akışta AÇIK ONAY istiyor: `acknowledgeLaterCount` kullanıcının işaretlediği
+ * kutu, uyarının gösterilmiş olması değil.
  * ============================================================================
  */
 
@@ -52,6 +59,22 @@ export interface ReversalDialogData {
   /** Dolu ise geri alma yapılamaz; pencere yalnız bu metni gösterir. */
   blockedText: string | null
   idempotencyKey: string
+  /** Transfer ya da depoya atama (T271); iki bacak birlikte geri alınır. */
+  transfer: {
+    /** Kaynak depoya atanmamış stok: işlem bir depoya atama. */
+    isAssignment: boolean
+    /** Depo adı ya da "Atanmamış Stok". */
+    fromName: string
+    toName: string
+    qty: number
+    fromBefore: number
+    fromAfter: number
+    toBefore: number
+    toAfter: number
+    /** Gösterilen uyarının dayandığı sayım satırları; onayla birlikte geri gönderilir. */
+    fromCountId: string | null
+    toCountId: string | null
+  } | null
 }
 
 export type ReversalSubmitResult =
@@ -64,11 +87,20 @@ export interface ReversalSubmitInput {
   idempotencyKey: string
   /** Pencerede gösterilen toplam stok; kapı kilit altında güncel değerle karşılaştırıyor. */
   expectedQty: number
-  /** Pencerede sonraki sayım uyarısı gösterildi mi. */
+  /** Sayımda: uyarı gösterildi mi. Transferde: kullanıcı onay kutusunu işaretledi mi. */
   acknowledgeLaterCount: boolean
+  /** Yalnız transferde: pencerede gösterilen kaynak ve hedef miktarı. */
+  expectedFromQty?: number
+  expectedToQty?: number
+  /** Yalnız transferde: kullanıcının onayladığı uyarıdaki sayım satırları. */
+  acknowledgedFromCountId?: string | null
+  acknowledgedToCountId?: string | null
 }
 
+const UNASSIGNED = 'Atanmamış Stok'
+
 function toDialogData(preview: ReversalPreview, idempotencyKey: string): ReversalDialogData {
+  const t = preview.transfer
   return {
     movementId: preview.movementId,
     productName: preview.productName,
@@ -76,9 +108,15 @@ function toDialogData(preview: ReversalPreview, idempotencyKey: string): Reversa
     unit: preview.unit as Unit,
     userName: preview.userName,
     createdAtText: formatDateTime(preview.createdAt),
-    reasonText: reasonLabel(preview.reason as MovementReason),
+    // İki bacak tek işlem: "(çıkış)" / "(giriş)" etiketi hangi satırdan
+    // açıldığını söylerdi, kullanıcının geri aldığı şeyi değil.
+    reasonText: t
+      ? t.fromDepotName === null
+        ? 'Depoya atama'
+        : 'Depo transferi'
+      : reasonLabel(preview.reason as MovementReason),
     delta: preview.delta,
-    bucketName: preview.bucketBefore === null ? null : (preview.depotName ?? 'Atanmamış Stok'),
+    bucketName: preview.bucketBefore === null ? null : (preview.depotName ?? UNASSIGNED),
     bucketBefore: preview.bucketBefore,
     bucketAfter: preview.bucketAfter,
     totalBefore: preview.totalBefore,
@@ -88,6 +126,20 @@ function toDialogData(preview: ReversalPreview, idempotencyKey: string): Reversa
     fromImport: preview.fromImport,
     blockedText: preview.blocked ? errorText(preview.blocked.code, preview.blocked.details) : null,
     idempotencyKey,
+    transfer: t
+      ? {
+          isAssignment: t.fromDepotName === null,
+          fromName: t.fromDepotName ?? UNASSIGNED,
+          toName: t.toDepotName,
+          qty: t.qty,
+          fromBefore: t.fromBefore,
+          fromAfter: t.fromAfter,
+          toBefore: t.toBefore,
+          toAfter: t.toAfter,
+          fromCountId: t.fromCountId,
+          toCountId: t.toCountId,
+        }
+      : null,
   }
 }
 
@@ -113,7 +165,12 @@ export async function submitReversal(input: ReversalSubmitInput): Promise<Action
           movementId: input.movementId,
           note: input.note,
           expectedQty: input.expectedQty,
+          ...(typeof input.expectedFromQty === 'number' ? { expectedFromQty: input.expectedFromQty } : {}),
+          ...(typeof input.expectedToQty === 'number' ? { expectedToQty: input.expectedToQty } : {}),
           acknowledgeLaterCount: input.acknowledgeLaterCount === true,
+          // Biçimi bozuk kimlik şemada reddedilir; eksik kimlik kapıda "onaylanmadı" sayılır.
+          ...(input.acknowledgedFromCountId != null ? { acknowledgedFromCountId: input.acknowledgedFromCountId } : {}),
+          ...(input.acknowledgedToCountId != null ? { acknowledgedToCountId: input.acknowledgedToCountId } : {}),
           clientCreatedAt: new Date().toISOString(),
         },
         { db },

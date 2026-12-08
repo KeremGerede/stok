@@ -648,9 +648,11 @@ export const stockMovements = pgTable(
     check('movements_reason_ck', sql.raw(reasonsCheckConstraint('reason'))),
     check('movements_transfer_id_ck', sql.raw(transferIdCheckConstraint())),
     // Ters hareket satırının kendi kuralları. Özgün satırla ilişkiyi (aynı
-    // kiracı, ürün ve depo; tam ters miktar; özgün bir ters hareket ya da
-    // transfer değil) CHECK göremez: `movements_reversal_guard` tetikleyicisi
-    // (migration 0021) sınıyor.
+    // kiracı, ürün ve depo; tam ters miktar; özgün bir ters hareket değil)
+    // CHECK göremez: `movements_reversal_guard` tetikleyicisi (migration 0021,
+    // 0023) sınıyor. Transfer bacağı yalnız diğer bacağıyla birlikte geri
+    // alınır: `movements_transfer_reversal_pair` ertelenmiş tetikleyicisi
+    // COMMIT anında sınıyor (migration 0023, T271).
     check('movements_reversal_ck', sql.raw(reversalCheckConstraint())),
     // Hiçbir şeyi değiştirmeyen hareket olmamalı: ya veri hatası ya da hata ayıklama artığı.
     check('movements_delta_nonzero_ck', sql`delta <> 0`),

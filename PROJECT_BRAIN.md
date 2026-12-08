@@ -119,7 +119,9 @@ sonrası trigger yazıyor; yani hareketi kim yazarsa yazsın güncellenir.
 transferi aynı modüldeki `transferStock()` ile (`DAT-27`), bir hareketin geri alınması
 `reverseMovement()` ile (`DAT-33`); üçü aynı kilit ve idempotency kurallarını kullanır. Ters hareket
 özgün satırı değiştirmez: aynı depo kovasına tam ters miktarla, `reverses_id` ile bağlı yeni satır
-yazar. Faaliyet göstergeleri iki satırı birlikte dışarıda tutar, stok hesabı ikisini de sayar
+yazar. Transfer ve depoya atama iki bacağıyla birlikte geri alınır: iki ters satır tek
+transaction'da yazılır, toplam değişmez; tek bacağı geri alan işlemi veritabanı COMMIT anında
+reddeder (`DAT-33` T271 eki). Faaliyet göstergeleri iki satırı birlikte dışarıda tutar, stok hesabı ikisini de sayar
 (`DAT-34`). `createMovement` sırası:
 
 1. Yetki kontrolü (envanter düzeltmesinde ayrıca `count:approve`)

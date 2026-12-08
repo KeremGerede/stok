@@ -426,7 +426,8 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
       T263 5/5; lint 325 dosya 0 hata, typecheck, derleme temiz, drift "No schema changes";
       üretim audit 2, genel audit 3 orta seviye bulgu, yüksek/kritik 0. Demo yolu işi taze
       veritabanında migration'ları hatasız uyguladı.
-    - Kalan: transfer ve atamanın geri alınması T271. Sonraki sayım uyarısı farkı sıfır olan
+    - Kalan: transfer ve atamanın geri alınması T271'de uygulandı (2026-12-09, commit yok, manuel
+      kabul bekliyor). Sonraki sayım uyarısı farkı sıfır olan
       sayımı görmüyor (deftere satır yazılmıyor; sayım oturumları T155). Toplu dosya aktarımını
       bütünüyle geri alma yok. `docs/TEKNIK_SARTNAME.md` kaydı toplu manuel kabul sonrasına bırakıldı.
 
@@ -490,6 +491,60 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - Doğrula: iki bacak birlikte geri alınıyor, toplam değişmiyor, tek bacak geri alınamıyor;
     hedef depoda yeterli stok yoksa ret; `dogrula`.
   - Kaynak: T127 BUILD (2026-12-08), kullanıcı kararı: transfer ve atama Dilim 4'e ayrıldı.
+  - Durum (2026-12-09): Dilim 1–3 uygulandı (kurallar `DAT-33` T271 eki; kullanıcı kararları
+    K1–K5). Commit yok; manuel kabul bekliyor, T271 açık. Migration 0023 yalnız izole test
+    veritabanlarında; yerel demo (`stok`, 23/24) ve canlı veritabanına uygulanmadı.
+    - Düzeltme: yukarıdaki "Bağlı" satırındaki tahmin tutmadı. CHECK `movements_reversal_ck`
+      değişmedi; yalnız tetikleyici fonksiyonu değişti ve bir tetikleyici eklendi. Yeni sütun,
+      sebep kodu ve indeks yok.
+    - Dilim 1 (veritabanı): migration 0023. `guard_movement_reversal` transfer bacağını özgün
+      hareket olarak kabul ediyor; ertelenmiş kısıt tetikleyicisi
+      `movements_transfer_reversal_pair` COMMIT anında özgün transferin iki uyumlu bacağını ve
+      ikisinin de geri alındığını sınıyor. Mevcut satırlar okunmuyor ve yazılmıyor.
+    - Dilim 2 (çekirdek): `reverseMovement` ve `getReversalPreview` transfer bacağında iki ters
+      satırı tek transaction'da yazıyor (`REVERSAL_IN` kaynak kovaya, `REVERSAL_OUT` hedef depoya;
+      anahtarlar `:rev-out` / `:rev-in`). Kilit sırası `transferStock` ile aynı. Gösterilen
+      toplam, kaynak ve hedef miktarları kilit altında yeniden sınanıyor; sonraki sayım için açık
+      onay sunucuda da isteniyor. Tek satırlı hareketin geri alma yolu değişmedi.
+    - Sayım onayı düzeltmesi (2026-12-09, commit öncesi denetim bulgusu): onay yalnız "evet/hayır"
+      idi; onaylanan sayımdan sonra yapılan ikinci sayım, miktarlar başka hareketle eski değerine
+      dönünce fark edilmiyordu. Onay artık kaynak ve hedef kovanın en son sayım satırının kimliğine
+      bağlı (`acknowledgedFromCountId` / `acknowledgedToCountId`); kilit altında tutmuyorsa ya da
+      eksikse `REVERSAL_CONFIRM_REQUIRED` (`LATER_COUNT`), pencere güncel önizlemeyi gösterip
+      kutuyu sıfırlıyor. Migration değişmedi.
+    - Dilim 3 (ekran): "Geri al" düğmesi transferin iki satırında; onay penceresi kaynak, hedef,
+      miktar, iki kovanın önceki ve sonraki miktarı, "Toplam stok (değişmez)", sayım uyarısı ve
+      onay kutusu gösteriyor; atamada kaynak "Atanmamış Stok". Rapor sorguları değişmedi:
+      transfer sebepleri ve geri alınan çift faaliyet göstergelerinde zaten yoktu.
+    - Kanıt: `transfer-reversal.test.ts` 32/32 (düzeltme öncesi 28/28; dört yeni sayım işaretçisi
+      testi, kasa açığı testi sapmalı satışla tutarı da sınıyor); `dogrula` 18/18 ve işaretçi
+      düzeltmesi için 3/3 mutasyon kırmızı (çift
+      bütünlüğü, ters miktar, kiracı koşulu, yetki, tekil indeks, hedef yeterliliği, tetikleyicinin
+      varlığı ve ertelenmesi, depo arşivi ve depo kilidi, anahtar eşleşmesi, onaylanan miktarlar,
+      sonraki sayım onayı, rapor süzgeçleri); her mutasyondan sonra dosyalar geri yüklendi, git
+      durumu aynı. `t271-transfer-geri-alma.spec.ts` 7/7 (masaüstü, 375 px, yeniden onay). Migration 0023 iki
+      verili kopyada (`stok_test_mig_t271a`: 6.020 hareket, 10 transfer satırı, 7 ters satır;
+      `stok_test_mig_t271b`: 6.004 hareket, 10 transfer satırı): veri, politika, RLS, yetki,
+      indeks, kısıt ve sütun özetleri aynı; fark yalnız migration kaydı, bir tetikleyici, bir
+      fonksiyon ve değişen fonksiyon gövdesi. Kopyalarda gerçek COMMIT ile: tek bacak, yanlış
+      miktarlı ikinci bacak ve farklı transferlerin bacakları reddedildi, satır kalmadı; iki bacak
+      birlikte yazıldı, toplam aynı, defter ile projeksiyon uyuşmazlığı 0. Demo veritabanının
+      migration sayısı sınama öncesi ve sonrası 23.
+    - Yerel kapılar (2026-12-09): typecheck temiz, proje klasörlerinde lint 332 dosya 0 hata,
+      drift "No schema changes", derleme temiz, denetim üretim 2 ve genel 3 orta, yüksek/kritik 0.
+      Testler: `shared` 113/113, `db` 327/327, `web` 222/222, `core` 1.155/1.158. Üç kırmızı bilinen
+      sorun: T207 zaman aşımı (1) ve T122 gün sınırı (2; koşu yerel saatle 01:16'da başladı,
+      `TZ=UTC` ile `cron.test.ts` 20/20). Taze izole veritabanında tam E2E 106/106. `pnpm lint`
+      yalnız izlenmeyen `~/` yüzünden kırmızı (T206). Bu sayılar sayım onayı düzeltmesinden önceki
+      tam koşudan; düzeltmeden sonra hedefli koşuldu: `transfer-reversal.test.ts` ve
+      `reversal.test.ts` 79/79, `shared` 113/113, T271 E2E 7/7, T127 E2E 7/7, typecheck ve lint
+      temiz. Tam birim ve tam E2E düzeltmeden sonra yeniden koşulmadı (CI koşacak).
+    - Sınırlar: depolu işletmede atanmamış kova sayılamadığı için atamada sayım uyarısı yalnız
+      hedef depodan gelir. Farkı sıfır olan sayım uyarıda görünmez (T155). Aynı anahtar transferin
+      öbür bacağından gelirse aynı işlem sayılır. İki bacağı uyuşmayan transferde önizleme
+      "geri alınamaz" hatası verir.
+    - Kalan: commit, CI, manuel kabul; yerel demo ve canlı veritabanına migration 0023.
+      `docs/TEKNIK_SARTNAME.md` kaydı toplu manuel kabul sonrasına bırakıldı.
   - Sıra (kullanıcı kararı 2026-12-08): manuel kabul öncesindeki son özellik; başlanmadı.
 
 - [ ] **T249 (P2)** - güvenlik - **Next.js dışındaki yüksek/kritik bağımlılık açıkları (`pnpm audit`)**
@@ -1332,6 +1387,8 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - Gözlem (2026-12-08, CI #199, `42519d0`): "ürün sayfası" testi ilk denemede geçti (4,5 s);
     T263 testleri 5/5, tam E2E 100/100, yeniden deneme yok. Kesin çözüm kanıtı değil; gözlem
     sürüyor, T266 açık.
+  - Gözlem (2026-12-09, CI #200, `97636af`): aynı test ilk denemede geçti (4,1 s); tam E2E
+    100/100. Gözlem sürüyor, T266 açık.
 - [ ] **T262 (P2)** - web - **Sekmeli ürün yönetim ekranı ve hızlı stok işlemi (Aşama 1: ürün sayfası; Aşama 2: stok listesi penceresi)**
   - Neden: ürün sayfası tek uzun sayfaydı; stok girişi/çıkışı yalnız `/hareket` ekranında, sayım
     sayfanın ortasında; kayıttan sonra sayfa baştan çiziliyor, hareket geçmişi ayrı ekranda.
@@ -1933,7 +1990,26 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
       T263 5/5. Lint 330 dosya 0 hata (Linux ve Windows), typecheck, derleme temiz, drift "No
       schema changes"; migration 0022 CI demo kurulumunda uygulandı. Denetim: üretim 2, genel 3
       orta; yüksek/kritik 0. T207 CI'da geçti (7,6 sn).
-    - Kalan: manuel kabul; yerel demo (22/23) ve canlı veritabanına migration 0022.
+    - Belge commit'i ve CI (2026-12-09): `97636af`; `main`'in 31 commit önünde, 0 geride. CI #200
+      (çalışma `48159712014`) ilk denemede üç işte yeşil: birim 1.794/1.794, tam E2E 100/100,
+      T245 core 32/32 ve E2E 4/4, lint 330 dosya 0 hata, drift temiz; denetim üretim 2, genel 3
+      orta, yüksek/kritik 0.
+    - Yerel demo migration 0022 (2026-12-09): `stok` 22 → 23/23, `pnpm migrate` hatasız. Yedek
+      `C:\stok-yedek\stok-20261208-210837Z.dump` (1.217.930 bayt, SHA-256
+      `5a8b9de4c7b81d451a6cc588dd1a234a8a39195919f13d9fc5525ce4d49b28e4`); izole
+      `stok_test_restore_demo_m0022`'ye geri yükleme `pg_restore` çıkış 0, tablo özetleri aynı (tek
+      fark iki CHECK'in parantez yazımı). Migration öncesi ve sonrası bütün mevcut veri tabloları,
+      stok miktarları, fiyat geçmişi ve eski tabloların RLS, yetki, indeks ve kısıt özetleri aynı;
+      defter ile projeksiyon uyuşmazlığı 0. `product_changes` boş, geriye dönük kayıt yok. İzole:
+      `product-changes.test.ts` 32/32, `tenant-reset.test.ts` 15/15, koruma senaryoları 8/8
+      (`stok_test_mig_t245b`). Salt okunur duman turu 22/22; tur sonrası özetler aynı.
+    - Sapma (2026-12-09): koruma betiği `t245-after.sql` bir kez yanlışlıkla demo veritabanında
+      çalıştı (talimat: yalnız izole). Betik tek işlemde satır dener ve işlemi geri sarar. Kanıt:
+      `product_changes` 0 satır; `pg_stat_user_tables` eklenen 2, canlı 0, ölü 2; betikten sonra
+      alınan veri özetleri migration öncesiyle aynı. Kalıcı veri değişikliği yok. Kural (kullanıcı
+      kararı): yazma ya da koruma sınaması yalnız doğrulanmış izole `stok_test_*` veritabanında;
+      hedef doğrulanamazsa ya da demo/canlı ise çalıştırılmaz.
+    - Kalan: manuel kabul; canlı veritabanına migration 0022 (uygulanmadı).
 
 - [ ] **T273 (P3)** - ci - **`cron.test.ts` "bütün tenant listesi" testleri tam koşuda 13–26 sn sürüyor; 30 sn sınırına bir kez takıldı**
   - Neden: dört test paylaşılan test veritabanındaki BÜTÜN kiracıları dolaşıyor. Süre, o anda
@@ -1949,6 +2025,8 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     (aynı koşuda `reversal.test.ts` 49 test 2.958 ms). CI günlüğü test başına süre vermiyor;
     hiçbir test 30 sn sınırını aşmadı. Yavaşlık CI'da da var; önceki CI koşularıyla süre
     karşılaştırması yapılmadı. T273 açık.
+  - Gözlem (2026-12-09, CI #200, `97636af`): `cron.test.ts` 20/20 geçti; dosya toplamı 24.192 ms.
+    Yavaşlık sürüyor. T273 açık.
   - Bağlı: T207 (aynı sınıf: yerel 30 sn sınırı), T240.
   - Doğrula: yavaş koşuda kiracı başına süre ölçülür; test yalnız kendi kiracılarını dolaşacak
     biçimde daraltılabiliyorsa tam koşuda süre 2 sn altında kalmalı.

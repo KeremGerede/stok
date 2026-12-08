@@ -210,13 +210,14 @@ export function reversalCheckConstraint(): string {
 }
 
 /**
- * Bu sebepteki hareket geri alınabilir mi (T127). Transfer bacakları çift
- * olarak geri alınmalı (ayrı dilim); ters hareketin kendisi geri alınmıyor:
- * zincir denetimi zorlaştırır, kullanıcı hareketi yeniden girer.
+ * Bu sebepteki hareket geri alınabilir mi (T127, T271). Ters hareketin kendisi
+ * geri alınmıyor: zincir denetimi zorlaştırır, kullanıcı hareketi yeniden
+ * girer. Transfer bacağı geri alınabilir ama TEK BAŞINA değil: hangi bacaktan
+ * başlatılırsa başlatılsın kapı iki bacağı birlikte geri alıyor (T271).
  */
 export function isReversibleReason(reason: MovementReason): boolean {
   const meta = MOVEMENT_REASONS[reason] as MovementReasonMeta
-  return meta.transfer !== true && meta.reversal !== true
+  return meta.reversal !== true
 }
 
 /** Sayım düzeltmesi mi (T127 onay penceresindeki ek açıklama ve sonraki sayım uyarısı). */

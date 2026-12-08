@@ -287,24 +287,8 @@ describe('geri alınamayan hareketler ve yetki', () => {
     expect(await getStockQty(boss, productId, opts)).toBe(0)
   })
 
-  it('transfer bacağı geri alınamıyor (ayrı dilim)', async () => {
-    const { boss, productId, a, b } = await depotTenant()
-    await createMovement(boss, move(productId, 'PURCHASE', 10, { depotId: a.id }), opts)
-    await transferStock(
-      boss,
-      { idempotencyKey: randomUUID(), productId, fromDepotId: a.id, toDepotId: b.id, qty: 4, clientCreatedAt: now() },
-      opts,
-    )
-    const legs = await admin.client<{ id: string }[]>`
-      SELECT id FROM stock_movements WHERE product_id = ${productId} AND transfer_id IS NOT NULL`
-    expect(legs).toHaveLength(2)
-    for (const leg of legs) {
-      const err = await errorOf(reverseMovement(boss, undo(leg.id), opts))
-      expect(err?.code).toBe('MOVEMENT_NOT_REVERSIBLE')
-      expect(err?.details.reason).toBe('TRANSFER')
-    }
-    expect(await bucketQty(productId, b.id)).toBe(4)
-  })
+  // Transfer ve depoya atama bacakları ÇİFT olarak geri alınıyor (T271):
+  // `transfer-reversal.test.ts`.
 
   it('çalışan geri alamıyor ve önizlemeyi göremiyor; yönetici çalışanın hareketini geri alabiliyor', async () => {
     const { boss, staff, productId } = await tenantOf('yetki')
@@ -750,22 +734,8 @@ describe('veritabanı korumaları (kapı atlansa bile)', () => {
     expect(await getStockQty(boss, productId, opts)).toBe(0)
   })
 
-  it('transfer bacağına bağlanan ters hareketi tetikleyici reddediyor', async () => {
-    const { boss, tenant, productId } = await ownTenant('db-transfer')
-    const a = await createDepot(boss, { name: 'A' }, opts)
-    const b = await createDepot(boss, { name: 'B' }, opts)
-    await createMovement(boss, move(productId, 'PURCHASE', 10, { depotId: a.id }), opts)
-    await transferStock(
-      boss,
-      { idempotencyKey: randomUUID(), productId, fromDepotId: a.id, toDepotId: b.id, qty: 4, clientCreatedAt: now() },
-      opts,
-    )
-    const [leg] = await admin.client<{ id: string }[]>`
-      SELECT id FROM stock_movements WHERE product_id = ${productId} AND reason = 'TRANSFER_IN'`
-    expect(await rejects(rawReversal(tenant, { reversesId: leg!.id, depotId: b.id, delta: '-4' }))).toBe(
-      'movements_reversal_guard',
-    )
-  })
+  // Transfer bacağına bağlanan tek ters satırın COMMIT edememesi (T271,
+  // `movements_transfer_reversal_pair`): `transfer-reversal.test.ts`.
 
   it('ters satırın kendi kurallarını CHECK zorluyor: sebep, yön, neden, fiyat', async () => {
     const { boss, tenant, productId } = await ownTenant('db-check')

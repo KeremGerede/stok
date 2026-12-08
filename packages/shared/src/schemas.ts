@@ -312,8 +312,27 @@ export type InventoryAdjustmentInput = z.infer<typeof inventoryAdjustmentSchema>
  * `acknowledgeLaterCount`: sayımın geri alınmasında, sonradan başka bir sayım
  * yapıldığını kullanıcının gördüğü. Sunucu durumu kilit altında yeniden
  * hesaplıyor; uyarı gösterilmeden onaylanan isteği reddediyor.
+ *
+ * TRANSFER VE DEPOYA ATAMA (T271): `movementId` iki bacaktan HERHANGİ BİRİ
+ * olabilir; sunucu çifti `transfer_id` ile buluyor ve ikisini birlikte geri
+ * alıyor. Toplam stok değişmediği için `expectedQty` tek başına bir şey
+ * kanıtlamıyor: pencerede gösterilen kaynak ve hedef kova miktarları
+ * `expectedFromQty` / `expectedToQty` ile gönderiliyor ve kilit altında
+ * karşılaştırılıyor. `acknowledgeLaterCount` burada iki kovadan birinde
+ * transferden sonra yapılmış sayım için. Onay BELİRLİ sayımlara verilir:
+ * önizlemenin döndürdüğü kaynak ve hedef sayım kimlikleri
+ * `acknowledgedFromCountId` / `acknowledgedToCountId` ile geri gönderilir.
+ * Kilit altında güncel kimliklerle tutmuyorsa (onaydan sonra yeni sayım) ya da
+ * gönderilmemişse onay geçersizdir; miktarların aynı kalması bunu değiştirmez.
  * ============================================================================
  */
+const shownQty = z
+  .number({ error: 'Miktar sayı olmalı' })
+  .min(-1_000_000_000)
+  .max(1_000_000_000)
+  .refine(hasValidPrecision, { message: `En fazla ${MAX_DECIMALS} ondalık basamak` })
+  .optional()
+
 export const reverseMovementSchema = z.object({
   idempotencyKey: z.string().uuid(),
   movementId: z.string().uuid(),
@@ -322,13 +341,12 @@ export const reverseMovementSchema = z.object({
     .trim()
     .min(REVERSAL_NOTE_MIN, `Geri alma nedeni en az ${REVERSAL_NOTE_MIN} karakter olmalı`)
     .max(REVERSAL_NOTE_MAX, `Geri alma nedeni en fazla ${REVERSAL_NOTE_MAX} karakter olabilir`),
-  expectedQty: z
-    .number({ error: 'Miktar sayı olmalı' })
-    .min(-1_000_000_000)
-    .max(1_000_000_000)
-    .refine(hasValidPrecision, { message: `En fazla ${MAX_DECIMALS} ondalık basamak` })
-    .optional(),
+  expectedQty: shownQty,
+  expectedFromQty: shownQty,
+  expectedToQty: shownQty,
   acknowledgeLaterCount: z.boolean().optional(),
+  acknowledgedFromCountId: z.string().uuid().nullable().optional(),
+  acknowledgedToCountId: z.string().uuid().nullable().optional(),
   clientCreatedAt: z.string().datetime({ offset: true }),
 })
 
@@ -345,6 +363,11 @@ export interface ReverseMovementResponse {
   delta: number
   newQty: number
   duplicate: boolean
+  /**
+   * Yalnız transfer ve depoya atamada (T271): diğer bacağı geri alan satır.
+   * `movementId` / `reversesId` isteğin gösterdiği bacağa ait.
+   */
+  pairMovementId?: string
 }
 
 /**

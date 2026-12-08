@@ -4,13 +4,13 @@ Yalnız BUGÜNÜN gerçeği. Her merge'te ya da durum değiştiğinde güncellen
 satırlar silinir (tarihçe git'te). Ayrıntı yazılmaz: işler → `TODOS.md`,
 kararlar → `DECISIONS.md`, model → `PROJECT_BRAIN.md`.
 
-**Tarih:** 2026-12-08 · **Depo:** `KeremGerede/stok` (eski adres `asadexa/stok` GitHub'da
+**Tarih:** 2026-12-09 · **Depo:** `KeremGerede/stok` (eski adres `asadexa/stok` GitHub'da
 yönlendiriliyor) · **Çalışma branch'i:** `development` · **Kararlı dal:** `main` (varsayılan dal).
 `origin/main` = `94e0f3d` (PR #25 merge commit'i, 2026-11-28 23:46 UTC). `origin/development` =
-`42519d0`; `42519d0` itibarıyla `main`'in 30 commit önünde, 0 geride (T259, T260, T262 Aşama 1–2,
+`97636af`; `97636af` itibarıyla `main`'in 31 commit önünde, 0 geride (T259, T260, T262 Aşama 1–2,
 T258, T263, T211, T266, T255, T229, T226, T268, T127 Dilim 1–3, T245 Dilim 1–3 ve belge
-commit'leri; bu sayıya sonraki belge commit'leri dahil değil). CI #199 (çalışma `48157251662`,
-`42519d0`) ilk denemede yeşil, üç iş: 1.794/1.794 test, tam E2E 100/100, lint 330 dosya 0 hata,
+commit'leri; bu sayıya sonraki belge commit'leri dahil değil). CI #200 (çalışma `48159712014`,
+`97636af`; kod içeren son commit `42519d0`, CI #199) ilk denemede yeşil, üç iş: 1.794/1.794 test, tam E2E 100/100, lint 330 dosya 0 hata,
 üretim denetimi 2 orta, genel denetim 3 orta, yüksek/kritik 0. `main` PR'ı açılmadı (2026-12-08 `git fetch` ile doğrulandı). PR CI #163 (`83d566f`) ve `main` CI #164 (`94e0f3d`) yeşil, üç iş.
 PR #25'in kapsamı: T249 Dilim 1–4, T204, T224 (fiyat geçmişi altyapısı ve kontrollü fiyat
 güncellemesi; geçmiş ekranı yok, T255), `PRD-26` Dilim 0–4 (Mal Kabul, Envanteri Güncelle, tek
@@ -55,9 +55,31 @@ test, lint 306 dosya 0 hata, drift temiz, tam E2E 77/77, T263 testleri 5/5, önc
 sonra 10/10). Geliştirme tamamlandı, CI doğrulandı, gözlem sürüyor: tek yeşil koşu kesin çözüm
 kanıtı değil, T266 açık; ayrıntı TODOS T266'da. T263 ve T264 ürün riskleri ve manuel kabul
 durumları değişmedi.
-**Yerel demo veritabanı (2026-12-08):** `stok` (`127.0.0.1:5433`) 22/23 migration'da (0000–0021
-uygulandı; 0022, T245, henüz uygulanmadı: `42519d0` kodu bu veritabanında 0022 olmadan ürün
-yazamaz). Migration 0021 (T127, ters hareket; `058f904`) 2026-12-08'de `pnpm migrate` ile hatasız
+**Yerel demo veritabanı (2026-12-09):** `stok` (`127.0.0.1:5433`) 23/24 migration'da (0000–0022
+uygulandı; 0023, T271, henüz uygulanmadı). Migration 0022 (T245, `product_changes`; `42519d0`) 2026-12-09'da `pnpm migrate` ile
+hatasız uygulandı; canlı veritabanına uygulanmadı. Öncesinde migration 22, açık bağlantı ve kilit 0.
+Doğrulanmış yedek: `C:\stok-yedek\stok-20261208-210837Z.dump` (1.217.930 bayt), SHA-256
+`5a8b9de4c7b81d451a6cc588dd1a234a8a39195919f13d9fc5525ce4d49b28e4`; izole
+`stok_test_restore_demo_m0022` veritabanına geri yüklendi (`pg_restore` çıkış 0), bütün tablo
+özetleri aynı, tek fark aynı iki CHECK kısıtının parantez yazımı. Mevcut veri korundu: migration
+öncesi ve sonrası bütün veri tablolarının özeti aynı; ürün 1.082, barkod 1.174, stok hareketi 5.996,
+projeksiyon 267 satır, toplam stok 118.119, defter ile projeksiyon uyuşmazlığı 0, fiyat geçmişi 0
+kayıt; eski tabloların RLS, politika, yetki, indeks, kısıt ve sütun özetleri aynı. Fark yalnız
+0022'nin nesneleri: migration kaydı 22 → 23, tablo 17 → 18, kısıt 105 → 116, indeks 52 → 55,
+`product_changes` politikası ve yetkileri, yeniden tanımlanan `tenant_reset_data`. `product_changes`
+BOŞ (0 satır); geriye dönük kayıt üretilmedi. İzole doğrulama: `product-changes.test.ts` 32/32 ve
+`tenant-reset.test.ts` 15/15 (`stok_test_core`); `stok_test_mig_t245b` kopyasında ROLLBACK'li tek
+işlemde koruma senaryoları 8/8. Salt okunur duman testi `97636af` geliştirme sunucusunda proje
+Playwright'ı ile 22/22 (giriş, 9 panel sayfası, "Geri al" önizlemesi ve onaysız kapanışı, ürün
+sayfası sekmeleri ve sırası, Değişiklikler boş durumu, Fiyat Geçmişi; konsol, sayfa ve 5xx hatası
+0); tur sonrası durum kaydı aynı. **Sapma:** koruma betiği (`t245-after.sql`) migration'dan hemen
+sonra bir kez yanlışlıkla demo veritabanında çalıştı; tek işlemde satır denedi ve işlem geri
+sarıldı. Kalıcı değişiklik yok: `product_changes` 0 satır (`pg_stat_user_tables`: eklenen 2, canlı
+0, ölü 2), betikten sonra alınan özetler migration öncesiyle aynı. Kural (kullanıcı kararı
+2026-12-09): yazma ya da koruma sınaması yalnız doğrulanmış izole `stok_test_*` veritabanında.
+Sınanmayanlar: üretim derlemesi, ikinci kiracı, demo veritabanında gerçek ürün değişikliği kaydı.
+Kanıt: `C:\stok-yedek\migration-0022-oncesi-20261209` ve `migration-0022-sonrasi-20261209`.
+Önceki adım (2026-12-08): migration 0021 (T127, ters hareket; `058f904`) `pnpm migrate` ile hatasız
 uygulandı; canlı veritabanına uygulanmadı. Öncesinde `reverses_id` dolu satır 0, açık bağlantı 0.
 `pnpm db:backup` ile doğrulanmış yedek alındı: `C:\stok-yedek\stok-20261208-182032Z.dump`
 (1.215.046 bayt), SHA-256 `c8886bebf1a6802f7e90d9b7292b74ce127a1dec6aa2e6f422d6ed23ba9b4c51`.
@@ -140,21 +162,33 @@ sayılmıyor, stok hesaplarında kalıyor. Migration 0021 (`movements_reverses_u
 (2026-12-08), canlı veritabanına uygulanmadı. `development`'ta `058f904`. CI #197 (çalışma
 `48108013053`) ilk denemede üç işte yeşil: 1.757/1.757 test, tam E2E 96/96, T127 core 49/49 ve
 E2E 7/7, lint 325 dosya 0 hata, typecheck, derleme ve drift temiz; yerelde zaman aşımına uğrayan
-T207 testi CI'da geçti. Transfer ve depoya atamanın geri alınması ayrı dilim: T271. Dilim 1–3
+T207 testi CI'da geçti. Transfer ve depoya atamanın geri alınması ayrı iş: T271 (aşağıda). Dilim 1–3
 tamamlandı, manuel kabul bekliyor, T127 açık; kanıt ve sınırlar TODOS T127'de. T266 gözlemi
 sürüyor: önceden takılan test bu koşuda da geçti (4,5 s); bu kesin çözüm kanıtı değil, T266 açık.
 **Aktif iş (2026-12-08):** T245 ürün değişiklik geçmişi, Dilim 1–3 (`DAT-35`, `PRD-27` eki):
 fiyat dışındaki ürün alanları, ürün oluşturma ve barkod olayları `product_changes`'a yazılıyor;
 ürün sayfasında yalnız yöneticiye "Değişiklikler" sekmesi. `development`'ta `42519d0`. Migration
-0022 yalnız izole test ve CI veritabanlarında; yerel demo (`stok`, 22/23) ve canlı veritabanına
-uygulanmadı: kod yayınlanmadan önce 0022 uygulanmalı (ürün yazımı tabloya bağlı). CI #199
+0022 yerel demo veritabanına uygulandı (2026-12-09, 23/23); canlı veritabanına uygulanmadı: kod
+yayınlanmadan önce canlıda 0022 uygulanmalı (ürün yazımı tabloya bağlı). CI #199
 (çalışma `48157251662`) ilk denemede üç işte yeşil: 1.794/1.794 test, tam E2E 100/100, T245 core
 32/32 ve E2E 4/4, lint 330 dosya 0 hata, typecheck, derleme ve drift temiz; yerelde zaman aşımına
 uğrayan T207 testi CI'da geçti (7,6 sn). Manuel kabul bekliyor, T245 açık; kanıt ve sınırlar
 TODOS T245'te. T266 gözlemi sürüyor: önceden takılan test bu koşuda da geçti (4,5 s); kesin çözüm
-kanıtı değil, T266 açık. T273 açık: `cron.test.ts` CI'da geçti, dosya toplamı 30,0 sn.
-**Sıradaki özellik:** T271 (depo transferi ve depoya atamanın geri alınması); manuel kabul
-öncesindeki son özellik, başlanmadı.
+kanıtı değil, T266 açık. T273 açık: `cron.test.ts` CI'da geçti, dosya toplamı 30,0 sn. Belge
+commit'i `97636af`: CI #200 (çalışma `48159712014`) ilk denemede üç işte yeşil, 1.794/1.794 test,
+tam E2E 100/100, T245 core 32/32 ve E2E 4/4; T207 geçti (7,7 sn), T266 testi geçti (4,1 s),
+`cron.test.ts` dosya toplamı 24,2 sn (T273).
+**Aktif iş (2026-12-09):** T271 depo transferi ve depoya atamanın geri alınması, Dilim 1–3
+(`DAT-33` T271 eki): yönetici transferi ya da atamayı Hareketler ekranında iki satırdan birinden
+geri alıyor; iki ters satır tek transaction'da yazılıyor, toplam stok değişmiyor; tek bacağı geri
+alan işlemi veritabanı COMMIT anında reddediyor. Yerelde uygulandı, **commit yok**, CI koşmadı.
+Migration 0023 (`movements_transfer_reversal_pair`) yalnız izole test veritabanlarında; yerel demo
+(`stok`, 23/24) ve canlı veritabanına uygulanmadı. Yerel kanıt: `transfer-reversal.test.ts` 32/32,
+`dogrula` 18/18 ve sayım işaretçisi için 3/3, T271 E2E 7/7. Sayım onayı düzeltmesinden önceki tam
+koşu: taze izole veritabanında tam E2E 106/106; birim `shared` 113/113, `db` 327/327, `web`
+222/222, `core` 1.155/1.158 (üç kırmızı bilinen sorun: T207 bir, T122 iki; `TZ=UTC` ile T122
+testleri yeşil). Düzeltmeden sonra yalnız hedef testler koşuldu. Manuel kabul bekliyor, T271 açık; kanıt ve sınırlar TODOS
+T271'de. Manuel kabul öncesindeki son özellik.
 **Güvenlik (2026-12-08):** T268 kapandı: `unzipper` Zip Slip açığı (GHSA-2756-j7rr-9464, high;
 `exceljs` üzerinden) `exceljs>unzipper` 0.12.5 override ve derleme için `@aws-sdk/client-s3` yer
 tutucusuyla giderildi (`20c502e`; gerekçe ve kaldırma koşulu `SEC-15`). CI #193'te güvenlik kapısı
@@ -381,7 +415,8 @@ bekleyen yok. Çok depo ve Envanteri Güncelle (F-15) manuel kabul testinde kabu
 - **Çok kiracıda aynı e-posta**: web'de giriş çıkmazı (T123).
 - **Sağlık alarmı**: bir kez FAILED olan iş kalıcı, alarm her saat tekrar eder (T126).
 - **Düzeltme / ters hareket**: tek satırlı hareket ve tekil sayım geri alınıyor (T127 Dilim 1–3,
-  `058f904`, CI #197 yeşil, manuel kabul bekliyor); depo transferi ve depoya atama geri alınamıyor (T271).
+  `058f904`, CI #197 yeşil, manuel kabul bekliyor); depo transferi ve depoya atamanın geri alınması
+  yerelde uygulandı, commit yok (T271).
 - **İçe aktarma**: T171 (20.000 satır, 100 MB, ilerleme, iptal) manuel kabul testinde geçti
   (kullanıcı bildirimi, 2026-11-03, yerel `stok_uat`): 2.000 satırda iptal ve yeniden yükleme
   mükerrer devirsiz tamamlandı; 20.000 devirli satır ~25 dk, hatasız (çekirdekte ölçüm ~23 dk).
