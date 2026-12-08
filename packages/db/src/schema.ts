@@ -14,6 +14,7 @@ import {
   productPriceChangeSourceCheckConstraint,
   productPriceFieldCheckConstraint,
   reasonsCheckConstraint,
+  reversalCheckConstraint,
   transferIdCheckConstraint,
   rolesCheckConstraint,
   supplierMatchLinkCheckConstraint,
@@ -547,8 +548,20 @@ export const stockMovements = pgTable(
     index('movements_transfer_idx')
       .on(t.tenantId, t.transferId)
       .where(sql`transfer_id IS NOT NULL`),
+    // BİR HAREKET EN FAZLA BİR KEZ GERİ ALINIR (T127). Kural veritabanında:
+    // iki eşzamanlı geri alma farklı idempotency anahtarı taşır, anahtar
+    // indeksi onları ayıramaz. Bu indeks olmasaydı aynı giriş iki kez geri
+    // alınır, stok iki kat düşerdi ve append-only defterde satır silinemezdi.
+    uniqueIndex('movements_reverses_uq')
+      .on(t.tenantId, t.reversesId)
+      .where(sql`reverses_id IS NOT NULL`),
     check('movements_reason_ck', sql.raw(reasonsCheckConstraint('reason'))),
     check('movements_transfer_id_ck', sql.raw(transferIdCheckConstraint())),
+    // Ters hareket satırının kendi kuralları. Özgün satırla ilişkiyi (aynı
+    // kiracı, ürün ve depo; tam ters miktar; özgün bir ters hareket ya da
+    // transfer değil) CHECK göremez: `movements_reversal_guard` tetikleyicisi
+    // (migration 0021) sınıyor.
+    check('movements_reversal_ck', sql.raw(reversalCheckConstraint())),
     // Hiçbir şeyi değiştirmeyen hareket olmamalı: ya veri hatası ya da hata ayıklama artığı.
     check('movements_delta_nonzero_ck', sql`delta <> 0`),
     check(

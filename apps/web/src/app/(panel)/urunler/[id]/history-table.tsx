@@ -1,5 +1,6 @@
 import type { MovementRow } from '@stok/core'
 import { type MovementReason, reasonLabel } from '@stok/shared'
+import { ReversalStatus } from '@/components/reversal-status'
 import { formatDateTime, formatMoney } from '@/lib/format'
 
 /**
@@ -37,7 +38,10 @@ export function HistoryTable({ rows }: { rows: MovementRow[] }) {
                 {m.delta > 0 ? '↑ +' : '↓ −'}
                 {Math.abs(m.delta).toLocaleString('tr-TR')}
               </td>
-              <td className="px-4 py-2 text-ink-2">{reasonLabel(m.reason as MovementReason)}</td>
+              <td className="px-4 py-2 text-ink-2">
+                {reasonLabel(m.reason as MovementReason)}
+                <ReversalStatus row={m} />
+              </td>
               {showPrice ? (
                 <td className="tabular px-4 py-2 text-right text-ink-2">
                   {/* Alan yok → görme yetkisi yok; null → fiyat girilmemiş. İkisi aynı gösterilseydi

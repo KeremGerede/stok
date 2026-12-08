@@ -147,6 +147,44 @@ export const ERROR_CODES = {
     // Aktif depo kalmasaydı yeni hareketler depoya atanmamış stoğa yazılırdı (DAT-23).
     tr: () => 'Son aktif depo arşivlenemez. Önce başka bir depo açın ya da etkinleştirin',
   },
+  // T127 — ters hareket. Özgün hareket silinmiyor; geri alma yeni bir satır.
+  MOVEMENT_ALREADY_REVERSED: {
+    http: 409,
+    retryable: false,
+    tr: () => 'Bu hareket zaten geri alınmış',
+  },
+  MOVEMENT_NOT_REVERSIBLE: {
+    http: 409,
+    retryable: false,
+    tr: (d) =>
+      d.reason === 'REVERSAL'
+        ? 'Geri alma hareketi geri alınamaz. Gerekirse hareketi yeniden girin'
+        : 'Depo transferi ve depoya atama bu ekrandan geri alınamaz',
+  },
+  REVERSAL_INSUFFICIENT_STOCK: {
+    http: 409,
+    retryable: false,
+    // Girişin geri alınması stoğu düşürür; mal sonradan satıldıysa kova eksiye
+    // inerdi. `allowNegative` yok: eksi stok bir düzeltme hareketiyle üretilmez.
+    tr: (d) => {
+      const where =
+        d.source === 'UNASSIGNED'
+          ? 'Atanmamış Stokta '
+          : typeof d.depotName === 'string'
+            ? `${d.depotName} deposunda `
+            : 'Elde '
+      return `Geri alma stoğu eksiye düşürür: ${where}${trNumber(d.available)} var, ${trNumber(d.requested)} gerekiyor`
+    },
+  },
+  REVERSAL_CONFIRM_REQUIRED: {
+    http: 409,
+    retryable: false,
+    // Kullanıcı onay penceresinde başka bir sonuç gördü; hareket yazılmadı.
+    tr: (d) =>
+      d.reason === 'LATER_COUNT'
+        ? 'Bu sayımdan sonra aynı ürün için başka bir sayım yapılmış. Uyarıyı okuyup yeniden onaylayın'
+        : 'Stok, pencere açıldıktan sonra değişti. Güncel miktarı kontrol edip yeniden onaylayın',
+  },
   UNASSIGNED_OUT_ONLY: {
     http: 400,
     retryable: false,

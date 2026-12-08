@@ -54,23 +54,36 @@ test, lint 306 dosya 0 hata, drift temiz, tam E2E 77/77, T263 testleri 5/5, önc
 sonra 10/10). Geliştirme tamamlandı, CI doğrulandı, gözlem sürüyor: tek yeşil koşu kesin çözüm
 kanıtı değil, T266 açık; ayrıntı TODOS T266'da. T263 ve T264 ürün riskleri ve manuel kabul
 durumları değişmedi.
-**Yerel demo veritabanı (2026-12-08):** `stok` (`127.0.0.1:5433`) 20/20 migration'da (0000–0019);
-depodaki 21. dosya olan migration 0020 (`depots.archived_at`, T226) henüz UYGULANMADI: salt okunur
-sorguda 20 migration kaydı var, `depots.archived_at` sütunu yok. `development` kodu bu veritabanına
-karşı sınanmadı; depo sorgularının 0020 olmadan çalışmayacağı bir çıkarım, doğrulanmadı.
-2026-12-07'de 0016–0019
-`pnpm migrate` ile hatasız uygulandı, 20 kaydın özeti ve zaman damgası depodaki dosyalarla eşleşiyor.
+**Yerel demo veritabanı (2026-12-08):** `stok` (`127.0.0.1:5433`) 21/22 migration'da (0000–0020
+uygulandı). Migration 0021 (T127, ters hareket) depoda var, push edilmedi; yerel demo
+veritabanına ve canlıya uygulanmadı. Geri alma ekranı 0021 olmadan hareket yazamaz.
+Migration 0020 (`depots.archived_at`, T226) 2026-12-08'de `pnpm migrate` ile hatasız uygulandı;
+21 kaydın özeti depodaki dosyalarla eşleşiyor. Öncesinde `pnpm db:backup` ile doğrulanmış yedek
+alındı: `C:\stok-yedek\stok-20261208-120156Z.dump` (1.214.945 bayt), SHA-256
+`5f1538b90691c238a244867b9902481c3f1dba4df8353c108410750073bb2564`. Yedek izole
+`stok_test_restore_demo_20261208` veritabanına geri yüklendi ve tatbikat geçti: 191 satırlık durum
+kaydında tek fark iki CHECK kısıtının parantez yazımı (PostgreSQL geri yüklemede iç içe AND/OR'u
+düzleştiriyor; koşullar aynı). Mevcut veri korundu: migration öncesi ve sonrası durum kaydında tek
+fark migration tablosu (20 → 21); ürün 1.082, stok hareketi 5.996, projeksiyon 267 satır, RLS,
+politikalar, indeksler, kısıtlar ve yetkiler aynı; 267 üründe defter ile projeksiyon tutarlı, toplam
+stok 118.119. Demo veritabanında depo yok (0 satır), arşivli depo 0. Salt okunur duman testi
+`ef41ac8` geliştirme sunucusunda 10/10 sayfa hatasız (panel, stok, ürün bilgi / stok / geçmiş,
+Depolar, yeni ürün, hareketler, Giriş / Çıkış, envanter aktarımı; konsol, sayfa ve 5xx hatası 0);
+test sonrası durum kaydı aynı, veri yazılmadı. Sınanmayanlar: üretim derlemesi, ikinci kiracı
+(Demir Hırdavat), demo veritabanında depo açma / arşivleme ve stok hareketi yazımı. Kanıt:
+`C:\stok-yedek\migration-oncesi-20261208` ve `migration-sonrasi-20261208`.
+Önceki adım (2026-12-07): 0016–0019 `pnpm migrate` ile hatasız uygulandı.
 Öncesinde doğrulanmış yedek alındı (`C:\stok-yedek\stok-20261206-221243Z.dump`, SHA-256
 `1b1f6567…5773`) ve izole `stok_test_restore_demo` veritabanına geri yükleme tatbikatı geçti
-(tatbikat veritabanı ve yedekler korunuyor). Mevcut 16 tablonun verisi korundu (satır sayıları ve
-eski sütun özetleri aynı); 267 üründe defter ile projeksiyon tutarlı, toplam stok 118.119. RLS,
+(tatbikat veritabanları ve yedekler korunuyor). Mevcut 16 tablonun verisi korundu (satır sayıları ve
+eski sütun özetleri aynı). RLS,
 kiracı izolasyonu, defter değişmezliği, fiyat geçmişinin append-only yetkileri ve
 `tenant_reset_data` / `stok_reset` yetkileri ROLLBACK'li işlemlerle doğrulandı; sıfırlama
 fonksiyonu çalıştırılmadı. Salt okunur duman testi (panel, stok, ürün ayrıntısı, hareketler,
 Giriş / Çıkış ekranı) hatasız. Demo veritabanında gerçek stok hareketi yazımı henüz sınanmadı.
 Geri yükleme tatbikatlarının ayrımı: 2026-11-25'te canlı S3 yedeği izole ortamda geri yüklendi
-(kullanıcı doğrulaması, "Deploy" bölümü); 2026-12-07'de yerel demo veritabanı yedeğinin geri yükleme
-tatbikatı başarıyla tamamlandı; WS-1.4 kapsamındaki tekrarlanabilir geri yükleme tatbikatı henüz
+(kullanıcı doğrulaması, "Deploy" bölümü); 2026-12-07 ve 2026-12-08'de yerel demo veritabanı
+yedeklerinin geri yükleme tatbikatları başarıyla tamamlandı; WS-1.4 kapsamındaki tekrarlanabilir geri yükleme tatbikatı henüz
 tamamlanmadı. T129 açık.
 **Aktif iş (2026-12-07):** T255 ürün sayfasında yalnız `price:read` sahibine Fiyat Geçmişi sekmesi
 (`PRD-27` eki, `PRC-16` K4-A): güncel fiyatlar ve son 50 değişiklik; migration yok.
@@ -88,14 +101,21 @@ Actions kesintisinde kuyrukta takılı kaldı, sonuç üretmedi. Manuel kabul be
 ayrıntı TODOS T229'da.
 **Aktif iş (2026-12-08):** T226 depo yönetimi (`PRD-29`): yöneticiye "Depolar" sayfası (açma,
 yeniden adlandırma, arşivleme, etkinleştirme), arşivli depoya hareket reddi, migration 0020
-(`depots.archived_at`). `development`'ta `e76add1`, E2E test düzeltmesi `331ee34`; demo ve canlı
-veritabanına migration uygulanmadı. CI üç koşuda: #192 (çalışma `48029663722`, `e76add1`) kırmızı,
+(`depots.archived_at`). `development`'ta `e76add1`, E2E test düzeltmesi `331ee34`; migration 0020 yerel demo
+veritabanına uygulandı (2026-12-08), canlı veritabanına uygulanmadı. CI üç koşuda: #192 (çalışma `48029663722`, `e76add1`) kırmızı,
 sebep yalnız bağımlılık denetimi (T268); #193 (çalışma `48042625331`, `20c502e`) kırmızı, sebep
 T226 E2E testinin başlık seçicisi (iki `h1`, test hatası; ürün değil), tam E2E 88/89; #195 (çalışma
 `48047750915`, `331ee34`) yeşil, üç iş: 1.706/1.706 test, lint 320 dosya 0 hata, typecheck, derleme
 ve drift temiz, tam E2E 89/89, T226 testleri 26/26 ve 2/2. Migration 0019 seviyesindeki verili
 kopyada da sınandı (veri, RLS, indeks ve stok miktarları aynı). Manuel kabul bekliyor, T226 açık;
 ayrıntı TODOS T226'da. Çift `h1` ayrı iş: T270.
+**Aktif iş (2026-12-08):** T127 ters stok hareketi, Dilim 1–3 (`DAT-32`, `DAT-33`, `DAT-34`):
+yönetici tek satırlı giriş/çıkışı ve tekil sayım farkını Hareketler ekranından geri alıyor; özgün
+satır değişmiyor, deftere bağlı ters satır ekleniyor; geri alınan çift faaliyet göstergelerinde
+sayılmıyor, stok hesaplarında kalıyor. Migration 0021 (`movements_reverses_uq`,
+`movements_reversal_ck`, `movements_reversal_guard`). Yerel `development`'ta commit edildi; push
+edilmedi, CI koşmadı. Yerelde kapılar yeşil; tek kırmızı bilinen T207 zaman aşımı. Transfer ve depoya atamanın
+geri alınması ayrı dilim: T271. Manuel kabul bekliyor, T127 açık; kanıt ve sınırlar TODOS T127'de.
 **Güvenlik (2026-12-08):** T268 kapandı: `unzipper` Zip Slip açığı (GHSA-2756-j7rr-9464, high;
 `exceljs` üzerinden) `exceljs>unzipper` 0.12.5 override ve derleme için `@aws-sdk/client-s3` yer
 tutucusuyla giderildi (`20c502e`; gerekçe ve kaldırma koşulu `SEC-15`). CI #193'te güvenlik kapısı
@@ -321,7 +341,8 @@ bekleyen yok. Çok depo ve Envanteri Güncelle (F-15) manuel kabul testinde kabu
   gün sınırı ve cron hâlâ sunucu saatine bağlı.
 - **Çok kiracıda aynı e-posta**: web'de giriş çıkmazı (T123).
 - **Sağlık alarmı**: bir kez FAILED olan iş kalıcı, alarm her saat tekrar eder (T126).
-- **Düzeltme / ters hareket**: akış yok (T127).
+- **Düzeltme / ters hareket**: tek satırlı hareket ve tekil sayım geri alınıyor (T127 Dilim 1–3,
+  commit yok, manuel kabul bekliyor); depo transferi ve depoya atama geri alınamıyor (T271).
 - **İçe aktarma**: T171 (20.000 satır, 100 MB, ilerleme, iptal) manuel kabul testinde geçti
   (kullanıcı bildirimi, 2026-11-03, yerel `stok_uat`): 2.000 satırda iptal ve yeniden yükleme
   mükerrer devirsiz tamamlandı; 20.000 devirli satır ~25 dk, hatasız (çekirdekte ölçüm ~23 dk).
@@ -393,7 +414,7 @@ bekleyen yok. Çok depo ve Envanteri Güncelle (F-15) manuel kabul testinde kabu
 | T123 | `TENANT_AMBIGUOUS` çıkmazı + kiracılar arası kilitleme (`SEC-14` Open) |
 | T124 | Supabase SECURITY DEFINER yetkileri — deploy öncesi doğrulama |
 | T126 | Kalıcı FAILED işler / alarm tekrarı |
-| T127 | Düzeltme (ters hareket) akışı |
+| T127 | Düzeltme (ters hareket) akışı: Dilim 1–3 yazıldı; push, CI ve manuel kabul bekliyor |
 | T129 | Harici izleme (geri yükleme tatbikatı 2026-11-25'te geçti, kullanıcı doğrulaması) |
 | T167 | Telefon pilotunun tüneli bütün uygulamayı internete açıyor |
 

@@ -24,7 +24,7 @@ import {
   movementUserScope,
   requirePermission,
 } from './authz'
-import { lookupBarcode } from './movements'
+import { activeMovementSql, lookupBarcode } from './movements'
 import { parseScaled, scaledToNumber } from './numeric'
 import { criticalStockCondition, outOfStockCondition } from './stock-rules'
 import { parseOrThrow } from './validate'
@@ -742,6 +742,8 @@ export async function dashboardSummary(
          WHERE created_at >= ${since.toISOString()}::timestamptz
            -- Depo transferi giriş/çıkış değil, yer değişikliği (T223).
            AND reason NOT IN ${sql.raw(transferReasonsSqlList())}
+           -- Geri alınan hareket ve ters hareketi faaliyet değil (T127).
+           AND ${activeMovementSql()}
            ${scopedUserId ? sql`AND user_id = ${scopedUserId}` : sql``}
          GROUP BY 1
       `)
@@ -841,6 +843,7 @@ export async function dashboardSummary(
                  ON m.created_at >= g.day
                 AND m.created_at <  g.day + interval '1 day'
                 AND m.reason NOT IN ${sql.raw(transferReasonsSqlList())}
+                AND ${activeMovementSql('m')}
                 ${scopedUserId ? sql`AND m.user_id = ${scopedUserId}` : sql``}
          GROUP BY g.day
          ORDER BY g.day

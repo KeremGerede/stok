@@ -386,6 +386,8 @@ export default async function DashboardPage() {
                         <td className="px-4 py-2.5">{m.productName}</td>
                         <td className="px-4 py-2.5 whitespace-nowrap text-ink-2">
                           {reasonLabel(m.reason as MovementReason)}
+                          {/* Geri alınmış hareket geçerli bir işlem gibi okunmasın (T127). */}
+                          {m.reversedBy ? ' · geri alındı' : null}
                         </td>
                       </tr>
                     ))}

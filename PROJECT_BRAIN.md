@@ -115,8 +115,12 @@ birlikte siler; tek kayıt silme yok, UPDATE hiçbir yoldan yok.
 **Projeksiyon** `current_stock` bir önbellek değil, denetlenen bir kopya. INSERT
 sonrası trigger yazıyor; yani hareketi kim yazarsa yazsın güncellenir.
 
-**Yazma kapısı** `createMovement()` (`packages/core/src/movements.ts`, `DAT-26`); iki bacaklı depo
-transferi aynı modüldeki `transferStock()` ile, aynı kilit ve idempotency kurallarıyla (`DAT-27`). Sıra:
+**Yazma kapısı** `createMovement()` (`packages/core/src/movements.ts`, `DAT-32`); iki bacaklı depo
+transferi aynı modüldeki `transferStock()` ile (`DAT-27`), bir hareketin geri alınması
+`reverseMovement()` ile (`DAT-33`); üçü aynı kilit ve idempotency kurallarını kullanır. Ters hareket
+özgün satırı değiştirmez: aynı depo kovasına tam ters miktarla, `reverses_id` ile bağlı yeni satır
+yazar. Faaliyet göstergeleri iki satırı birlikte dışarıda tutar, stok hesabı ikisini de sayar
+(`DAT-34`). `createMovement` sırası:
 
 1. Yetki kontrolü (envanter düzeltmesinde ayrıca `count:approve`)
 2. zod doğrulaması
@@ -260,7 +264,7 @@ Bunlardan birini bozan değişiklik, testler yeşil olsa bile bozuktur.
 |---|---|---|
 | INV-1 | Her ürün için `SUM(stock_movements.delta) = current_stock.qty` | Trigger; `createMovement` transaction içi kontrolü; cron/sağlık `checkStockInvariant`; `invariant.test.ts` |
 | INV-2 | Defter append-only: UPDATE yok; DELETE yalnız bütün işletme temizliğinde (`DAT-30`, ADR-010) | Yetki + trigger (migration 0002, istisna 0019: `current_user = 'stok_reset'` ve kendi kiracısı); `rls.test.ts`, `tenant-reset.test.ts` |
-| INV-3 | Stoğu yalnız `movements.ts`'teki iki kapı değiştirir: `createMovement()` ve depo transferi için `transferStock()` (`DAT-26`); bütün işletme temizliği (`DAT-30`) defter ve projeksiyonu birlikte boşaltır, INV-1 korunur | Konvansiyon + grep. `current_stock` uygulama rolüne yazılabilir; sertleştirme TODOS'ta |
+| INV-3 | Stoğu yalnız `movements.ts`'teki üç kapı değiştirir: `createMovement()`, depo transferi için `transferStock()` ve geri alma için `reverseMovement()` (`DAT-32`); bütün işletme temizliği (`DAT-30`) defter ve projeksiyonu birlikte boşaltır, INV-1 korunur | Konvansiyon + grep. `current_stock` uygulama rolüne yazılabilir; sertleştirme TODOS'ta |
 | INV-4 | Uygulama `stok_app` ile bağlanır; her tabloda FORCE RLS; kiracı bağlamı yalnız `withTenant` | `rls.test.ts`, Biome kuralı |
 | INV-5 | Çıkış kilit altında kontrol edilir; eşzamanlı çıkışlar stoğu yetkisiz negatife düşüremez | `FOR UPDATE`; `concurrency.test.ts` |
 | INV-6 | Aynı idempotency anahtarı ikinci bir hareket üretmez | UNIQUE indeks; `kaos.test.ts`, `movements.test.ts` |

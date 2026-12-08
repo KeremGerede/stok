@@ -57,6 +57,13 @@ export interface MovementReasonMeta {
    * olduğundan büyük gösterirdi.
    */
   transfer?: true
+  /**
+   * Ters hareket (T127): hatalı bir hareketi geri alan satır. Yalnız
+   * `reverseMovement` yazıyor, `reverses_id` ile özgün harekete bağlı. Para el
+   * değiştirmiyor: fiyat taşısaydı geri alınan satışın kasa açığı ikinci kez
+   * sayılırdı.
+   */
+  reversal?: true
 }
 
 export const MOVEMENT_REASONS = {
@@ -83,6 +90,16 @@ export const MOVEMENT_REASONS = {
     priceBasis: null,
     transfer: true,
   },
+  // Bir ÇIKIŞIN geri alınması stoğu artırır. Ayrı sebep kodu: özgün sebep ters
+  // işaretle yazılsaydı "işaret sebepten türer" kuralı bozulurdu; "İade"
+  // kullanılsaydı hata düzeltmesi gerçek iadeyle karışırdı (T127).
+  REVERSAL_IN: {
+    direction: 'IN',
+    tr: 'Geri alma (giriş)',
+    userSelectable: false,
+    priceBasis: null,
+    reversal: true,
+  },
 
   // --- ÇIKIŞ ---
   SALE: { direction: 'OUT', tr: 'Satış', userSelectable: true, priceBasis: 'SALE' },
@@ -104,6 +121,13 @@ export const MOVEMENT_REASONS = {
     userSelectable: false,
     priceBasis: null,
     transfer: true,
+  },
+  REVERSAL_OUT: {
+    direction: 'OUT',
+    tr: 'Geri alma (çıkış)',
+    userSelectable: false,
+    priceBasis: null,
+    reversal: true,
   },
 } as const satisfies Record<string, MovementReasonMeta>
 
@@ -154,6 +178,49 @@ export function transferReasonsSqlList(): string {
 export function transferIdCheckConstraint(): string {
   return `(reason IN ${transferReasonsSqlList()}) = (transfer_id IS NOT NULL)`
 }
+
+/** Ters hareket sebepleri (T127). */
+export const REVERSAL_REASONS: readonly MovementReason[] = MOVEMENT_REASON_VALUES.filter(
+  (r) => (MOVEMENT_REASONS[r] as MovementReasonMeta).reversal === true,
+)
+
+/** SQL listesi: `('REVERSAL_IN', 'REVERSAL_OUT')`. Sorgular ve CHECK aynı kaynaktan (INV-9). */
+export function reversalReasonsSqlList(): string {
+  return `(${REVERSAL_REASONS.map((r) => `'${r}'`).join(', ')})`
+}
+
+/** Geri alma nedeninin uzunluk sınırları; şema, form ve DB CHECK aynı sayıları kullanıyor. */
+export const REVERSAL_NOTE_MIN = 3
+export const REVERSAL_NOTE_MAX = 200
+
+/**
+ * Ters hareket satırının DB kuralı (T127): `reverses_id` yalnız REVERSAL_*
+ * satırında dolu; yön sebeple uyumlu; neden zorunlu; fiyat alanları boş.
+ * Özgün satırla ilişkiyi (aynı ürün, aynı depo, tam ters miktar) CHECK
+ * göremez; onu `movements_reversal_guard` tetikleyicisi sınıyor.
+ */
+export function reversalCheckConstraint(): string {
+  return [
+    `(reason IN ${reversalReasonsSqlList()}) = (reverses_id IS NOT NULL)`,
+    `(reason <> 'REVERSAL_IN' OR delta > 0)`,
+    `(reason <> 'REVERSAL_OUT' OR delta < 0)`,
+    `(reverses_id IS NULL OR (note IS NOT NULL AND char_length(btrim(note)) >= ${REVERSAL_NOTE_MIN}))`,
+    `(reverses_id IS NULL OR (unit_price IS NULL AND list_price IS NULL AND client_list_price IS NULL AND price_override_reason IS NULL))`,
+  ].join(' AND ')
+}
+
+/**
+ * Bu sebepteki hareket geri alınabilir mi (T127). Transfer bacakları çift
+ * olarak geri alınmalı (ayrı dilim); ters hareketin kendisi geri alınmıyor:
+ * zincir denetimi zorlaştırır, kullanıcı hareketi yeniden girer.
+ */
+export function isReversibleReason(reason: MovementReason): boolean {
+  const meta = MOVEMENT_REASONS[reason] as MovementReasonMeta
+  return meta.transfer !== true && meta.reversal !== true
+}
+
+/** Sayım düzeltmesi mi (T127 onay penceresindeki ek açıklama ve sonraki sayım uyarısı). */
+export const COUNT_REASONS: readonly MovementReason[] = ['COUNT_ADJUST_UP', 'COUNT_ADJUST_DOWN']
 
 /**
  * DB CHECK constraint metnini bu listeden üretir.

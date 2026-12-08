@@ -185,6 +185,14 @@ const MATRIX: MatrixRow[] = [
     staff: false,
     servis: 'createDepot, renameDepot, archiveDepot, restoreDepot',
   },
+  {
+    // T127 ile eklendi (DAT-33). Servis yolunun reddi reversal.test.ts'te.
+    islem: 'Hareketi geri al',
+    permissions: ['movement:reverse'],
+    admin: true,
+    staff: false,
+    servis: 'reverseMovement, getReversalPreview',
+  },
 ]
 
 function expectForbidden(fn: () => void, permission: Permission) {
@@ -226,8 +234,8 @@ describe('T47 - matrisin satırları (plandaki 11 + PRD-14), tek boğazdan', () 
     },
   )
 
-  it('matris planın 11 satırını, tedarikçi (PRD-14), eşik (PRD-25), veri temizleme (T257) ve depo yönetimi (T226) satırlarını kapsıyor', () => {
-    expect(MATRIX).toHaveLength(15)
+  it('matris planın 11 satırını, tedarikçi (PRD-14), eşik (PRD-25), veri temizleme (T257), depo yönetimi (T226) ve geri alma (T127) satırlarını kapsıyor', () => {
+    expect(MATRIX).toHaveLength(16)
   })
 
   it('her yetki en az bir matris satırında geçiyor', () => {

@@ -21,6 +21,7 @@ import {
   withTenant,
 } from '@stok/db'
 import { and, asc, eq, gte, isNull, lte, sql } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/pg-core'
 import { type Actor, canSeePrices, movementUserScope, requirePermission } from './authz'
 import {
   type MovementExportRow,
@@ -214,6 +215,8 @@ async function loadMovements(
   q: ExportMovementsInput,
   scopedUserId: string | undefined,
 ): Promise<MovementExportRow[]> {
+  const reversal = alias(stockMovements, 'reversal')
+  const reversedOriginal = alias(stockMovements, 'reversed_original')
   const rows = await tx
     .select({
       createdAt: stockMovements.createdAt,
@@ -230,10 +233,20 @@ async function loadMovements(
       priceOverrideReason: stockMovements.priceOverrideReason,
       priceDate: stockMovements.priceDate,
       priceSource: stockMovements.priceSource,
+      reversedAt: reversal.createdAt,
+      reversesAt: reversedOriginal.createdAt,
     })
     .from(stockMovements)
     .innerJoin(products, eq(products.id, stockMovements.productId))
     .innerJoin(users, eq(users.id, stockMovements.userId))
+    // Bağlı satır kullanıcı kapsamına ya da tarih süzgecine sokulmuyor: durum
+    // satırın kendisinin bilgisi; bağlı satır başka gün ya da başka kullanıcıda
+    // diye "Geri alındı" boş kalsaydı döküm o hareketi geçerli gösterirdi.
+    .leftJoin(reversal, and(eq(reversal.tenantId, stockMovements.tenantId), eq(reversal.reversesId, stockMovements.id)))
+    .leftJoin(
+      reversedOriginal,
+      and(eq(reversedOriginal.tenantId, stockMovements.tenantId), eq(reversedOriginal.id, stockMovements.reversesId)),
+    )
     .where(movementWhere(actor, q, scopedUserId))
     .orderBy(asc(stockMovements.createdAt))
 
@@ -247,6 +260,8 @@ async function loadMovements(
     reason: r.reason as MovementReason,
     delta: scaledToNumber(parseScaled(r.delta)),
     note: r.note,
+    reversalState: r.reversedAt ? ('REVERSED' as const) : r.reversesAt ? ('REVERSAL' as const) : null,
+    linkedAt: r.reversedAt ?? r.reversesAt,
     unitPrice: r.unitPrice === null ? null : Number(r.unitPrice),
     listPrice: r.listPrice === null ? null : Number(r.listPrice),
     priceOverrideReason: r.priceOverrideReason as PriceOverrideReason | null,

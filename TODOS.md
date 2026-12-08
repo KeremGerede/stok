@@ -7,7 +7,7 @@ Gerçek iş listesi. **Güncel durum burada değil** (→ `CURRENT_STATE.md`),
 **Kurallar**
 
 - ID `T<n>`. Arşivdeki görevler numaralarını korur. Yeni görev en büyük
-  numaradan devam eder — **sıradaki boş numara: T271**. Numara yeniden
+  numaradan devam eder — **sıradaki boş numara: T273**. Numara yeniden
   kullanılmaz.
 - Biçim: `- [ ] **T<n> (P0–P3)** - <alan> - **Başlık**`. Altında kısa
   **Neden / Kanıt / Bağlı / Doğrula / Kaynak** satırları.
@@ -387,6 +387,34 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     yanlış fiyatlı satış kasa açığı raporunda kalıcı kalıyor.
   - Kanıt: `reversesId` yalnız `schema.ts` ve `rls.test.ts`'te geçiyor.
   - Doğrula: ters hareket sonrası invariant ve kasa açığı raporu testleri.
+  - Durum (2026-12-08): Dilim 1–3 yazıldı (kurallar `DAT-32`, `DAT-33`, `DAT-34`). Yerel
+    `development`'ta commit edildi; push edilmedi, CI koşmadı, manuel kabul bekliyor; T127 açık. Migration 0021 yalnız izole veritabanlarında
+    uygulandı; yerel demo ve canlı 0021'siz.
+    - Dilim 1 (çekirdek): `reverseMovement` üçüncü yazma kapısı, `getReversalPreview`,
+      `movement:reverse` (yalnız yönetici), `REVERSAL_IN` / `REVERSAL_OUT`, migration 0021 (kısmi
+      tekil indeks, CHECK, INSERT tetikleyicisi).
+    - Dilim 2 (ekran): Hareketler'de "Geri al" düğmesi ve onay penceresi (`reverse-movement.tsx`,
+      `server/reversal.ts`); Hareketler, ürün Geçmiş sekmesi ve panodaki son hareketlerde durum.
+    - Dilim 3 (rapor): `activeMovementSql` panoda ve gün sonu özetinde; Excel dökümünde ve gün sonu
+      ekinde "Durum" sütunu, dökümde "Bağlı Hareket Tarihi".
+    - Kapsam değişikliği (kullanıcı kararı 2026-12-08): PLAN'da kapsam dışı olan tekil sayım
+      düzeltmesi (`COUNT_ADJUST_*`) BUILD onayında kapsama alındı. Farkın tersi uygulanıyor,
+      stok sayım öncesine eşitlenmiyor.
+    - Plana eklenenler: onaylanan stok kontrolü (`expectedQty`; stok değiştiyse yeniden onay),
+      sonraki sayım onayı (`acknowledgeLaterCount`), önizleme fonksiyonu.
+    - Kanıt: `reversal.test.ts` 49/49; `dogrula` çekirdek 14/14 ve rapor 6/6 mutasyon kırmızı;
+      `t127-geri-alma.spec.ts` 7/7 (masaüstü, 375 px, depolu işletme); migration 0021 iki verili kopyada
+      (`stok_test_mig_t127a`: 6.004 hareket, 27 depo; `stok_test_mig_t127b`: demo yedeğinin kopyası,
+      5.996 hareket) veri özetleri aynı, fark yalnız migration, indeks, kısıt ve tetikleyici.
+    - Yerel kapılar (2026-12-08): typecheck 4/4, proje klasörlerinde lint 325 dosya 0 hata, drift
+      "No schema changes", derleme temiz, audit'te high/critical yok. Testler: `shared` 110/110,
+      `db` 327/327, `web` 222/222, `core` 1.097/1.098 (tek kırmızı T207 zaman aşımı; T127'nin
+      veritabanı nesneleri olmadan da aynı süre ölçüldü). Taze izole veritabanında tam E2E 95/95
+      (depolu test sonradan eklendi, dosyası ayrıca 7/7). `pnpm lint` yalnız izlenmeyen `~/`
+      yüzünden kırmızı (T206).
+    - Kalan: transfer ve atamanın geri alınması T271. Sonraki sayım uyarısı farkı sıfır olan
+      sayımı görmüyor (deftere satır yazılmıyor; sayım oturumları T155). Toplu dosya aktarımını
+      bütünüyle geri alma yok. `docs/TEKNIK_SARTNAME.md` kaydı toplu manuel kabul sonrasına bırakıldı.
 
 - [ ] **T129 (P1)** - operasyon - **Harici izleme yok; yedek kurtarma kontrolünün kalanı açık**
   - Neden: `/api/v1/health`'i yoklayan uptime izleyici yok; cron'un 500'ü yalnız
@@ -435,6 +463,19 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     T90'dan önce yapılmalı.
 
 ## P2
+
+- [ ] **T271 (P2)** - core - **Depo transferi ve depoya atama geri alınamıyor (T127 Dilim 4)**
+  - Neden: `reverseMovement` tek satırlı hareketi geri alıyor. Transfer iki bacaklı
+    (`transfer_id`, `DAT-27`): tek bacağın tersi toplamı değiştirir, iki bacağın tersi tek
+    transaction ve iki depo kovasında yeterlilik ister. Yanlış depoya yapılan transfer bugün ancak
+    ters yönde ikinci bir transferle düzeltiliyor; iki transfer birbirine bağlı görünmüyor.
+  - Kanıt: `reversalTypeBlock` (`movements.ts`) ve `guard_movement_reversal` (migration 0021)
+    `TRANSFER_IN` / `TRANSFER_OUT` satırını reddediyor; düğme de çizilmiyor (`isReversibleReason`).
+  - Bağlı: T127, `DAT-33`, `DAT-27`. CHECK `movements_reversal_ck` ve tetikleyici transfer sebebini
+    sabit listeyle eliyor; ikisi de yeni migration ile değişmeli.
+  - Doğrula: iki bacak birlikte geri alınıyor, toplam değişmiyor, tek bacak geri alınamıyor;
+    hedef depoda yeterli stok yoksa ret; `dogrula`.
+  - Kaynak: T127 BUILD (2026-12-08), kullanıcı kararı: transfer ve atama Dilim 4'e ayrıldı.
 
 - [ ] **T249 (P2)** - güvenlik - **Next.js dışındaki yüksek/kritik bağımlılık açıkları (`pnpm audit`)**
   - Neden: CI #131 (`afbf870`) "Bağımlılık denetimi" adımı 51 bulgu raporluyor (5 critical, 14 high);
@@ -1997,6 +2038,15 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     reddedildi, sonuç üretmedi.
   - Durum (2026-12-07): geliştirme `development`'ta, CI yeşil. `main`'de ve canlıda yok. Manuel
     kabul bekliyor, T229 açık.
+- [ ] **T272 (P3)** - web - **Pencere kabuğu dört bileşende ayrı ayrı yazılı (odak tuzağı, Escape, kayıt kilidi)**
+  - Neden: arka plan katmanı, Tab döngüsü, belge düzeyinde Escape ve "kayıt sürerken kapanma"
+    kuralı her pencerede kopya. Bir kopyada düzeltilen hata (örnek: Escape'in odak gövdedeyken
+    çalışmaması, T262) diğerlerinde kalabilir.
+  - Kanıt: `stok/stock-quick.tsx`, `hareketler/reverse-movement.tsx` (T127) ve `PriceConfirmDialog`
+    kullanan `urunler/aktar/wizard.tsx`, `stok/envanter/inventory-wizard.tsx`, `ayarlar/reset-data.tsx`.
+  - Doğrula: ortak kabuğa geçişten sonra T262, T263, T127 ve T257 E2E testleri yeşil.
+  - Kaynak: T127 BUILD (2026-12-08); kapsam dışı olduğu için refactor yapılmadı.
+
 - [ ] **T270 (P3)** - web - **Panel sayfalarında iki `h1` var: üst şerit başlığı ve sayfanın kendi başlığı**
   - Neden: üst şerit her panel sayfasında bir `h1` basıyor (`PageHeading`: menü etiketi, yoksa
     yedek metin ya da "Stok Takip"). Dokuz sayfa içerikte ikinci bir `h1` basıyor. Sayfa başına
@@ -2307,6 +2357,10 @@ değil. Kayıtlarda "Ürün kararı" onaylı kapsamdır; "Teknik not" henüz ona
     aradaki satışı siler); farkı 0 satır hareket üretmez (`schema.ts:343`). STAFF `stock:read`
     ile sistem miktarını görüyor, kör sayım ürün kararı ister (`roles.ts:78`). Büyük onay
     T171 süresine yakın (2.000 satır ~47 sn).
+  - Not (2026-12-08, T127): tekil sayım farkı artık geri alınabiliyor (`DAT-33`). Geri alma
+    penceresindeki "sonraki sayım" uyarısı yalnız defterdeki `COUNT_ADJUST_*` satırlarını görüyor;
+    farkı 0 olan sayım satır yazmadığı için uyarıda görünmüyor. Sayım oturumu kaydı tutulunca
+    uyarı oturumdan beslenmeli; bu görevin kapsamında ele alınır.
   - Bağlı: T177 (barkodsuz), T175 / `PRD-12` (telefondan sayım), T127, T171.
   - Doğrula: sayım sırasında satış ve çift onay yarışı testleri, `dogrula`; elle
     `COUNT_ADJUST` reddi testleri (`movements.test.ts:244`, `dusman-qa.test.ts:209`,

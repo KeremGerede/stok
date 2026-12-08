@@ -10,7 +10,13 @@ import {
   type PriceOverrideReason,
   type PriceSource,
 } from './prices'
-import { MOVEMENT_REASON_VALUES, MOVEMENT_REASONS, type MovementReason } from './reasons'
+import {
+  MOVEMENT_REASON_VALUES,
+  MOVEMENT_REASONS,
+  type MovementReason,
+  REVERSAL_NOTE_MAX,
+  REVERSAL_NOTE_MIN,
+} from './reasons'
 import { ROLE_VALUES, type Role } from './roles'
 import {
   CURRENCY_VALUES,
@@ -288,6 +294,58 @@ export const inventoryAdjustmentSchema = z.object({
 })
 
 export type InventoryAdjustmentInput = z.infer<typeof inventoryAdjustmentSchema>
+
+/**
+ * ============================================================================
+ * TERS HAREKET (T127)
+ *
+ * Miktar, sebep, ürün ve depo BURADA YOK: hepsini sunucu özgün hareketten
+ * okuyor. İstemci gönderseydi "100'lük girişi 10 ile geri al" gibi kısmi ya da
+ * başka depoya yazılan bir "düzeltme" mümkün olurdu ve özgün satırla ters
+ * satır birbirini götürmezdi.
+ *
+ * `expectedQty`, onay penceresinde gösterilen güncel toplam stok. Kilit
+ * altında farklıysa hareket yazılmıyor (`REVERSAL_CONFIRM_REQUIRED`): kullanıcı
+ * "120 → 20" görüp onayladıysa "90 → −10"u onaylamadı. İsteğe bağlı: ekranı
+ * olmayan çağıran göndermeyebilir, yeterlilik kontrolü yine kilit altında.
+ *
+ * `acknowledgeLaterCount`: sayımın geri alınmasında, sonradan başka bir sayım
+ * yapıldığını kullanıcının gördüğü. Sunucu durumu kilit altında yeniden
+ * hesaplıyor; uyarı gösterilmeden onaylanan isteği reddediyor.
+ * ============================================================================
+ */
+export const reverseMovementSchema = z.object({
+  idempotencyKey: z.string().uuid(),
+  movementId: z.string().uuid(),
+  note: z
+    .string({ error: 'Geri alma nedeni yazılmalı' })
+    .trim()
+    .min(REVERSAL_NOTE_MIN, `Geri alma nedeni en az ${REVERSAL_NOTE_MIN} karakter olmalı`)
+    .max(REVERSAL_NOTE_MAX, `Geri alma nedeni en fazla ${REVERSAL_NOTE_MAX} karakter olabilir`),
+  expectedQty: z
+    .number({ error: 'Miktar sayı olmalı' })
+    .min(-1_000_000_000)
+    .max(1_000_000_000)
+    .refine(hasValidPrecision, { message: `En fazla ${MAX_DECIMALS} ondalık basamak` })
+    .optional(),
+  acknowledgeLaterCount: z.boolean().optional(),
+  clientCreatedAt: z.string().datetime({ offset: true }),
+})
+
+export type ReverseMovementInput = z.infer<typeof reverseMovementSchema>
+
+export interface ReverseMovementResponse {
+  /** Yeni yazılan ters hareket. */
+  movementId: string
+  /** Geri alınan özgün hareket. */
+  reversesId: string
+  productId: string
+  productName: string
+  /** Ters hareketin işaretli miktarı (özgünün tam tersi). */
+  delta: number
+  newQty: number
+  duplicate: boolean
+}
 
 /**
  * Depo transferi. Kaynak `null` ise depoya atanmamış eski stoğu bir depoya

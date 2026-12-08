@@ -43,8 +43,20 @@ güncellenir. Yeni tehdit yeni ID alır; ID yeniden kullanılmaz.
 - **Katman:** DB (migration 0002).
 - **Test:** `rls.test.ts` (T5: uygulama rolü ve sahip rolü UPDATE/DELETE edemez).
 - **Açık:** TRUNCATE trigger kapsamında değil; sahip rolü defteri TRUNCATE
-  edebilir. Bunu yapan tek kod `seed` ve hedef korumasına bağlı (S12). Ters
-  hareket akışı yok, düzeltmeler bağlantısız (T127).
+  edebilir. Bunu yapan tek kod `seed` ve hedef korumasına bağlı (S12).
+- **Ters hareket (T127, `DAT-33`):** yalnız `reverseMovement`, `movement:reverse` istiyor (yalnız
+  yönetici; çalışan FORBIDDEN, düğme de çizilmiyor). Özgün hareket kapıda kiracı içinde aranıyor,
+  yoksa NOT_FOUND. `REVERSAL_*` normal hareket şemasından seçilemiyor. Kapı atlansa da veritabanı
+  reddediyor: aynı hareketin ikinci ters satırı (kısmi tekil indeks), bağsız `REVERSAL_*` ya da
+  fiyat taşıyan ters satır (CHECK), başka kiracının, başka ürünün ya da başka deponun hareketine
+  bağlanan, miktarı tutmayan ve ters hareketi ya da transferi geri alan satır (INSERT tetikleyicisi;
+  özgün satır `tenant_id` ile aranıyor). Test: `reversal.test.ts`; `dogrula` (2026-12-08): yetki,
+  yeterlilik, arşiv, tür engeli, onaylanan stok, sonraki sayım onayı, anahtar eşleşmesi, kilit
+  altındaki ikinci bakış, tekil indeks, tetikleyici, CHECK ve şema süzgeci tek tek kaldırılınca
+  kırmızı (14/14); rapor süzgeçleri 6/6.
+- **Açık (T127):** onay penceresindeki "sonraki sayım" uyarısı farkı sıfır olan sayımı göremiyor
+  (deftere satır yazılmıyor; sayım oturumu kaydıyla kapanır: T155). Transfer ve atama geri
+  alınamıyor (T271).
 
 ### S4 — Paylaşılan cihazda "kim yaptı" bilgisinin bozulması
 - **Koruma (web):** her kullanıcının kendi girişi; hareket `user_id`'yi token'dan

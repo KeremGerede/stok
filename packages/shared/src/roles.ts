@@ -54,6 +54,8 @@ export const PERMISSIONS = [
   'data:reset',
   // T226: depo açma, yeniden adlandırma, arşivleme. Yalnız yönetici.
   'depot:manage',
+  // T127: hatalı stok hareketini ters hareketle geri alma. Yalnız yönetici.
+  'movement:reverse',
 ] as const
 
 export type Permission = (typeof PERMISSIONS)[number]
@@ -81,6 +83,7 @@ const ADMIN_PERMISSIONS: PermissionSet = {
   'supplier:manage': true,
   'data:reset': true,
   'depot:manage': true,
+  'movement:reverse': true,
 }
 
 const STAFF_PERMISSIONS: PermissionSet = {
@@ -117,6 +120,9 @@ const STAFF_PERMISSIONS: PermissionSet = {
   // Arşivlenen depo herkesin hareket formundan kalkar; yanlış depoyu arşivleyen
   // çalışan bütün ekibin mal kabulünü durdururdu.
   'depot:manage': false,
+  // Geri alma başkasının kaydını da etkisizleştirir; kendi hatasını gizlemek
+  // isteyen çalışan satışı geri alıp kasa açığı raporundan çıkarabilirdi.
+  'movement:reverse': false,
 }
 
 export const ROLE_PERMISSIONS = {
