@@ -387,9 +387,9 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     yanlış fiyatlı satış kasa açığı raporunda kalıcı kalıyor.
   - Kanıt: `reversesId` yalnız `schema.ts` ve `rls.test.ts`'te geçiyor.
   - Doğrula: ters hareket sonrası invariant ve kasa açığı raporu testleri.
-  - Durum (2026-12-08): Dilim 1–3 yazıldı (kurallar `DAT-32`, `DAT-33`, `DAT-34`). Yerel
-    `development`'ta commit edildi; push edilmedi, CI koşmadı, manuel kabul bekliyor; T127 açık. Migration 0021 yalnız izole veritabanlarında
-    uygulandı; yerel demo ve canlı 0021'siz.
+  - Durum (2026-12-08): Dilim 1–3 tamamlandı (kurallar `DAT-32`, `DAT-33`, `DAT-34`).
+    `development`'ta `058f904`, CI #197 yeşil; manuel kabul bekliyor, T127 açık. Migration 0021
+    yalnız izole veritabanlarında ve CI'da uygulandı; yerel demo ve canlı 0021'siz.
     - Dilim 1 (çekirdek): `reverseMovement` üçüncü yazma kapısı, `getReversalPreview`,
       `movement:reverse` (yalnız yönetici), `REVERSAL_IN` / `REVERSAL_OUT`, migration 0021 (kısmi
       tekil indeks, CHECK, INSERT tetikleyicisi).
@@ -412,6 +412,13 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
       veritabanı nesneleri olmadan da aynı süre ölçüldü). Taze izole veritabanında tam E2E 95/95
       (depolu test sonradan eklendi, dosyası ayrıca 7/7). `pnpm lint` yalnız izlenmeyen `~/`
       yüzünden kırmızı (T206).
+    - Commit ve CI (2026-12-08): `058f904` `development`'a push edildi; `main`'in 28 commit
+      önünde, 0 geride. CI #197 (çalışma `48108013053`) ilk denemede üç işte yeşil: birim
+      1.757/1.757 (`shared` 110, `db` 327, `core` 1.098, `web` 222); `reversal.test.ts` 49/49;
+      tam E2E 96/96 (4,4 dk), `t127-geri-alma.spec.ts` 7/7; T226 2/2, T229 7/7, T255 3/3, T262 4/4,
+      T263 5/5; lint 325 dosya 0 hata, typecheck, derleme temiz, drift "No schema changes";
+      üretim audit 2, genel audit 3 orta seviye bulgu, yüksek/kritik 0. Demo yolu işi taze
+      veritabanında migration'ları hatasız uyguladı.
     - Kalan: transfer ve atamanın geri alınması T271. Sonraki sayım uyarısı farkı sıfır olan
       sayımı görmüyor (deftere satır yazılmıyor; sayım oturumları T155). Toplu dosya aktarımını
       bütünüyle geri alma yok. `docs/TEKNIK_SARTNAME.md` kaydı toplu manuel kabul sonrasına bırakıldı.
@@ -1311,6 +1318,9 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     kanıtı değil: takılma önceden de aralıklıydı (CI #180 yeşil, CI #181'de üç denemenin ikisi
     kırmızı). Açık tutma gerekçesi: yukarıdaki kalan belirsizlik; sonraki CI koşularında T263
     "ürün sayfası" testinin süresi ve sonucu izlenecek.
+  - Gözlem (2026-12-08, CI #197, `058f904`): "ürün sayfası" testi ilk denemede geçti (4,5 s);
+    T263 testleri 5/5, tam E2E 96/96, yeniden deneme yok. Kesin çözüm kanıtı değil; gözlem
+    sürüyor, T266 açık.
 - [ ] **T262 (P2)** - web - **Sekmeli ürün yönetim ekranı ve hızlı stok işlemi (Aşama 1: ürün sayfası; Aşama 2: stok listesi penceresi)**
   - Neden: ürün sayfası tek uzun sayfaydı; stok girişi/çıkışı yalnız `/hareket` ekranında, sayım
     sayfanın ortasında; kayıttan sonra sayfa baştan çiziliyor, hareket geçmişi ayrı ekranda.
@@ -1518,6 +1528,9 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - Doğrula: yerel `pnpm --filter @stok/core run test` yeşil; süre ölçümü kayıtlı.
   - Yeniden görüldü (2026-11-27, T224 Dilim 2 kapıları): çalışma ağacında ve `94dee2e` kopyasında
     30,0 sn'de kırmızı; 120 sn sınırla yeşil (invariant tutuyor).
+  - Yeniden görüldü (2026-12-08, T127 kapıları): yerelde 30,0 sn'de kırmızı; uzun sınırla 32,5 sn
+    (T127'nin veritabanı nesneleri olmadan 32,7 sn, yani T127 kaynaklı değil). CI #197'de geçti
+    (`core` 1.098/1.098).
   - Kaynak: T200 Dilim 1a kapıları, 2026-10-19.
 - [ ] **T190 (P2)** - operasyon - **Zamanlanmış yedekten (WS-1.3b) önce: kuşak koruması ve `pg_dump` bekleme sınırı**
   - Neden: WS-1.3a'nın saklaması volume kuşağı ayırmıyor; kazara `db:reset` (ya da Docker Desktop

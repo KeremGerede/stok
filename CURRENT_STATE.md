@@ -7,10 +7,11 @@ kararlar → `DECISIONS.md`, model → `PROJECT_BRAIN.md`.
 **Tarih:** 2026-12-08 · **Depo:** `KeremGerede/stok` (eski adres `asadexa/stok` GitHub'da
 yönlendiriliyor) · **Çalışma branch'i:** `development` · **Kararlı dal:** `main` (varsayılan dal).
 `origin/main` = `94e0f3d` (PR #25 merge commit'i, 2026-11-28 23:46 UTC). `origin/development` =
-`331ee34`; `331ee34` itibarıyla `main`'in 26 commit önünde, 0 geride (T259, T260, T262 Aşama 1–2,
-T258, T263, T211, T266, T255, T229, T226, T268 ve belge commit'leri; bu sayıya sonraki belge
-commit'leri dahil değil). CI #195 (çalışma `48047750915`, `331ee34`) yeşil, üç iş: 1.706/1.706 test,
-tam E2E 89/89, üretim ve genel bağımlılık denetimi yüksek/kritik 0. `main` PR'ı açılmadı (2026-12-08 `git fetch` ile doğrulandı). PR CI #163 (`83d566f`) ve `main` CI #164 (`94e0f3d`) yeşil, üç iş.
+`058f904`; `058f904` itibarıyla `main`'in 28 commit önünde, 0 geride (T259, T260, T262 Aşama 1–2,
+T258, T263, T211, T266, T255, T229, T226, T268, T127 Dilim 1–3 ve belge commit'leri; bu sayıya
+sonraki belge commit'leri dahil değil). CI #197 (çalışma `48108013053`, `058f904`) yeşil, üç iş:
+1.757/1.757 test, tam E2E 96/96, lint 325 dosya 0 hata, üretim ve genel bağımlılık denetimi
+yüksek/kritik 0. `main` PR'ı açılmadı (2026-12-08 `git fetch` ile doğrulandı). PR CI #163 (`83d566f`) ve `main` CI #164 (`94e0f3d`) yeşil, üç iş.
 PR #25'in kapsamı: T249 Dilim 1–4, T204, T224 (fiyat geçmişi altyapısı ve kontrollü fiyat
 güncellemesi; geçmiş ekranı yok, T255), `PRD-26` Dilim 0–4 (Mal Kabul, Envanteri Güncelle, tek
 "Dosyadan aktar" ekranı), T256 ve T257; migration 0017–0019. Kod içeren son commit `ac6cfeb`:
@@ -55,7 +56,7 @@ sonra 10/10). Geliştirme tamamlandı, CI doğrulandı, gözlem sürüyor: tek y
 kanıtı değil, T266 açık; ayrıntı TODOS T266'da. T263 ve T264 ürün riskleri ve manuel kabul
 durumları değişmedi.
 **Yerel demo veritabanı (2026-12-08):** `stok` (`127.0.0.1:5433`) 21/22 migration'da (0000–0020
-uygulandı). Migration 0021 (T127, ters hareket) depoda var, push edilmedi; yerel demo
+uygulandı). Migration 0021 (T127, ters hareket) `development`'ta (`058f904`); yerel demo
 veritabanına ve canlıya uygulanmadı. Geri alma ekranı 0021 olmadan hareket yazamaz.
 Migration 0020 (`depots.archived_at`, T226) 2026-12-08'de `pnpm migrate` ile hatasız uygulandı;
 21 kaydın özeti depodaki dosyalarla eşleşiyor. Öncesinde `pnpm db:backup` ile doğrulanmış yedek
@@ -113,9 +114,12 @@ ayrıntı TODOS T226'da. Çift `h1` ayrı iş: T270.
 yönetici tek satırlı giriş/çıkışı ve tekil sayım farkını Hareketler ekranından geri alıyor; özgün
 satır değişmiyor, deftere bağlı ters satır ekleniyor; geri alınan çift faaliyet göstergelerinde
 sayılmıyor, stok hesaplarında kalıyor. Migration 0021 (`movements_reverses_uq`,
-`movements_reversal_ck`, `movements_reversal_guard`). Yerel `development`'ta commit edildi; push
-edilmedi, CI koşmadı. Yerelde kapılar yeşil; tek kırmızı bilinen T207 zaman aşımı. Transfer ve depoya atamanın
-geri alınması ayrı dilim: T271. Manuel kabul bekliyor, T127 açık; kanıt ve sınırlar TODOS T127'de.
+`movements_reversal_ck`, `movements_reversal_guard`). `development`'ta `058f904`. CI #197 (çalışma
+`48108013053`) ilk denemede üç işte yeşil: 1.757/1.757 test, tam E2E 96/96, T127 core 49/49 ve
+E2E 7/7, lint 325 dosya 0 hata, typecheck, derleme ve drift temiz; yerelde zaman aşımına uğrayan
+T207 testi CI'da geçti. Transfer ve depoya atamanın geri alınması ayrı dilim: T271. Dilim 1–3
+tamamlandı, manuel kabul bekliyor, T127 açık; kanıt ve sınırlar TODOS T127'de. T266 gözlemi
+sürüyor: önceden takılan test bu koşuda da geçti (4,5 s); bu kesin çözüm kanıtı değil, T266 açık.
 **Güvenlik (2026-12-08):** T268 kapandı: `unzipper` Zip Slip açığı (GHSA-2756-j7rr-9464, high;
 `exceljs` üzerinden) `exceljs>unzipper` 0.12.5 override ve derleme için `@aws-sdk/client-s3` yer
 tutucusuyla giderildi (`20c502e`; gerekçe ve kaldırma koşulu `SEC-15`). CI #193'te güvenlik kapısı
@@ -342,7 +346,7 @@ bekleyen yok. Çok depo ve Envanteri Güncelle (F-15) manuel kabul testinde kabu
 - **Çok kiracıda aynı e-posta**: web'de giriş çıkmazı (T123).
 - **Sağlık alarmı**: bir kez FAILED olan iş kalıcı, alarm her saat tekrar eder (T126).
 - **Düzeltme / ters hareket**: tek satırlı hareket ve tekil sayım geri alınıyor (T127 Dilim 1–3,
-  commit yok, manuel kabul bekliyor); depo transferi ve depoya atama geri alınamıyor (T271).
+  `058f904`, CI #197 yeşil, manuel kabul bekliyor); depo transferi ve depoya atama geri alınamıyor (T271).
 - **İçe aktarma**: T171 (20.000 satır, 100 MB, ilerleme, iptal) manuel kabul testinde geçti
   (kullanıcı bildirimi, 2026-11-03, yerel `stok_uat`): 2.000 satırda iptal ve yeniden yükleme
   mükerrer devirsiz tamamlandı; 20.000 devirli satır ~25 dk, hatasız (çekirdekte ölçüm ~23 dk).
@@ -414,7 +418,7 @@ bekleyen yok. Çok depo ve Envanteri Güncelle (F-15) manuel kabul testinde kabu
 | T123 | `TENANT_AMBIGUOUS` çıkmazı + kiracılar arası kilitleme (`SEC-14` Open) |
 | T124 | Supabase SECURITY DEFINER yetkileri — deploy öncesi doğrulama |
 | T126 | Kalıcı FAILED işler / alarm tekrarı |
-| T127 | Düzeltme (ters hareket) akışı: Dilim 1–3 yazıldı; push, CI ve manuel kabul bekliyor |
+| T127 | Düzeltme (ters hareket) akışı: Dilim 1–3 tamamlandı (`058f904`, CI #197 yeşil); manuel kabul bekliyor |
 | T129 | Harici izleme (geri yükleme tatbikatı 2026-11-25'te geçti, kullanıcı doğrulaması) |
 | T167 | Telefon pilotunun tüneli bütün uygulamayı internete açıyor |
 
