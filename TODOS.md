@@ -490,6 +490,7 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - Doğrula: iki bacak birlikte geri alınıyor, toplam değişmiyor, tek bacak geri alınamıyor;
     hedef depoda yeterli stok yoksa ret; `dogrula`.
   - Kaynak: T127 BUILD (2026-12-08), kullanıcı kararı: transfer ve atama Dilim 4'e ayrıldı.
+  - Sıra (kullanıcı kararı 2026-12-08): manuel kabul öncesindeki son özellik; başlanmadı.
 
 - [ ] **T249 (P2)** - güvenlik - **Next.js dışındaki yüksek/kritik bağımlılık açıkları (`pnpm audit`)**
   - Neden: CI #131 (`afbf870`) "Bağımlılık denetimi" adımı 51 bulgu raporluyor (5 critical, 14 high);
@@ -1328,6 +1329,9 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - Gözlem (2026-12-08, CI #197, `058f904`): "ürün sayfası" testi ilk denemede geçti (4,5 s);
     T263 testleri 5/5, tam E2E 96/96, yeniden deneme yok. Kesin çözüm kanıtı değil; gözlem
     sürüyor, T266 açık.
+  - Gözlem (2026-12-08, CI #199, `42519d0`): "ürün sayfası" testi ilk denemede geçti (4,5 s);
+    T263 testleri 5/5, tam E2E 100/100, yeniden deneme yok. Kesin çözüm kanıtı değil; gözlem
+    sürüyor, T266 açık.
 - [ ] **T262 (P2)** - web - **Sekmeli ürün yönetim ekranı ve hızlı stok işlemi (Aşama 1: ürün sayfası; Aşama 2: stok listesi penceresi)**
   - Neden: ürün sayfası tek uzun sayfaydı; stok girişi/çıkışı yalnız `/hareket` ekranında, sayım
     sayfanın ortasında; kayıttan sonra sayfa baştan çiziliyor, hareket geçmişi ayrı ekranda.
@@ -1538,6 +1542,8 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - Yeniden görüldü (2026-12-08, T127 kapıları): yerelde 30,0 sn'de kırmızı; uzun sınırla 32,5 sn
     (T127'nin veritabanı nesneleri olmadan 32,7 sn, yani T127 kaynaklı değil). CI #197'de geçti
     (`core` 1.098/1.098).
+  - Yeniden görüldü (2026-12-08, T245 kapıları): yerelde 30,0 sn'de kırmızı; 120 sn sınırla
+    yeşil. CI #199'da geçti (7,6 sn; `core` 1.132/1.132).
   - Kaynak: T200 Dilim 1a kapıları, 2026-10-19.
 - [ ] **T190 (P2)** - operasyon - **Zamanlanmış yedekten (WS-1.3b) önce: kuşak koruması ve `pg_dump` bekleme sınırı**
   - Neden: WS-1.3a'nın saklaması volume kuşağı ayırmıyor; kazara `db:reset` (ya da Docker Desktop
@@ -1894,7 +1900,7 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - Bağlı: T244 (K3: kayıt tutulmasın kararı), `PRD-25`.
   - Doğrula: değişiklik kaydı eklenirse çalışan eşik değişikliği kullanıcı ve zamanla görünmeli.
   - Kaynak: T244 PLAN v3, K3 kararı, 2026-11-06.
-  - **Durum (2026-12-08): Dilim 1–3 uygulandı, commit yok; manuel kabul bekliyor, görev AÇIK.**
+  - **Durum (2026-12-08): Dilim 1–3 uygulandı (`42519d0`, CI #199 yeşil); manuel kabul bekliyor, görev AÇIK.**
     Karar `DAT-35`, sekme `PRD-27` T245 eki, güvenlik S6. Kullanıcı kararları K1–K6 (PLAN onayı).
     - Kapsam: `product_changes` (migration 0022); stok kodu, ad, birim, kategori, marka, kritik
       eşik, konum, görsel ve arşiv durumu değişiklikleri; "Ürün oluşturuldu", barkod ekleme ve
@@ -1918,6 +1924,16 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
       metin (kimlik yok); 50 işlemden eskisi ekranda görünmüyor; TEKNIK_SARTNAME kaydı
       açılmadı (K6: yeni şartname dosyası beklenecek). Görev dışı düzeltme: ürün sayfası
       başlığındaki uzun ad 375 px'te sayfayı taşırıyordu (`h1` satır kırıyor).
+    - Commit ve CI (2026-12-08): `42519d0` `development`'a push edildi; `main`'in 30 commit
+      önünde, 0 geride. CI #199 (çalışma `48157251662`) ilk denemede üç işte yeşil: birim
+      1.794/1.794 (`shared` 113, `db` 327, `core` 1.132, `web` 222); `product-changes.test.ts`
+      32/32; tam E2E 100/100 (4,6 dk), `t245-degisiklikler.spec.ts` 4/4, yeniden deneme yok.
+      Regresyon: `reversal.test.ts` 49/49, `price-history.test.ts` 24/24, `tenant-reset.test.ts`
+      15/15; E2E T127 7/7, T211 1/1, T224 5/5, T226 2/2, T229 7/7, T255 3/3, T258 5/5, T262 4/4,
+      T263 5/5. Lint 330 dosya 0 hata (Linux ve Windows), typecheck, derleme temiz, drift "No
+      schema changes"; migration 0022 CI demo kurulumunda uygulandı. Denetim: üretim 2, genel 3
+      orta; yüksek/kritik 0. T207 CI'da geçti (7,6 sn).
+    - Kalan: manuel kabul; yerel demo (22/23) ve canlı veritabanına migration 0022.
 
 - [ ] **T273 (P3)** - ci - **`cron.test.ts` "bütün tenant listesi" testleri tam koşuda 13–26 sn sürüyor; 30 sn sınırına bir kez takıldı**
   - Neden: dört test paylaşılan test veritabanındaki BÜTÜN kiracıları dolaşıyor. Süre, o anda
@@ -1929,6 +1945,10 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     çekirdeğiyle (`products.ts` ve `import.ts` HEAD) 13,4–26,2 sn, çalışma ağacıyla 0,7–1,4 sn;
     yeni test dosyası çıkarılınca da 14,2–25,5 sn. T127 koşusunda (2026-12-08 18:44) 0,35–0,94 sn.
     Kök neden doğrulanmadı (tahmini: turun, ağır dosyaların kiracılarıyla aynı ana denk gelmesi).
+  - Gözlem (2026-12-08, CI #199, `42519d0`): `cron.test.ts` 20/20 geçti; dosya toplamı 30.003 ms
+    (aynı koşuda `reversal.test.ts` 49 test 2.958 ms). CI günlüğü test başına süre vermiyor;
+    hiçbir test 30 sn sınırını aşmadı. Yavaşlık CI'da da var; önceki CI koşularıyla süre
+    karşılaştırması yapılmadı. T273 açık.
   - Bağlı: T207 (aynı sınıf: yerel 30 sn sınırı), T240.
   - Doğrula: yavaş koşuda kiracı başına süre ölçülür; test yalnız kendi kiracılarını dolaşacak
     biçimde daraltılabiliyorsa tam koşuda süre 2 sn altında kalmalı.

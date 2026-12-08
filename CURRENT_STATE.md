@@ -7,11 +7,11 @@ kararlar → `DECISIONS.md`, model → `PROJECT_BRAIN.md`.
 **Tarih:** 2026-12-08 · **Depo:** `KeremGerede/stok` (eski adres `asadexa/stok` GitHub'da
 yönlendiriliyor) · **Çalışma branch'i:** `development` · **Kararlı dal:** `main` (varsayılan dal).
 `origin/main` = `94e0f3d` (PR #25 merge commit'i, 2026-11-28 23:46 UTC). `origin/development` =
-`058f904`; `058f904` itibarıyla `main`'in 28 commit önünde, 0 geride (T259, T260, T262 Aşama 1–2,
-T258, T263, T211, T266, T255, T229, T226, T268, T127 Dilim 1–3 ve belge commit'leri; bu sayıya
-sonraki belge commit'leri dahil değil). CI #197 (çalışma `48108013053`, `058f904`) yeşil, üç iş:
-1.757/1.757 test, tam E2E 96/96, lint 325 dosya 0 hata, üretim ve genel bağımlılık denetimi
-yüksek/kritik 0. `main` PR'ı açılmadı (2026-12-08 `git fetch` ile doğrulandı). PR CI #163 (`83d566f`) ve `main` CI #164 (`94e0f3d`) yeşil, üç iş.
+`42519d0`; `42519d0` itibarıyla `main`'in 30 commit önünde, 0 geride (T259, T260, T262 Aşama 1–2,
+T258, T263, T211, T266, T255, T229, T226, T268, T127 Dilim 1–3, T245 Dilim 1–3 ve belge
+commit'leri; bu sayıya sonraki belge commit'leri dahil değil). CI #199 (çalışma `48157251662`,
+`42519d0`) ilk denemede yeşil, üç iş: 1.794/1.794 test, tam E2E 100/100, lint 330 dosya 0 hata,
+üretim denetimi 2 orta, genel denetim 3 orta, yüksek/kritik 0. `main` PR'ı açılmadı (2026-12-08 `git fetch` ile doğrulandı). PR CI #163 (`83d566f`) ve `main` CI #164 (`94e0f3d`) yeşil, üç iş.
 PR #25'in kapsamı: T249 Dilim 1–4, T204, T224 (fiyat geçmişi altyapısı ve kontrollü fiyat
 güncellemesi; geçmiş ekranı yok, T255), `PRD-26` Dilim 0–4 (Mal Kabul, Envanteri Güncelle, tek
 "Dosyadan aktar" ekranı), T256 ve T257; migration 0017–0019. Kod içeren son commit `ac6cfeb`:
@@ -55,8 +55,9 @@ test, lint 306 dosya 0 hata, drift temiz, tam E2E 77/77, T263 testleri 5/5, önc
 sonra 10/10). Geliştirme tamamlandı, CI doğrulandı, gözlem sürüyor: tek yeşil koşu kesin çözüm
 kanıtı değil, T266 açık; ayrıntı TODOS T266'da. T263 ve T264 ürün riskleri ve manuel kabul
 durumları değişmedi.
-**Yerel demo veritabanı (2026-12-08):** `stok` (`127.0.0.1:5433`) 22/22 migration'da (0000–0021
-uygulandı). Migration 0021 (T127, ters hareket; `058f904`) 2026-12-08'de `pnpm migrate` ile hatasız
+**Yerel demo veritabanı (2026-12-08):** `stok` (`127.0.0.1:5433`) 22/23 migration'da (0000–0021
+uygulandı; 0022, T245, henüz uygulanmadı: `42519d0` kodu bu veritabanında 0022 olmadan ürün
+yazamaz). Migration 0021 (T127, ters hareket; `058f904`) 2026-12-08'de `pnpm migrate` ile hatasız
 uygulandı; canlı veritabanına uygulanmadı. Öncesinde `reverses_id` dolu satır 0, açık bağlantı 0.
 `pnpm db:backup` ile doğrulanmış yedek alındı: `C:\stok-yedek\stok-20261208-182032Z.dump`
 (1.215.046 bayt), SHA-256 `c8886bebf1a6802f7e90d9b7292b74ce127a1dec6aa2e6f422d6ed23ba9b4c51`.
@@ -144,11 +145,16 @@ tamamlandı, manuel kabul bekliyor, T127 açık; kanıt ve sınırlar TODOS T127
 sürüyor: önceden takılan test bu koşuda da geçti (4,5 s); bu kesin çözüm kanıtı değil, T266 açık.
 **Aktif iş (2026-12-08):** T245 ürün değişiklik geçmişi, Dilim 1–3 (`DAT-35`, `PRD-27` eki):
 fiyat dışındaki ürün alanları, ürün oluşturma ve barkod olayları `product_changes`'a yazılıyor;
-ürün sayfasında yalnız yöneticiye "Değişiklikler" sekmesi. Yerelde, COMMIT YOK. Migration 0022
-yalnız izole test veritabanlarında; yerel demo (`stok`, 22/22) ve canlı veritabanına uygulanmadı:
-kod yayınlanmadan önce 0022 uygulanmalı (ürün yazımı tabloya bağlı). Yerel kapılar: tam E2E
-100/100 (izole), core 1.131/1.132 (T207), lint proje dosyalarında 0 tanı, typecheck, derleme ve
-drift temiz. Manuel kabul bekliyor, T245 açık; kanıt ve sınırlar TODOS T245'te. Yan bulgu: T273.
+ürün sayfasında yalnız yöneticiye "Değişiklikler" sekmesi. `development`'ta `42519d0`. Migration
+0022 yalnız izole test ve CI veritabanlarında; yerel demo (`stok`, 22/23) ve canlı veritabanına
+uygulanmadı: kod yayınlanmadan önce 0022 uygulanmalı (ürün yazımı tabloya bağlı). CI #199
+(çalışma `48157251662`) ilk denemede üç işte yeşil: 1.794/1.794 test, tam E2E 100/100, T245 core
+32/32 ve E2E 4/4, lint 330 dosya 0 hata, typecheck, derleme ve drift temiz; yerelde zaman aşımına
+uğrayan T207 testi CI'da geçti (7,6 sn). Manuel kabul bekliyor, T245 açık; kanıt ve sınırlar
+TODOS T245'te. T266 gözlemi sürüyor: önceden takılan test bu koşuda da geçti (4,5 s); kesin çözüm
+kanıtı değil, T266 açık. T273 açık: `cron.test.ts` CI'da geçti, dosya toplamı 30,0 sn.
+**Sıradaki özellik:** T271 (depo transferi ve depoya atamanın geri alınması); manuel kabul
+öncesindeki son özellik, başlanmadı.
 **Güvenlik (2026-12-08):** T268 kapandı: `unzipper` Zip Slip açığı (GHSA-2756-j7rr-9464, high;
 `exceljs` üzerinden) `exceljs>unzipper` 0.12.5 override ve derleme için `@aws-sdk/client-s3` yer
 tutucusuyla giderildi (`20c502e`; gerekçe ve kaldırma koşulu `SEC-15`). CI #193'te güvenlik kapısı
