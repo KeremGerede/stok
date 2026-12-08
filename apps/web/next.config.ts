@@ -77,6 +77,15 @@ const config: NextConfig = {
        */
       'zxing_reader.wasm': { type: 'asset' },
     },
+    /**
+     * T268: unzipper 0.12.5 (exceljs'in bağımlılığı, güvenlik override'ı)
+     * kullanmadığımız bir işlevin içinde `@aws-sdk/client-s3` istiyor ve paketi
+     * bağımlılık olarak bildirmiyor; alias olmadan derleme "Module not found"
+     * ile duruyor. Gerekçe ve kaldırma koşulu hedef dosyada.
+     */
+    resolveAlias: {
+      '@aws-sdk/client-s3': './src/server/aws-sdk-s3-unavailable.ts',
+    },
   },
 
   /**

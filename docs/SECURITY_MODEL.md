@@ -420,6 +420,15 @@ güncellenir. Yeni tehdit yeni ID alır; ID yeniden kullanılmaz.
     fiyatları, süresiz kalıyor (T253).
   - Tarayıcıda 100 MB'lık dosya belleğe okunuyor; çok düşük bellekli cihazda işçi düşerse
     kullanıcı "dosya bu tarayıcıda okunamadı" görür (veri yazılmaz).
+  - Arşiv açma kütüphanesi `unzipper` (`exceljs` üzerinden): GHSA-2756-j7rr-9464 /
+    CVE-2026-59972 (Zip Slip, `Extract` ve `Open`; ≤ 0.12.3). Uygulama o yolu çalıştırmıyor:
+    Excel okuma `xlsx.load` (JSZip), yazma `writeBuffer`; yüklenen dosya diske açılmıyor.
+    `exceljs` düzeltilmiş sürümü isteyen kararlı sürüm çıkarmadığı için `exceljs>unzipper`
+    0.12.5'e override edildi (T268, `SEC-15`; `pnpm-workspace.yaml`). 0.12.5'in istediği ama
+    bildirmediği `@aws-sdk/client-s3` derlemede bir yer tutucuya yönleniyor
+    (`apps/web/src/server/aws-sdk-s3-unavailable.ts`); çağrılırsa açık hata veriyor. `exceljs`
+    2023'ten beri kararlı sürüm çıkarmıyor; kalan orta seviye bulguları (`uuid`, `glob`)
+    `SEC-15`'te; `glob` henüz değerlendirilmedi (T269).
 
 ### S22 — Depo kimlikleri ve envanter düzeltmesi (çok depo Dilim 1)
 - **Tehdit:**

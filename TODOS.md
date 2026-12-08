@@ -7,7 +7,7 @@ Gerçek iş listesi. **Güncel durum burada değil** (→ `CURRENT_STATE.md`),
 **Kurallar**
 
 - ID `T<n>`. Arşivdeki görevler numaralarını korur. Yeni görev en büyük
-  numaradan devam eder — **sıradaki boş numara: T268**. Numara yeniden
+  numaradan devam eder — **sıradaki boş numara: T270**. Numara yeniden
   kullanılmaz.
 - Biçim: `- [ ] **T<n> (P0–P3)** - <alan> - **Başlık**`. Altında kısa
   **Neden / Kanıt / Bağlı / Doğrula / Kaynak** satırları.
@@ -37,6 +37,44 @@ Gerçek iş listesi. **Güncel durum burada değil** (→ `CURRENT_STATE.md`),
 
 ## P1
 
+- [ ] **T268 (P1)** - güvenlik - **`unzipper` Zip Slip açığı (GHSA-2756-j7rr-9464 / CVE-2026-59972) CI güvenlik kapısını kırıyor**
+  - Neden: kayıt 2026-12-07 22:12 UTC'de yayımlandı (high, CVSS 8.1; `unzipper` ≤ 0.12.3, `Extract`
+    ve `Open`). `packages/core > exceljs@4.4.0 > unzipper@0.10.14`. CI #192 (`e76add1`) yalnız
+    "Üretim bağımlılık denetimi (bloklayıcı)" adımında kırmızı; `SEC-15` gereği `main`'e
+    birleştirme duruyor. `main` ve canlı (`94e0f3d`) aynı sürümü taşıyor.
+  - Gerçek etki: uygulama açık olan yolu çalıştırmıyor. `exceljs` `unzipper`'ı yalnız akışlı
+    okuyucuda (`Parse`) kullanıyor; uygulama `xlsx.load` (JSZip) ve `writeBuffer` kullanıyor,
+    arşivi diske açmıyor. Canlıda acil dağıtım gerekmiyor; düzeltme normal yayınla gider.
+  - BUILD (2026-12-08): `pnpm-workspace.yaml`'da `exceljs>unzipper` kesin `0.12.5` override
+    (`SEC-15`). `exceljs` güncellemesi yok: son kararlı 4.4.0, ön sürüm de açık aralıkta. Lockfile
+    farkı yalnız `unzipper` alt ağacı (6 paket geldi, 13 çıktı; başka sürüm değişmedi). 0.12.5
+    `Open.s3_v3` içinde bildirmediği `@aws-sdk/client-s3`'ü istiyor ve Turbopack derlemesi
+    "Module not found" ile duruyordu: `next.config.ts` `turbopack.resolveAlias` ile açık hata
+    veren yer tutucuya yönlendirildi (`apps/web/src/server/aws-sdk-s3-unavailable.ts`). AWS SDK
+    eklenmedi; uygulamada başka AWS kullanımı yok.
+  - Doğrulama (yerel, 2026-12-08): `pnpm why unzipper` yalnız 0.12.5; frozen lockfile kurulumu
+    başarılı; `pnpm audit --prod --audit-level=high` ve `pnpm audit --audit-level=high` çıkış 0,
+    yüksek/kritik 0. Lint 320 dosya 0 hata, typecheck temiz, drift "No schema changes", derleme
+    temiz ve uyarısız. shared 110/110, db 327/327, core 1.046/1.047 (tek kırmızı T207 zaman
+    aşımı; `excel`, `import`, `receipt-import`, `inventory-*`, `column-mapping`, `supplier-feed`
+    dosyaları yeşil), web 222/222. Tam E2E taze izole `stok_test_e2e_t268`'de 89/89 (T229 7/7,
+    rapor indirme testleri dahil). Betikle: yer tutucunun iki sınıfı açık hata veriyor; ExcelJS
+    yazıp okuyor; `unzipper.Parse({ forceStream })` 0.12.5 arşiv girişlerini okuyor.
+  - Docker: üretim imajı (`--target runtime`) temiz bağlamdan (`HEAD` + dört değişen dosya)
+    derlendi; izole veritabanına bağlı çalıştı (`/giris` ve `/api/v1/health` 200); aktarım, envanter
+    ve T229 testlerinden 7'si imaja karşı 7/7; imajda yalnız `unzipper@0.12.5`, AWS SDK yok;
+    konteyner günlüğünde hata yok.
+  - Kalan: orta seviye bulgular `uuid`, `glob` (`exceljs` üzerinden, üretim) ve `esbuild`
+    (geliştirme) duruyor (`SEC-15`). `exceljs`'in kendi akışlı okuyucusu, kendi yazdığı dosyada
+    giriş sırası yüzünden hata veriyor (sayfa `workbook.xml`'den önce); `unzipper`'dan bağımsız,
+    uygulama kullanmıyor; 0.10.14 ile karşılaştırılmadı (T269). `glob` bulgusunun
+    uygulanabilirliği incelenmedi (T269). Yerelde pnpm 11.0.8 `pnpm install`
+    override değişikliğini görmedi ("Already up to date"); lockfile
+    `--config.optimistic-repeat-install=false` ile yenilendi, temiz kurulum (CI, Docker) etkilenmiyor.
+    Override kalıcı görünüyor: `exceljs` 2023'ten beri kararlı sürüm çıkarmadı.
+  - Kaldırma koşulu: `SEC-15`.
+  - Durum (2026-12-08): yalnız çalışma ağacında; commit edilmedi, CI koşmadı.
+  - Kaynak: CI #192, 2026-12-08.
 - [ ] **T248 (P1)** - güvenlik - **Next.js 16.3.4'teki kritik ve yüksek açıklar: `next@16.4.5`'e yükselt**
   - Neden: `next@16.3.4` 11 advisory'nin etkilenen sürüm aralığında; uygulamaya etkileri farklı
     düzeylerde doğrulandı. Bu uygulamada kesin geçerli olan GHSA-p3m5-59mp-jv5r
@@ -1912,8 +1950,16 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     indeks yok). `stok_app` rolünün `depots` DELETE yetkisi duruyor (S22). Geri dönüş sınırı:
     0020'den önceki imaj arşivi tanımaz (`PRD-29`). TEKNIK_SARTNAME toplu manuel kabulden sonra
     güncellenecek (kullanıcı kararı).
-  - Durum (2026-12-08): yalnız çalışma ağacında; commit edilmedi, CI koşmadı. Demo ve canlı
-    veritabanına migration uygulanmadı. Manuel kabul bekliyor, T226 açık.
+  - CI (2026-12-08): `development`'ta `e76add1`. CI #192 (çalışma `48029663722`) KIRMIZI, sebep
+    T226 değil: "Üretim bağımlılık denetimi" adımı aynı gün yayımlanan `unzipper` açığını
+    bildirdi (T268). T226 kapıları günlükte yeşil: shared 110/110, db 327/327, core 1.047/1.047
+    (T207 CI'da geçti; `depot-management.test.ts` 26/26), web 222/222; lint 319 dosya 0 hata
+    (Linux ve Windows), typecheck, derleme ve drift temiz; tam E2E 89/89
+    (`t226-depo-yonetimi.spec.ts` 2/2, T229 7/7, T255 3/3, T262 5/5, `t263-mukerrer-kayit.spec.ts`
+    5/5); migration 0020 CI veritabanına uygulandı.
+  - Durum (2026-12-08): geliştirme `development`'ta; CI yalnız T268 yüzünden kırmızı. `main`'de
+    ve canlıda yok; demo ve canlı veritabanına migration uygulanmadı. Manuel kabul bekliyor, T226
+    açık.
 - [ ] **T229 (P3)** - import - **Envanter dosyasında manuel sütun eşleştirme**
   - Neden: ilk sürüm gerçek dosyanın başlıklarını otomatik tanıyor (S4); farklı başlıklı dosya
     kritik sütun eksik diye reddedilir.
@@ -1972,6 +2018,21 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     reddedildi, sonuç üretmedi.
   - Durum (2026-12-07): geliştirme `development`'ta, CI yeşil. `main`'de ve canlıda yok. Manuel
     kabul bekliyor, T229 açık.
+- [ ] **T269 (P3)** - güvenlik - **`glob` orta seviye bulgusu (GHSA-c6wh-w8c3-cv3g) incelenmedi; `exceljs` akışlı okuyucusu `unzipper` 0.12.5 ile sınanmadı**
+  - Neden: `pnpm audit --prod` orta seviye `glob` bulgusu veriyor (≤ 14.0.5; `ignore` deseninin
+    atlanması). Kurulu sürüm `glob@7.2.3`, yol `packages/core > exceljs > archiver >
+    archiver-utils > glob`. Bulgu bloklamıyor (`SEC-15` yalnız high/critical'i durdurur) ama
+    uygulanabilirliği değerlendirilmedi; `SEC-15`'teki gerekçeli kabul listesinde değil.
+  - İkinci konu: `exceljs`'in akışlı okuyucusu (`stream.xlsx.WorkbookReader`), `exceljs`'in kendi
+    yazdığı dosyada hata verdi (`workbook.xml` sayfadan sonra geliyor). `unzipper.Parse` 0.12.5
+    girişleri doğru okudu; hatanın `unzipper` 0.10.14 ile de oluştuğu DOĞRULANMADI. Uygulama bu
+    yolu kullanmıyor (`xlsx.load`).
+  - Kanıt: `pnpm audit --prod` çıktısı 2026-12-08; T268 betik denemesi.
+  - Bağlı: T268, `SEC-15`, T249.
+  - Doğrula: `glob` için `archiver`'ın `ignore` ve `root`/`cwd` kullanımı incelenir; kabul
+    edilirse gerekçesi `SEC-15`'e yazılır, edilmezse yükseltme yolu planlanır. Uygulama akışlı
+    okuyucuyu kullanmaya başlarsa önce 0.12.5 ile okuma testi yazılır.
+  - Kaynak: T268 BUILD ve COMMIT doğrulaması, 2026-12-08.
 - [ ] **T267 (P3)** - core - **Depo denetim kaydı yok: depoyu kimin açtığı, yeniden adlandırdığı ve arşivlediği izlenmiyor**
   - Neden: `depots` satırında yalnız `created_at` ve `archived_at` var; kullanıcı kimliği yok.
     Yanlış arşivlenen ya da yeniden adlandırılan depoda "kim, ne zaman" sorusu cevapsız kalır.
