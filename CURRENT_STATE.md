@@ -7,8 +7,10 @@ kararlar → `DECISIONS.md`, model → `PROJECT_BRAIN.md`.
 **Tarih:** 2026-12-08 · **Depo:** `KeremGerede/stok` (eski adres `asadexa/stok` GitHub'da
 yönlendiriliyor) · **Çalışma branch'i:** `development` · **Kararlı dal:** `main` (varsayılan dal).
 `origin/main` = `94e0f3d` (PR #25 merge commit'i, 2026-11-28 23:46 UTC). `origin/development` =
-`e76add1`; `e76add1` itibarıyla `main`'in 24 commit önünde, 0 geride (T259, T260, T262 Aşama 1–2,
-T258, T263, T211, T266, T255, T229, T226 ve belge commit'leri; CI #192 yalnız bağımlılık denetiminde kırmızı, T268; T268 commit edilmedi, bu sayıya dahil değil); `main` PR'ı açılmadı (2026-12-08 `git fetch` ile doğrulandı). PR CI #163 (`83d566f`) ve `main` CI #164 (`94e0f3d`) yeşil, üç iş.
+`331ee34`; `331ee34` itibarıyla `main`'in 26 commit önünde, 0 geride (T259, T260, T262 Aşama 1–2,
+T258, T263, T211, T266, T255, T229, T226, T268 ve belge commit'leri; bu sayıya sonraki belge
+commit'leri dahil değil). CI #195 (çalışma `48047750915`, `331ee34`) yeşil, üç iş: 1.706/1.706 test,
+tam E2E 89/89, üretim ve genel bağımlılık denetimi yüksek/kritik 0. `main` PR'ı açılmadı (2026-12-08 `git fetch` ile doğrulandı). PR CI #163 (`83d566f`) ve `main` CI #164 (`94e0f3d`) yeşil, üç iş.
 PR #25'in kapsamı: T249 Dilim 1–4, T204, T224 (fiyat geçmişi altyapısı ve kontrollü fiyat
 güncellemesi; geçmiş ekranı yok, T255), `PRD-26` Dilim 0–4 (Mal Kabul, Envanteri Güncelle, tek
 "Dosyadan aktar" ekranı), T256 ve T257; migration 0017–0019. Kod içeren son commit `ac6cfeb`:
@@ -30,7 +32,7 @@ ertelendi. `main` PR'ı ve dağıtım yok.
 yeşil (çalışma `47384792955`; üç iş, 1.634/1.634 test, tam E2E 71/71, T258 testleri 5/5); manuel
 kabul bekliyor (ertelendi), T258 açık. Yerelde standart `pnpm lint` (izlenmeyen `~/` klasörü) ve
 `pnpm test` (T207 zaman aşımı) kırmızı; ikisi de CI'da görülmedi. E2E izole `stok_test_e2e_t258`'de
-koştu. Yerel demo veritabanının güncel durumu aşağıdaki 2026-12-07 satırında.
+koştu. Yerel demo veritabanının güncel durumu aşağıdaki "Yerel demo veritabanı" satırında.
 **Aktif iş (2026-12-05):** T263 kayıt sürerken ayrılma uyarısı ve sonucu belirsiz kayıt (`PRD-27`
 eki); `development`'ta `eb26072`, CI #178 yeşil (çalışma `47652775114`; üç iş, 1.634/1.634 test,
 lint 305 dosya 0 hata, drift temiz, tek tam koşuda E2E 76/76, T263 testleri 5/5); manuel kabul
@@ -52,7 +54,11 @@ test, lint 306 dosya 0 hata, drift temiz, tam E2E 77/77, T263 testleri 5/5, önc
 sonra 10/10). Geliştirme tamamlandı, CI doğrulandı, gözlem sürüyor: tek yeşil koşu kesin çözüm
 kanıtı değil, T266 açık; ayrıntı TODOS T266'da. T263 ve T264 ürün riskleri ve manuel kabul
 durumları değişmedi.
-**Yerel demo veritabanı (2026-12-07):** `stok` (`127.0.0.1:5433`) 20/20 migration'da; 0016–0019
+**Yerel demo veritabanı (2026-12-08):** `stok` (`127.0.0.1:5433`) 20/20 migration'da (0000–0019);
+depodaki 21. dosya olan migration 0020 (`depots.archived_at`, T226) henüz UYGULANMADI: salt okunur
+sorguda 20 migration kaydı var, `depots.archived_at` sütunu yok. `development` kodu bu veritabanına
+karşı sınanmadı; depo sorgularının 0020 olmadan çalışmayacağı bir çıkarım, doğrulanmadı.
+2026-12-07'de 0016–0019
 `pnpm migrate` ile hatasız uygulandı, 20 kaydın özeti ve zaman damgası depodaki dosyalarla eşleşiyor.
 Öncesinde doğrulanmış yedek alındı (`C:\stok-yedek\stok-20261206-221243Z.dump`, SHA-256
 `1b1f6567…5773`) ve izole `stok_test_restore_demo` veritabanına geri yükleme tatbikatı geçti
@@ -82,17 +88,21 @@ Actions kesintisinde kuyrukta takılı kaldı, sonuç üretmedi. Manuel kabul be
 ayrıntı TODOS T229'da.
 **Aktif iş (2026-12-08):** T226 depo yönetimi (`PRD-29`): yöneticiye "Depolar" sayfası (açma,
 yeniden adlandırma, arşivleme, etkinleştirme), arşivli depoya hareket reddi, migration 0020
-(`depots.archived_at`). `development`'ta `e76add1`; demo ve canlı veritabanına migration
-uygulanmadı. CI #192 (çalışma `48029663722`) kırmızı, sebep T226 değil (T268): günlükte
-1.706/1.706 test, lint 319 dosya 0 hata, typecheck, derleme ve drift temiz, tam E2E 89/89, T226
-testleri 26/26 ve 2/2. Migration 0019 seviyesindeki verili kopyada da sınandı (veri, RLS, indeks
-ve stok miktarları aynı). Manuel kabul bekliyor, T226 açık; ayrıntı TODOS T226'da.
-**Güvenlik (2026-12-08):** T268 `unzipper` Zip Slip açığı (GHSA-2756-j7rr-9464, high; `exceljs`
-üzerinden) CI'ın bloklayıcı denetim adımını kırıyor; `main`'e birleştirme duruyor (`SEC-15`).
-Uygulama açık olan yolu çalıştırmıyor; canlıda acil dağıtım gerekmiyor. Düzeltme (`exceljs>unzipper`
-0.12.5 override ve derleme için `@aws-sdk/client-s3` yer tutucusu) yalnız çalışma ağacında: commit
-edilmedi, CI koşmadı. Yerelde audit yüksek/kritik 0, 1.705/1.706 test (T207), tam E2E 89/89,
-üretim Docker imajı derlendi ve izole veritabanında çalıştı. Ayrıntı TODOS T268'de.
+(`depots.archived_at`). `development`'ta `e76add1`, E2E test düzeltmesi `331ee34`; demo ve canlı
+veritabanına migration uygulanmadı. CI üç koşuda: #192 (çalışma `48029663722`, `e76add1`) kırmızı,
+sebep yalnız bağımlılık denetimi (T268); #193 (çalışma `48042625331`, `20c502e`) kırmızı, sebep
+T226 E2E testinin başlık seçicisi (iki `h1`, test hatası; ürün değil), tam E2E 88/89; #195 (çalışma
+`48047750915`, `331ee34`) yeşil, üç iş: 1.706/1.706 test, lint 320 dosya 0 hata, typecheck, derleme
+ve drift temiz, tam E2E 89/89, T226 testleri 26/26 ve 2/2. Migration 0019 seviyesindeki verili
+kopyada da sınandı (veri, RLS, indeks ve stok miktarları aynı). Manuel kabul bekliyor, T226 açık;
+ayrıntı TODOS T226'da. Çift `h1` ayrı iş: T270.
+**Güvenlik (2026-12-08):** T268 kapandı: `unzipper` Zip Slip açığı (GHSA-2756-j7rr-9464, high;
+`exceljs` üzerinden) `exceljs>unzipper` 0.12.5 override ve derleme için `@aws-sdk/client-s3` yer
+tutucusuyla giderildi (`20c502e`; gerekçe ve kaldırma koşulu `SEC-15`). CI #193'te güvenlik kapısı
+geçti, CI #195 yeşil: üretimde 2, genelde 3 orta seviye bulgu, yüksek/kritik 0. Düzeltme
+`development`'ta; `main` ve canlı (`94e0f3d`) eski `unzipper` sürümünü taşıyor. Uygulama açık olan
+yolu çalıştırmıyor; canlıda acil dağıtım gerekmiyor, düzeltme normal yayınla gider. Kalan orta
+seviye bulgular ve akışlı okuyucu notu T269'da.
 **Ertelenen testler (kullanıcı kararı, 2026-11-29):** ayrıntılı manuel kabul testleri (T256,
 T257 açık) ve 20.000 satırlık performans testi (T235) yayın sonrasına ertelendi; yapılmadı.
 Geliştirme dilimlerinde ölçüm en fazla 2.000 satır (karar 2026-11-28).
