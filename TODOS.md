@@ -492,8 +492,9 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     hedef depoda yeterli stok yoksa ret; `dogrula`.
   - Kaynak: T127 BUILD (2026-12-08), kullanıcı kararı: transfer ve atama Dilim 4'e ayrıldı.
   - Durum (2026-12-09): Dilim 1–3 uygulandı (kurallar `DAT-33` T271 eki; kullanıcı kararları
-    K1–K5). Commit yok; manuel kabul bekliyor, T271 açık. Migration 0023 yalnız izole test
-    veritabanlarında; yerel demo (`stok`, 23/24) ve canlı veritabanına uygulanmadı.
+    K1–K5). `development`'ta `51c3140`, CI #201 yeşil; manuel kabul bekliyor, T271 açık. Migration
+    0023 CI'da ve izole test veritabanlarında uygulandı; yerel demo (`stok`, 23/24) ve canlı
+    veritabanına uygulanmadı.
     - Düzeltme: yukarıdaki "Bağlı" satırındaki tahmin tutmadı. CHECK `movements_reversal_ck`
       değişmedi; yalnız tetikleyici fonksiyonu değişti ve bir tetikleyici eklendi. Yeni sütun,
       sebep kodu ve indeks yok.
@@ -538,12 +539,23 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
       yalnız izlenmeyen `~/` yüzünden kırmızı (T206). Bu sayılar sayım onayı düzeltmesinden önceki
       tam koşudan; düzeltmeden sonra hedefli koşuldu: `transfer-reversal.test.ts` ve
       `reversal.test.ts` 79/79, `shared` 113/113, T271 E2E 7/7, T127 E2E 7/7, typecheck ve lint
-      temiz. Tam birim ve tam E2E düzeltmeden sonra yeniden koşulmadı (CI koşacak).
+      temiz. Tam birim ve tam E2E düzeltmeden sonra yerelde yeniden koşulmadı; CI #201'de koştu.
+    - Commit ve CI (2026-12-09): `51c3140` `development`'a push edildi; `main`'in 32 commit önünde,
+      0 geride. CI #201 (çalışma `48183908410`) ilk denemede üç işte yeşil: birim 1.824/1.824
+      (`shared` 113, `db` 327, `core` 1.162, `web` 222); `transfer-reversal.test.ts` 32/32 (sayım
+      işaretçisi testleri dahil); tam E2E 107/107 (4,5 dk, yeniden deneme yok),
+      `t271-transfer-geri-alma.spec.ts` 7/7 (yeniden onay testi 6,3 sn). Regresyon: T127 core 47/47
+      ve E2E 7/7, T245 core 32/32 ve E2E 4/4, `tenant-reset.test.ts` 15/15, T226 2/2, T229 7/7,
+      T255 3/3, T262 4/4, T263 5/5. Lint 332 dosya 0 hata (Linux ve Windows), typecheck, derleme
+      temiz, drift "No schema changes"; demo yolu işi taze veritabanında migration'ları (0023 dahil)
+      hatasız uyguladı. Denetim: üretim 2, genel 3 orta; yüksek/kritik 0. `dogrula` toplam 21/21
+      (yerel). T207 (`invariant`, 6,9 sn) ve T122'nin iki kasa açığı testi CI'da geçti (CI UTC'de
+      koşuyor; yerel kırmızı saat dilimi kaynaklı).
     - Sınırlar: depolu işletmede atanmamış kova sayılamadığı için atamada sayım uyarısı yalnız
       hedef depodan gelir. Farkı sıfır olan sayım uyarıda görünmez (T155). Aynı anahtar transferin
       öbür bacağından gelirse aynı işlem sayılır. İki bacağı uyuşmayan transferde önizleme
       "geri alınamaz" hatası verir.
-    - Kalan: commit, CI, manuel kabul; yerel demo ve canlı veritabanına migration 0023.
+    - Kalan: manuel kabul; yerel demo ve canlı veritabanına migration 0023.
       `docs/TEKNIK_SARTNAME.md` kaydı toplu manuel kabul sonrasına bırakıldı.
   - Sıra (kullanıcı kararı 2026-12-08): manuel kabul öncesindeki son özellik; başlanmadı.
 
@@ -1389,6 +1401,8 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     sürüyor, T266 açık.
   - Gözlem (2026-12-09, CI #200, `97636af`): aynı test ilk denemede geçti (4,1 s); tam E2E
     100/100. Gözlem sürüyor, T266 açık.
+  - Gözlem (2026-12-09, CI #201, `51c3140`): aynı test ilk denemede geçti (3,4 s); tam E2E
+    107/107. Gözlem sürüyor, T266 açık.
 - [ ] **T262 (P2)** - web - **Sekmeli ürün yönetim ekranı ve hızlı stok işlemi (Aşama 1: ürün sayfası; Aşama 2: stok listesi penceresi)**
   - Neden: ürün sayfası tek uzun sayfaydı; stok girişi/çıkışı yalnız `/hareket` ekranında, sayım
     sayfanın ortasında; kayıttan sonra sayfa baştan çiziliyor, hareket geçmişi ayrı ekranda.
@@ -2026,6 +2040,8 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     hiçbir test 30 sn sınırını aşmadı. Yavaşlık CI'da da var; önceki CI koşularıyla süre
     karşılaştırması yapılmadı. T273 açık.
   - Gözlem (2026-12-09, CI #200, `97636af`): `cron.test.ts` 20/20 geçti; dosya toplamı 24.192 ms.
+    Yavaşlık sürüyor. T273 açık.
+  - Gözlem (2026-12-09, CI #201, `51c3140`): `cron.test.ts` 20/20 geçti; dosya toplamı 21.777 ms.
     Yavaşlık sürüyor. T273 açık.
   - Bağlı: T207 (aynı sınıf: yerel 30 sn sınırı), T240.
   - Doğrula: yavaş koşuda kiracı başına süre ölçülür; test yalnız kendi kiracılarını dolaşacak

@@ -7,11 +7,11 @@ kararlar → `DECISIONS.md`, model → `PROJECT_BRAIN.md`.
 **Tarih:** 2026-12-09 · **Depo:** `KeremGerede/stok` (eski adres `asadexa/stok` GitHub'da
 yönlendiriliyor) · **Çalışma branch'i:** `development` · **Kararlı dal:** `main` (varsayılan dal).
 `origin/main` = `94e0f3d` (PR #25 merge commit'i, 2026-11-28 23:46 UTC). `origin/development` =
-`97636af`; `97636af` itibarıyla `main`'in 31 commit önünde, 0 geride (T259, T260, T262 Aşama 1–2,
-T258, T263, T211, T266, T255, T229, T226, T268, T127 Dilim 1–3, T245 Dilim 1–3 ve belge
-commit'leri; bu sayıya sonraki belge commit'leri dahil değil). CI #200 (çalışma `48159712014`,
-`97636af`; kod içeren son commit `42519d0`, CI #199) ilk denemede yeşil, üç iş: 1.794/1.794 test, tam E2E 100/100, lint 330 dosya 0 hata,
-üretim denetimi 2 orta, genel denetim 3 orta, yüksek/kritik 0. `main` PR'ı açılmadı (2026-12-08 `git fetch` ile doğrulandı). PR CI #163 (`83d566f`) ve `main` CI #164 (`94e0f3d`) yeşil, üç iş.
+`51c3140`; `51c3140` itibarıyla `main`'in 32 commit önünde, 0 geride (T259, T260, T262 Aşama 1–2,
+T258, T263, T211, T266, T255, T229, T226, T268, T127 Dilim 1–3, T245 Dilim 1–3, T271 ve belge
+commit'leri; bu sayıya sonraki belge commit'leri dahil değil). CI #201 (çalışma `48183908410`,
+`51c3140`) ilk denemede yeşil, üç iş: 1.824/1.824 test, tam E2E 107/107, lint 332 dosya 0 hata,
+üretim denetimi 2 orta, genel denetim 3 orta, yüksek/kritik 0. `main` PR'ı açılmadı (2026-12-09 `git fetch` ile doğrulandı). PR CI #163 (`83d566f`) ve `main` CI #164 (`94e0f3d`) yeşil, üç iş.
 PR #25'in kapsamı: T249 Dilim 1–4, T204, T224 (fiyat geçmişi altyapısı ve kontrollü fiyat
 güncellemesi; geçmiş ekranı yok, T255), `PRD-26` Dilim 0–4 (Mal Kabul, Envanteri Güncelle, tek
 "Dosyadan aktar" ekranı), T256 ve T257; migration 0017–0019. Kod içeren son commit `ac6cfeb`:
@@ -181,14 +181,18 @@ tam E2E 100/100, T245 core 32/32 ve E2E 4/4; T207 geçti (7,7 sn), T266 testi ge
 **Aktif iş (2026-12-09):** T271 depo transferi ve depoya atamanın geri alınması, Dilim 1–3
 (`DAT-33` T271 eki): yönetici transferi ya da atamayı Hareketler ekranında iki satırdan birinden
 geri alıyor; iki ters satır tek transaction'da yazılıyor, toplam stok değişmiyor; tek bacağı geri
-alan işlemi veritabanı COMMIT anında reddediyor. Yerelde uygulandı, **commit yok**, CI koşmadı.
-Migration 0023 (`movements_transfer_reversal_pair`) yalnız izole test veritabanlarında; yerel demo
-(`stok`, 23/24) ve canlı veritabanına uygulanmadı. Yerel kanıt: `transfer-reversal.test.ts` 32/32,
-`dogrula` 18/18 ve sayım işaretçisi için 3/3, T271 E2E 7/7. Sayım onayı düzeltmesinden önceki tam
-koşu: taze izole veritabanında tam E2E 106/106; birim `shared` 113/113, `db` 327/327, `web`
-222/222, `core` 1.155/1.158 (üç kırmızı bilinen sorun: T207 bir, T122 iki; `TZ=UTC` ile T122
-testleri yeşil). Düzeltmeden sonra yalnız hedef testler koşuldu. Manuel kabul bekliyor, T271 açık; kanıt ve sınırlar TODOS
-T271'de. Manuel kabul öncesindeki son özellik.
+alan işlemi veritabanı COMMIT anında reddediyor. Sonraki sayım onayı kullanıcının gördüğü sayım
+satırlarının kimliğine bağlı. `development`'ta `51c3140`. Migration 0023
+(`movements_transfer_reversal_pair`) CI'da ve izole test veritabanlarında uygulandı; yerel demo
+(`stok`, 23/24) ve canlı veritabanına uygulanmadı. CI #201 (çalışma `48183908410`) ilk denemede üç
+işte yeşil: 1.824/1.824 test, tam E2E 107/107, T271 core 32/32 (sayım işaretçisi testleri dahil) ve
+E2E 7/7 (yeniden onay testi dahil), T127 core 47/47 ve E2E 7/7, T245 core 32/32 ve E2E 4/4, lint
+332 dosya 0 hata, typecheck, derleme ve drift temiz. Yerelde `dogrula` 21/21 (18 + sayım işaretçisi
+3). T207 (`invariant`, 6,9 sn) ve T122 (`cron.test.ts` kasa açığı testleri; CI UTC'de koşuyor)
+CI'da geçti. T266 ve T273 gözlemi sürüyor (TODOS). Manuel kabul bekliyor, T271 açık; kanıt ve
+sınırlar TODOS T271'de.
+**Planlanan özellik geliştirmeleri tamamlandı (2026-12-09):** T271 manuel kabul öncesindeki son
+özellikti. Ertelenen kapsam değişmedi: T176, T175, T155, T200, T201.
 **Güvenlik (2026-12-08):** T268 kapandı: `unzipper` Zip Slip açığı (GHSA-2756-j7rr-9464, high;
 `exceljs` üzerinden) `exceljs>unzipper` 0.12.5 override ve derleme için `@aws-sdk/client-s3` yer
 tutucusuyla giderildi (`20c502e`; gerekçe ve kaldırma koşulu `SEC-15`). CI #193'te güvenlik kapısı
@@ -416,7 +420,7 @@ bekleyen yok. Çok depo ve Envanteri Güncelle (F-15) manuel kabul testinde kabu
 - **Sağlık alarmı**: bir kez FAILED olan iş kalıcı, alarm her saat tekrar eder (T126).
 - **Düzeltme / ters hareket**: tek satırlı hareket ve tekil sayım geri alınıyor (T127 Dilim 1–3,
   `058f904`, CI #197 yeşil, manuel kabul bekliyor); depo transferi ve depoya atamanın geri alınması
-  yerelde uygulandı, commit yok (T271).
+  T271 ile geldi (`51c3140`, CI #201 yeşil, manuel kabul bekliyor; migration 0023 demo ve canlıda yok).
 - **İçe aktarma**: T171 (20.000 satır, 100 MB, ilerleme, iptal) manuel kabul testinde geçti
   (kullanıcı bildirimi, 2026-11-03, yerel `stok_uat`): 2.000 satırda iptal ve yeniden yükleme
   mükerrer devirsiz tamamlandı; 20.000 devirli satır ~25 dk, hatasız (çekirdekte ölçüm ~23 dk).
@@ -489,6 +493,7 @@ bekleyen yok. Çok depo ve Envanteri Güncelle (F-15) manuel kabul testinde kabu
 | T124 | Supabase SECURITY DEFINER yetkileri — deploy öncesi doğrulama |
 | T126 | Kalıcı FAILED işler / alarm tekrarı |
 | T127 | Düzeltme (ters hareket) akışı: Dilim 1–3 tamamlandı (`058f904`, CI #197 yeşil); manuel kabul bekliyor |
+| T271 | Transfer ve depoya atamanın geri alınması (`51c3140`, CI #201 yeşil); migration 0023 demo ve canlıda yok; manuel kabul bekliyor |
 | T129 | Harici izleme (geri yükleme tatbikatı 2026-11-25'te geçti, kullanıcı doğrulaması) |
 | T167 | Telefon pilotunun tüneli bütün uygulamayı internete açıyor |
 
@@ -557,9 +562,10 @@ geçici kapsayıcıda izole inceleme, yalnız tanınan kümede silme. Geliştirm
 
 ## Sıradaki workstream
 
-**Sıradaki aşama (2026-12-07):** toplu manuel kabul testleri, 20/20 migration'daki yerel demo
-veritabanında. Kapsam: üstteki aktif iş satırlarında ve aşağıdaki "Manuel kabul eksikleri"
-satırında kabul bekleyen görevler. Henüz başlamadı.
+**Yeni ana aşama (2026-12-09):** planlanan özellik geliştirmeleri tamamlandı. Sıradaki adım: yerel
+demo veritabanına migration 0023 (bugün 23/24), ardından toplu manuel kabul testleri. Kapsam: üstteki
+aktif iş satırlarında (T259, T260, T262, T258, T263, T211, T255, T229, T226, T127, T245, T271) ve aşağıdaki
+"Manuel kabul eksikleri" satırında kabul bekleyen görevler. Henüz başlamadı.
 
 **Faz 0.3 `master` → `main` geçişi (`OPS-13`)**: kapanış PR'ı #17 birleşti (2026-11-03); sonraki
 sürümler PR #18–#20, #22 ve #25 ile `main`'e geçti (`main` = `94e0f3d`; `development` önde, üstteki
