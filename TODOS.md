@@ -7,7 +7,7 @@ Gerçek iş listesi. **Güncel durum burada değil** (→ `CURRENT_STATE.md`),
 **Kurallar**
 
 - ID `T<n>`. Arşivdeki görevler numaralarını korur. Yeni görev en büyük
-  numaradan devam eder — **sıradaki boş numara: T274**. Numara yeniden
+  numaradan devam eder — **sıradaki boş numara: T283**. Numara yeniden
   kullanılmaz.
 - Biçim: `- [ ] **T<n> (P0–P3)** - <alan> - **Başlık**`. Altında kısa
   **Neden / Kanıt / Bağlı / Doğrula / Kaynak** satırları.
@@ -381,6 +381,10 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - Kanıt: `packages/core/src/health.ts:129-140`, `cron.ts:426`, `jobs.ts` (onay yok).
 
 - [ ] **T127 (P1)** - defter - **Düzeltme / ters hareket akışı yok**
+  - Manuel kabul (2026-12-11, kullanıcı bildirimi ve ekran görüntüleri; `stok_test_manual`,
+    `127.0.0.1:3100`): geçti. Stok girişi 29 → 39 → 29, stok çıkışı 29 → 24 → 29; özgün hareketler
+    korundu, ters hareketler oluştu. Geliştirme, CI ve temel manuel kabul tamamlandı; görev açık,
+    nihai kapanış yayın öncesi doğrulamada (kullanıcı kararı 2026-12-12).
   - Neden: `DAT-10` ve ADR-001 "düzeltme ters hareketle yapılır" diyor; ama
     `reverses_id` hiçbir kod yolunda yazılmıyor ve sayım düzeltme sebepleri elle
     seçilemiyor. Yanlış giriş, bağlantısız bir OTHER_IN/OUT ile düzeltiliyor;
@@ -480,6 +484,12 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
 ## P2
 
 - [ ] **T271 (P2)** - core - **Depo transferi ve depoya atama geri alınamıyor (T127 Dilim 4)**
+  - Manuel kabul (2026-12-11, kullanıcı bildirimi ve ekran görüntüleri; `stok_test_manual`,
+    `127.0.0.1:3100`): geçti. DEM-0038'de toplam 114 adet korundu: Ana Depo 100 / ikinci depo 14
+    iken 30 adet transfer → 70/44; transfer geri alınınca 100/14; 100 adetlik atama geri alınınca
+    Ana Depo 0, ikinci depo 14, atanmamış 100. Migration 0023 canlıda yok. Geliştirme, CI ve temel
+    manuel kabul tamamlandı; görev açık, nihai kapanış yayın öncesi doğrulamada (kullanıcı kararı
+    2026-12-12).
   - Neden: `reverseMovement` tek satırlı hareketi geri alıyor. Transfer iki bacaklı
     (`transfer_id`, `DAT-27`): tek bacağın tersi toplamı değiştirir, iki bacağın tersi tek
     transaction ve iki depo kovasında yeterlilik ister. Yanlış depoya yapılan transfer bugün ancak
@@ -493,7 +503,7 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - Kaynak: T127 BUILD (2026-12-08), kullanıcı kararı: transfer ve atama Dilim 4'e ayrıldı.
   - Durum (2026-12-09): Dilim 1–3 uygulandı (kurallar `DAT-33` T271 eki; kullanıcı kararları
     K1–K5). `development`'ta `51c3140`, CI #201 yeşil; manuel kabul bekliyor, T271 açık. Migration
-    0023 CI'da ve izole test veritabanlarında uygulandı; yerel demo (`stok`, 23/24) ve canlı
+    0023 CI'da, izole test veritabanlarında ve yerel demoda (`stok`, 24/24) uygulandı; canlı
     veritabanına uygulanmadı.
     - Düzeltme: yukarıdaki "Bağlı" satırındaki tahmin tutmadı. CHECK `movements_reversal_ck`
       değişmedi; yalnız tetikleyici fonksiyonu değişti ve bir tetikleyici eklendi. Yeni sütun,
@@ -555,7 +565,15 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
       hedef depodan gelir. Farkı sıfır olan sayım uyarıda görünmez (T155). Aynı anahtar transferin
       öbür bacağından gelirse aynı işlem sayılır. İki bacağı uyuşmayan transferde önizleme
       "geri alınamaz" hatası verir.
-    - Kalan: manuel kabul; yerel demo ve canlı veritabanına migration 0023.
+    - Belge commit'i ve CI (2026-12-09): `2df867e` push edildi; `main`'in 33 commit önünde, 0
+      geride. CI #202 (çalışma `48315195496`) ilk denemede üç işte yeşil: birim 1.824/1.824, tam
+      E2E 107/107, yüksek/kritik denetim bulgusu 0.
+    - Yerel demo migration 0023 (2026-12-09): `pnpm migrate` ile hatasız, 23 → 24/24. Kalıcı yedek
+      `C:\stok-yedek\stok-20261209-140424Z.dump` izole kopyaya geri yüklenerek doğrulandı. Veri
+      özetleri değişmedi; fark yalnız 0023 nesneleri. İzole `stok_test_core`'da T271 ve T127 core
+      79/79; salt okunur duman testi 22/22. Demoda depo yok: transfer ve atama senaryoları yalnız
+      izole ortamda sınandı. Ayrıntı ve kanıt: CURRENT_STATE "Yerel demo veritabanı".
+    - Kalan: manuel kabul; canlı veritabanına migration 0023.
       `docs/TEKNIK_SARTNAME.md` kaydı toplu manuel kabul sonrasına bırakıldı.
   - Sıra (kullanıcı kararı 2026-12-08): manuel kabul öncesindeki son özellik; başlanmadı.
 
@@ -817,6 +835,11 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     0016 öncesi web imajı panel/hareketler/Excel'de hata veriyor (runbook L.3 geri dönüş sınırı).
   - Kalan (açık tutma gerekçesi): manuel kabul testi (K1–K10, izole `stok_test_e2e_t223`);
     kullanıcı kararıyla ertelendi, T233'le birlikte yapılacak (2026-11-05).
+  - Manuel kabul, kısmi (2026-12-11, kullanıcı bildirimi ve ekran görüntüleri; `stok_test_manual`,
+    `127.0.0.1:3100`, Demir Hırdavat, T271 senaryosu içinde): DEM-0038'in 100 adet atanmamış
+    stoğu arayüzden Ana Depo'ya atandı; sonra atama geri alındı (T271) ve 100 adet atanmamışa döndü.
+    Toplam 114 adet korundu. Doğrulanmayanlar: K1–K10'un geri kalanı (ör. kısmi atama, atanmamışı
+    aşan atama reddi, yetki ve çalışan davranışı) ayrı ayrı elle sınanmadı. Görev açık.
   - Kaynak: depo bazlı envanter PLAN'ı (S2), 2026-10-27.
 - [ ] **T233 (P2)** - core - **Depolar arası stok transferi yok**
   - Neden: malı bir depodan ötekine tek işlemde taşımanın yolu yok. Bugün iki ayrı hareket
@@ -838,6 +861,11 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     korumada kırmızı; e2e `t233-depo-transferi.spec.ts` (izole `stok_test_e2e_t233`, tüm paket 45/45).
   - Kalan (açık tutma gerekçesi): manuel kabul testi; kullanıcı kararıyla ertelendi, T223'le
     birlikte yapılacak.
+  - Manuel kabul, kısmi (2026-12-11, kullanıcı bildirimi ve ekran görüntüleri; `stok_test_manual`,
+    `127.0.0.1:3100`, Demir Hırdavat, T271 senaryosu içinde): DEM-0038'de Ana Depo 100 / ikinci
+    depo 14 iken 30 adet transfer edildi; dağılım 70/44 oldu, toplam 114 aynı kaldı. Transfer
+    sonra geri alındı (T271). Doğrulanmayanlar: kaynak depo yetersizken ret, aynı kaynak-hedef
+    reddi, yetki ve çalışan davranışı, transfer notu elle sınanmadı. Görev açık.
   - Kaynak: Faz 0 durum analizi ve kullanıcı testi, 2026-10-31.
 - [ ] **T239 (P3)** - core - **Eksi atanmamış stok depoya atanamıyor ve düzeltilemiyor**
   - Neden: eski, eksiye izin verilmiş bir çıkış (`allowNegative`) depolu işletmede atanmamış kovayı
@@ -1094,6 +1122,11 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - Bağlı: `PRC-16`, `DAT-29`, `PRD-26`, ADR-009, F-16, F-02, F-15, F-04.
   - Kaynak: depo bazlı envanter PLAN'ı §3.6, 2026-10-27; fiyat güncelleme PLAN'ı, 2026-11-27.
 - [ ] **T255 (P3)** - web - **Ürün sayfasında fiyat geçmişi ekranı (T224'ün ertelenen Dilim 5'i, `PRC-16` K4-A)**
+  - Manuel kabul (2026-12-11, kullanıcı bildirimi ve ekran görüntüleri; `stok_test_manual`,
+    `127.0.0.1:3100`): geçti. Elle ve Excel kaynaklı alış/satış fiyatı değişiklikleri, eski/yeni
+    fiyatlar ve yüzde değişimler doğrulandı. Çalışan fiyat geçmişini görmüyor. Ayrı gösterim
+    önerisi T281 (MK-010). Geliştirme, CI ve temel manuel kabul tamamlandı; görev açık, nihai
+    kapanış yayın öncesi doğrulamada (kullanıcı kararı 2026-12-12).
   - Neden: fiyat geçmişi yazılıyor (`DAT-29`; form, Mal Kabul, Envanteri Güncelle) ama ekranda
     görünmüyor; yönetici kimin, ne zaman, neyi neye değiştirdiğini göremiyor.
   - Kapsam: ürün sayfasında yalnız yöneticiye son değişiklikler (alan, eski → yeni, kaynak,
@@ -1174,6 +1207,10 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
       toplamı ve birimi (ör. "34,5 kg"), "adet" yazmıyor; öteki birimler alt satırda.
   - Kaynak: kullanıcı isteği, 2026-11-28 (Jira bağlayıcısı bu oturumda yok; durum yalnız burada).
 - [ ] **T257 (P2)** - web - **Tek butonla veri temizleme**
+  - Manuel kabul bulgusu MK-006 (2026-12-11, kullanıcı; Jira kaydını kullanıcı açtı): "Tüm
+    Verileri Temizle" işleminin güvenlik ve onay mekanizmaları incelenecek. **T257'nin manuel
+    kabulü tamamlanmadı:** bu turda yalnız seçeneğin çalışan hesabında görünmediği doğrulandı;
+    temizlik işlemi çalıştırılmadı. Kapsam ve öncelik kullanıcı kararı bekliyor.
   - Neden: kullanıcı isteği; T256'dan sonraki iş (2026-11-28).
   - Kapsam (kullanıcı kararı 2026-11-28): K1-A fiziksel silme (INV-2/DAT-10'un tek istisnası,
     `DAT-30`, ADR-010), K2 tedarikçiler kalır ve eşleşmeler çözülür, K3 `tenant_resets` kaydı, K4
@@ -1216,6 +1253,10 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     Manuel kabul ertelendi (kullanıcı kararı 2026-11-29); görev açık.
   - Kaynak: kullanıcı isteği, 2026-11-28.
 - [ ] **T258 (P3)** - web - **Enter gerektirmeyen ürün arama (yazarken sonuç)**
+  - Manuel kabul (2026-12-11, kullanıcı bildirimi ve ekran görüntüleri; `stok_test_manual`,
+    `127.0.0.1:3100`): geçti. Yazarken arama, kısmi stok kodu ve büyük/küçük harf uyumu
+    doğrulandı. Geliştirme, CI ve temel manuel kabul tamamlandı; görev açık, nihai kapanış yayın
+    öncesi doğrulamada (kullanıcı kararı 2026-12-12).
   - Neden: arama bugün Enter ya da düğmeyle çalışıyor.
   - Kapsam (kullanıcı kararı 2026-12-04, PLAN onayı): yalnız `/stok`; 300 ms bekleme, en az
     karakter sınırı yok; `router.replace` + `scroll: false`; adres formun o anki değerlerinden
@@ -1464,6 +1505,12 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     penceresi, mobil, çalışan görünümü. Manuel kabul ertelendi (kullanıcı kararı 2026-12-03).
   - Kaynak: kullanıcı isteği, 2026-12-03.
 - [ ] **T263 (P2)** - web - **Kayıt sürerken sayfa yenilenir ya da terk edilirse aynı stok hareketi ikinci kez yazılabilir**
+  - Manuel kabul (2026-12-11, kullanıcı bildirimi ve ekran görüntüleri; `stok_test_manual`,
+    `127.0.0.1:3100`): temel senaryo geçti. Hızlı çift tıklamada stok 30 → 40, mükerrer kayıt yok;
+    sonraki işlem 40 → 45. Kayıt sürerken ayrılma uyarısı elle üretilemedi; bu senaryo için kanıt
+    yalnız E2E (`t263` testleri). Kalan mükerrer hareket riskleri T264'te, T264 açık kalır.
+    Geliştirme, CI ve temel manuel kabul tamamlandı; görev açık, nihai kapanış yayın öncesi
+    doğrulamada (kullanıcı kararı 2026-12-12).
   - Durum (2026-12-06): `eb26072` `development`'a push edildi; CI #178 yeşil (çalışma
     `47652775114`; üç iş, 1.634/1.634 birim testi, lint 305 dosya 0 hata, drizzle "No schema
     changes", tek tam koşuda E2E 76/76, T263 testleri 5/5). Yerelde görülen T206 (lint `~/`),
@@ -1787,6 +1834,10 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     bilinçli yerel ağ erişimi + HTTPS).
   - Kaynak: WS-1 Engineering Review A-3, 2026-10-13.
 - [ ] **T211 (P2)** - core - **Stok listesi araması ürün barkodunu kapsamıyor; yalnız ad ve SKU**
+  - Manuel kabul (2026-12-11, kullanıcı bildirimi ve ekran görüntüleri; `stok_test_manual`,
+    `127.0.0.1:3100`): geçti. `989979` barkoduyla ürün bulundu; kısmi barkod `9899` sonuç döndürmedi
+    (beklenen: tam eşleşme). Geliştirme, CI ve temel manuel kabul tamamlandı; görev açık, nihai
+    kapanış yayın öncesi doğrulamada (kullanıcı kararı 2026-12-12).
   - Neden: `/stok`'ta barkodu (ör. `86910000150`) yazıp Filtrele'ye basan kullanıcı "ürün
     bulunamadı" görüyor; aynı ürün SKU ile (`YIL-0016`) bulunuyor. Etiketten ya da okuyucuyla
     barkod girerek stok arayan kişi ürünün kayıtlı olmadığını sanar, mükerrer ürün açabilir.
@@ -1901,6 +1952,79 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
 
 ## P3
 
+**Manuel kabul bulguları (2026-12-11):** T274–T282 kullanıcının `stok_test_manual` ortamındaki
+manuel kabul turunda bulduğu iyileştirmeler (MK-001…MK-011; MK-002 → T270, MK-006 → T257). Jira
+kayıtlarını kullanıcı açtı; numaraları burada yok. Öncelikler ve yayın kapsamı kullanıcı kararı
+bekliyor: aşağıdaki P3 geçici sınıftır (MK-010 için kullanıcı "düşük öncelik" dedi). MK-009'un
+yaklaşımı onaylı; teknik plan ve BUILD onayı yok.
+
+- [ ] **T274 (P3)** - web - **İşletme ve kullanıcı kimliği arayüzde görünmüyor (MK-001)**
+  - Neden: panel kimin hangi işletmede oturum açtığını göstermiyor; üst şeritte yalnız rol etiketi
+    (Yönetici/Çalışan) var. Birden çok işletme ya da hesapla çalışan kişi yanlış hesapta işlem
+    yaptığını fark etmeyebilir.
+  - Kanıt: manuel kabul (2026-12-11, kullanıcı). Ortam hazırlığında giriş denemesi de panel
+    metninde işletme adını bulamadı (2026-12-09).
+  - Doğrula: her panel sayfasında işletme adı ve kullanıcı adı/e-postası görünüyor.
+  - Kaynak: MK-001, manuel kabul 2026-12-11.
+
+- [ ] **T275 (P3)** - web - **Kullanıcılar ekranı sadeleştirilmeli (MK-003)**
+  - Neden: kullanıcı ekranı karmaşık buldu. Hangi öğelerin sadeleşeceği belirlenmedi.
+  - Bağlı: T270 (Kullanıcılar sayfasında tekrarlanan başlık).
+  - Doğrula: kapsam kullanıcıyla netleşince tanımlanacak.
+  - Kaynak: MK-003, manuel kabul 2026-12-11.
+
+- [ ] **T276 (P3)** - web - **Panelde son hareketlerin tarihi görünmüyor (MK-004)**
+  - Neden: paneldeki son hareketler listesinde hareketin ne zaman yapıldığı okunamıyor.
+  - Bağlı: T215 (ürün sayfasında son fiyat değişiminin tarihi; benzer eksik, farklı ekran).
+  - Doğrula: panelde her son hareket satırında tarih (ve gerekirse saat) var.
+  - Kaynak: MK-004, manuel kabul 2026-12-11.
+
+- [ ] **T277 (P3)** - web - **Kategorisiz ürünlerin kategori sayısına dahil edilmesi (MK-005)**
+  - Neden: kategori sayısının kategorisiz ürünleri nasıl ele aldığı kullanıcıya yanıltıcı geldi.
+    Doğru davranış değerlendirilecek; hata olduğu kanıtlanmadı.
+  - Doğrula: karar sonrası sayım kuralı ve ekrandaki metin uyumlu.
+  - Kaynak: MK-005, manuel kabul 2026-12-11.
+
+- [ ] **T278 (P3)** - import - **Excel aktarımında zorunlu alanlar Mal Kabul ve Envanteri Güncelle'ye göre değerlendirilmeli (MK-007)**
+  - Neden: iki senaryonun ihtiyacı farklı; aynı zorunlu alanlar her ikisine uymayabilir. Mevcut
+    ürünlerin stok kodu ya da barkod üzerinden güncellenebilmesi tartışılacak.
+  - Bağlı: T229, `DAT-28` (aktarımda boş hücre ve okunmayan sütun kuralları).
+  - Doğrula: karar sonrası her senaryonun zorunlu alanları belgelenmiş ve testli.
+  - Kaynak: MK-007, manuel kabul 2026-12-11.
+
+- [ ] **T279 (P3)** - import - **Malzeme İsmi ile Malzeme Açıklaması ayrımı; ürün adı için açık eşleştirme (MK-008)**
+  - Neden: sütun eşleştirmede ürün adını ifade eden açık bir seçenek yok; "Malzeme İsmi" ile
+    "Malzeme Açıklaması" karışıyor.
+  - Sınır: veri modeli incelenmeden yeni alan ya da migration kararı verilmez.
+  - Bağlı: T229 (elle sütun eşleştirme).
+  - Doğrula: eşleştirmede ürün adı seçeneği açık; mevcut alanlarla çakışma yok.
+  - Kaynak: MK-008, manuel kabul 2026-12-11.
+
+- [ ] **T280 (P3)** - import - **Fiyat onayları önizleme ekranında toplanmalı (MK-009)**
+  - Neden: fiyatla ilgili onaylar ilk ekranla önizleme arasında dağınık.
+  - Onaylı yaklaşım (kullanıcı, 2026-12-11): ilk ekran yalnız sütun eşleştirmeye ayrılır; fiyat
+    onayları önizlemede toplanır. Birim fiyat doğrulaması ve yanlış aktarım korumaları korunur.
+    Mevcut ürünlerin fiyat güncellemesi varsayılan olarak kapalı kalır. Son fiyat güncelleme onay
+    penceresi kesinlikle korunur. İlk ekrandaki onayın ikinci ekranı otomatik işaretlemesi
+    tercih edilmiyor.
+  - Durum: teknik plan ve BUILD onayı yok.
+  - Bağlı: T229, `PRC-15`, `PRC-16`, T241.
+  - Doğrula: önizlemede tek onay bölümü; korumalar ve son onay penceresi testlerde aynı.
+  - Kaynak: MK-009, manuel kabul 2026-12-11.
+
+- [ ] **T281 (P3)** - web - **Alış ve satış fiyatı geçmişi ayrı gösterilmeli (MK-010)**
+  - Neden: fiyat geçmişinde alış ve satış değişiklikleri aynı listede. Ayrı tablolar ya da süzgeç
+    değerlendirilecek. Kullanıcı önceliği: düşük.
+  - Bağlı: T255 (Fiyat Geçmişi sekmesi).
+  - Doğrula: alış ve satış geçmişi ayrı okunabiliyor; fiyat gizliliği (INV-10) değişmiyor.
+  - Kaynak: MK-010, manuel kabul 2026-12-11.
+
+- [ ] **T282 (P3)** - web - **Depo terimleri: "Depoyu aç" → "Depo oluştur", "Depo açıldı" → "Depo oluşturuldu" (MK-011)**
+  - Neden: "aç" fiili depoyu oluşturmak yerine görüntülemek gibi okunuyor.
+  - Bağlı: T226 (Depolar sayfası), T237 (depo uyarı metinleri).
+  - Doğrula: arayüz metinleri ve E2E seçicileri yeni terimlerle güncel.
+  - Kaynak: MK-011, manuel kabul 2026-12-11.
+
 - [x] **T254 (P3)** - core - **Envanter aktarımında claim ile apply arasında kira kaybı ya da iptal: geç kalan işleyici yine yazıyor**
   - Kapandı (2026-11-28, T224 sadeleştirme Dilim 0, kırmızı çizgi kullanıcı onayıyla; `0de4558`,
     CI #154 yeşil: 1.562/1.562 test, E2E 57/57): `createMovement`'a sunucuya özel `guard` seçeneği, stok satırı kilitlendikten hemen
@@ -1963,6 +2087,11 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - Kaynak: T244 BUILD, 2026-11-06.
 
 - [ ] **T245 (P3)** - core - **Ürün alanlarındaki değişikliklerin (kritik eşik dahil) kim/ne zaman kaydı yok**
+  - Manuel kabul (2026-12-11, kullanıcı bildirimi ve ekran görüntüleri; `stok_test_manual`,
+    `127.0.0.1:3100`): geçti. Ürün adı, kritik eşik, barkod ekleme ve Excel kaynaklı marka
+    değişikliği geçmişe yazıldı. Çalışan değişiklik geçmişini görmüyor. Geliştirme, CI ve temel
+    manuel kabul tamamlandı; görev açık, nihai kapanış yayın öncesi doğrulamada (kullanıcı kararı
+    2026-12-12).
   - Neden: şemada ürün değişiklik geçmişi (audit) tablosu yok. T244 ile çalışan da kritik eşiği
     değiştirebiliyor; eşiği kimin ne zaman değiştirdiği izlenemiyor. Yönetici düzenlemeleri de
     bugün kaydedilmiyor. Eşik stok defterini değiştirmez, yalnız uyarıyı etkiler; bu yüzden P3.
@@ -2064,6 +2193,12 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - Kaynak: T221/T234/T236/T237 BUILD kapıları, 2026-11-06.
 
 - [ ] **T226 (P3)** - core - **Depo arşivleme ve yeniden adlandırma yok; depoyu kimin açtığı izlenmiyor**
+  - Manuel kabul (2026-12-11, kullanıcı bildirimi ve ekran görüntüleri; `stok_test_manual`,
+    `127.0.0.1:3100`, Demir Hırdavat): geçti. Arayüzde depo oluşturma, yeniden adlandırma,
+    arşivleme, yeniden etkinleştirme, aynı ad koruması, stoklu depo ve son etkin depo arşivleme
+    korumaları doğrulandı. Çalışan Depolar sayfasına doğrudan adresle giremedi. Terim düzeltmesi
+    T282 (MK-011). Geliştirme, CI ve temel manuel kabul tamamlandı; görev açık, nihai kapanış
+    yayın öncesi doğrulamada (kullanıcı kararı 2026-12-12).
   - Neden: dosyadaki yanlış bir `Ambar` değeri kalıcı bir depo açar; Dilim 1–3'te depo silme,
     arşivleme ve yeniden adlandırma yok (`DAT-21`). Depo satırında açan kullanıcı tutulmuyor.
   - Bağlı: T218, T219. Kapsamlı depo yönetimi şimdilik ürün kapsamı dışında (`PRD-17`); açılmadan
@@ -2154,6 +2289,13 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     #195 yeşil. `main`'de ve canlıda yok. Yerel demo veritabanı 20/20 migration'da; 0020
     uygulanmadı (canlıya da uygulanmadı). Manuel kabul bekliyor, T226 açık.
 - [ ] **T229 (P3)** - import - **Envanter dosyasında manuel sütun eşleştirme**
+  - Manuel kabul (2026-12-11, kullanıcı bildirimi ve ekran görüntüleri; `stok_test_manual`,
+    `127.0.0.1:3100`): geçti. Standart dışı Excel başlıklarının elle eşleştirilmesi, miktar ve
+    fiyat onayları, Mal Kabul ve Envanteri Güncelle doğrulandı. Mal Kabul: stok 29 → 44, fiyatlar
+    210/370 TL. Envanteri Güncelle: stok 44 → 30, marka "Gıpta Test", fiyatlar korundu, −14 sayım
+    düzeltmesi oluştu. İyileştirme bulguları T278 (MK-007), T279 (MK-008), T280 (MK-009).
+    Geliştirme, CI ve temel manuel kabul tamamlandı; görev açık, nihai kapanış yayın öncesi
+    doğrulamada (kullanıcı kararı 2026-12-12).
   - Neden: ilk sürüm gerçek dosyanın başlıklarını otomatik tanıyor (S4); farklı başlıklı dosya
     kritik sütun eksik diye reddedilir.
   - Kapsam eki (2026-11-28, `PRD-26` Dilim 3 PLAN karar 3): Mal Kabul'de okunmayan "Miktar" /
@@ -2221,6 +2363,9 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - Kaynak: T127 BUILD (2026-12-08); kapsam dışı olduğu için refactor yapılmadı.
 
 - [ ] **T270 (P3)** - web - **Panel sayfalarında iki `h1` var: üst şerit başlığı ve sayfanın kendi başlığı**
+  - Manuel kabul bulgusu MK-002 (2026-12-11, kullanıcı; Jira kaydını kullanıcı açtı): tekrarlanan
+    sayfa başlıkları kaldırılmalı. Aynı sorun; ayrı görev açılmadı. Kapsam ve öncelik kullanıcı
+    kararı bekliyor.
   - Neden: üst şerit her panel sayfasında bir `h1` basıyor (`PageHeading`: menü etiketi, yoksa
     yedek metin ya da "Stok Takip"). Dokuz sayfa içerikte ikinci bir `h1` basıyor. Sayfa başına
     iki `h1`, ekran okuyucuda başlık hiyerarşisini belirsizleştirir (hangisi sayfanın başlığı).
