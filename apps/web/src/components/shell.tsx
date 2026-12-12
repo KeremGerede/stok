@@ -3,9 +3,11 @@ import type { AlertSummary } from '@stok/core'
 import Link from 'next/link'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
+import { Acilis } from '@/components/acilis'
 import { AlertBell } from '@/components/alert-bell'
 import { CommandPalette } from '@/components/command-palette'
 import { BottomNav, PageHeading, SidebarNav } from '@/components/panel-nav'
+import { GecisIcerik, GecisSaglayici } from '@/components/sayfa-gecisi'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { endSession } from '@/server/session'
 import { readTheme, writeTheme } from '@/server/theme'
@@ -94,34 +96,40 @@ export async function Shell({
   }
 
   return (
-    <div className="min-h-screen lg:flex">
-      {/* Klavye kullanıcısı her sayfada altı menü satırını geçmek zorunda
-          kalmasın. Odaklanana kadar görünmüyor, odaklanınca tam görünür. */}
-      <a
-        href="#icerik"
-        className="sr-only focus:not-sr-only focus:absolute focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-accent focus:px-4 focus:py-2 focus:text-accent-ink"
-      >
-        İçeriğe atla
-      </a>
+    // Geçiş bağlamı ray, alt çubuk ve içeriği birlikte sarıyor: tıklama
+    // raydan geliyor, çıkışı içerik oynatıyor (sayfa-gecisi.tsx).
+    <GecisSaglayici>
+      <div className="min-h-screen lg:flex lg:gap-4 lg:p-4">
+        {/* Klavye kullanıcısı her sayfada altı menü satırını geçmek zorunda
+            kalmasın. Odaklanana kadar görünmüyor, odaklanınca tam görünür. */}
+        <a
+          href="#icerik"
+          className="sr-only focus:not-sr-only focus:absolute focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-accent focus:px-4 focus:py-2 focus:text-accent-ink"
+        >
+          İçeriğe atla
+        </a>
 
-      {/* ── KENAR ÇUBUĞU (≥1024px) ─────────────────────────────── */}
-      {/*
-        `sticky top-0 h-screen`: çubuk BELGE değil EKRAN yüksekliğinde.
-        Olmasaydı 1.248 satırlık stok tablosunda çubuk da 12 bin piksel
-        uzar, "Çıkış yap" ve menü sayfanın en dibinde kalırdı — yani
-        kalıcı gezinmenin bütün anlamı kaybolurdu.
-        `overflow-y-auto`: menü ekrana sığmazsa çubuk KENDİ İÇİNDE
-        kayıyor, sayfayı kaydırmıyor.
-      */}
-      <aside className="hidden w-61 shrink-0 flex-col gap-6 overflow-y-auto border-r border-line bg-surface p-4 lg:sticky lg:top-0 lg:flex lg:h-screen">
-        <Link href="/panel" className="flex items-center gap-3 px-2 py-1">
-          <span
-            aria-hidden
-            className="grid size-9 shrink-0 place-items-center rounded-chip bg-accent text-accent-ink"
+        {/* ── KENAR RAYI (≥1024px) — v2 ──────────────────────────── */}
+        {/*
+          Videodaki koyu hap: 72 px, ekran yüksekliğinde, yapışkan.
+          `sticky ... h-[calc(100vh-2rem)]`: ray BELGE değil EKRAN
+          yüksekliğinde; 1.248 satırlık stok tablosunda "Çıkış yap" sayfanın
+          dibinde kalmasın.
+
+          `overflow` BİLEREK YOK: ipucu balonları rayın dışına taşıyor ve
+          `overflow-y-auto` yatayı da kırpardı, balonlar görünmezdi. Kısa
+          ekranda yer, ikonların küçülmesiyle açılıyor (panel-nav.tsx,
+          `max-height:820px`).
+        */}
+        <aside className="hidden w-[72px] shrink-0 flex-col items-center gap-4 rounded-full bg-rail py-4 shadow-[0_18px_40px_-12px_rgb(43_29_20/0.45)] lg:sticky lg:top-4 lg:flex lg:h-[calc(100vh-2rem)]">
+          <Link
+            href="/panel"
+            data-ray-logo
+            className="group relative grid size-11 shrink-0 place-items-center rounded-2xl bg-rail-active text-rail-active-ink"
           >
             <svg aria-hidden="true"
-              width="19"
-              height="19"
+              width="21"
+              height="21"
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
@@ -133,140 +141,165 @@ export async function Shell({
               <path d="M3.3 7 12 12l8.7-5" />
               <path d="M12 22V12" />
             </svg>
-          </span>
-          <span className="font-display text-lg font-semibold tracking-tight">
-            Stok<span className="text-accent">Takip</span>
-          </span>
-        </Link>
+            <span className="ray-ipucu pointer-events-none absolute left-full z-50 ml-4 rounded-full bg-rail px-3 py-1.5 font-display text-[13px] font-semibold whitespace-nowrap text-band-ink shadow-lg">
+              Stok<span className="text-band-accent">Takip</span>
+            </span>
+          </Link>
 
-        <SidebarNav role={role} />
-
-        {/*
-          Referans görselde burada kullanıcının baş harfleri ve fotoğrafı var.
-          `Actor` yalnızca `tenantId`, `userId` ve `role` taşıyor; isim yok.
-          Baş harf basmak için her sayfada fazladan bir kullanıcı sorgusu
-          gerekirdi. Rolün ilk iki harfini avatar diye göstermek ise sahte bir
-          kişiselleştirme olurdu ("YÖ"), o yüzden jenerik ikon duruyor.
-          İsim gerçekten isteniyorsa `Actor`'a eklenip token'da taşınmalı.
-        */}
-        <div className="mt-auto flex items-center gap-3 rounded-control border border-line p-2.5">
-          <span
-            aria-hidden
-            className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-soft text-accent-soft-ink"
-          >
-            <svg aria-hidden="true"
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
-              <circle cx="12" cy="7" r="4" />
-            </svg>
-          </span>
-          <span className="min-w-0 text-[13px] leading-tight">
-            <span className="block font-semibold">{roleLabel(role)}</span>
-            <form action={logout}>
-              <button type="submit" className="text-ink-3 underline hover:text-ink">
-                Çıkış yap
-              </button>
-            </form>
-          </span>
-        </div>
-      </aside>
-
-      <div className="flex min-w-0 flex-1 flex-col">
-        {/* ── ÜST ŞERİT ────────────────────────────────────────── */}
-        {/*
-          Üst şerit de yapışkan: arama kutusu Kural 05 gereği HER ZAMAN
-          görünür olmalı. Uzun bir tablonun ortasındayken barkod okutmak
-          için başa dönmek gerekseydi kural kağıt üstünde kalırdı.
-          `z-30` alt gezinme çubuğunun (z-40) altında: ikisi aynı anda
-          görünmüyor ama sıralama yine de belirli olsun.
-        */}
-        <header className="sticky top-0 z-30 flex flex-wrap items-center gap-3 border-b border-line bg-surface px-4 py-3 lg:h-17 lg:flex-nowrap lg:py-0">
-          <PageHeading role={role} fallback={title} />
+          <SidebarNav role={role} />
 
           {/*
-            ARAMA ÜST ŞERİTTE, HER SAYFADA (Kural 05).
-
-            `autoFocus` BİLEREK YOK. Kural 05 "sayfa açılınca odaklan" diyor
-            ama o kural barkod alanı için: Giriş/Çıkış ekranı kendi barkod
-            alanını odaklıyor. Genel aramayı her sayfada odaklamak o odağı
-            ÇALARDI ve okutulan barkod arama kutusuna düşerdi — kullanıcı da
-            bunu fark etmezdi. Ctrl+K paleti (T86) boşluğu kısayolla kapatacak.
+            Referans görselde burada kullanıcının fotoğrafı var. `Actor` isim
+            taşımıyor; rolün baş harflerini avatar yapmak sahte bir
+            kişiselleştirme olurdu ("YÖ"), o yüzden jenerik ikon ve rol adı.
           */}
-          <form
-            action="/stok"
-            method="get"
-            // <search> öğesi yeni ve tarayıcı desteği eşit değil;
-            // `<form role="search">` yaygın ve güvenilir kalıp.
-            role="search"
-            className="order-3 flex h-11 w-full items-center gap-2 rounded-control border border-line-control bg-surface px-3 focus-within:outline-3 focus-within:outline-focus lg:order-none lg:ml-auto lg:w-80"
-          >
-            <label htmlFor="genel-ara" className="sr-only">
-              Ürün, stok kodu veya barkod ara
-            </label>
-            <svg
-              aria-hidden
-              width="17"
-              height="17"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              className="shrink-0 text-ink-3"
-            >
-              <circle cx="11" cy="11" r="7" />
-              <path d="m20 20-3.5-3.5" />
-            </svg>
-            {/*
-              `outline-none` BURADA MEŞRU VE TEK İSTİSNA: odak halkası
-              kaybolmuyor, sarmalayıcıya taşınıyor (`focus-within:outline-3`
-              yukarıda). Alan kutunun tamamını kapladığı için halkayı alanın
-              kendisine koymak, kenarlığın bir piksel içine çizilmiş ikinci
-              bir çerçeve gibi görünürdü.
-            */}
-            <input
-              id="genel-ara"
-              name="ara"
-              type="search"
-              placeholder="Ürün, stok kodu veya barkod"
-              className="w-full bg-transparent text-sm outline-none placeholder:text-ink-3"
-            />
-            {/* Kısayol ipucu. `aria-hidden`: ekran okuyucu için gürültü,
-                klavye kullanıcısı zaten kısayolu deniyor. */}
-            <kbd
-              aria-hidden
-              className="hidden shrink-0 rounded-md border border-line px-1.5 py-0.5 font-mono text-[11px] text-ink-3 lg:block"
-            >
-              Ctrl K
-            </kbd>
-          </form>
-
-          <div className="ml-auto flex items-center gap-2 lg:ml-0">
-            <AlertBell summary={alerts} />
-            <ThemeToggle theme={theme} action={cycleTheme} />
+          <div className="mt-auto flex flex-col items-center gap-1">
+            <span className="group relative grid size-11 place-items-center rounded-full text-rail-ink">
+              <svg aria-hidden="true"
+                width="19"
+                height="19"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
+                <circle cx="12" cy="7" r="4" />
+              </svg>
+              <span className="ray-ipucu pointer-events-none absolute left-full z-50 ml-4 rounded-full bg-rail px-3 py-1.5 text-[13px] font-medium whitespace-nowrap text-band-ink shadow-lg">
+                {roleLabel(role)}
+              </span>
+            </span>
+            <form action={logout}>
+              <button
+                type="submit"
+                className="group relative grid size-11 place-items-center rounded-full text-rail-ink hover:bg-white/10"
+              >
+                <svg aria-hidden="true"
+                  width="19"
+                  height="19"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                  <path d="m16 17 5-5-5-5" />
+                  <path d="M21 12H9" />
+                </svg>
+                {/* Düğmenin adı bu metin: "Çıkış yap" (testler ve ekran okuyucu). */}
+                <span className="ray-ipucu pointer-events-none absolute left-full z-50 ml-4 rounded-full bg-rail px-3 py-1.5 text-[13px] font-medium whitespace-nowrap text-band-ink shadow-lg">
+                  Çıkış yap
+                </span>
+              </button>
+            </form>
           </div>
-        </header>
+        </aside>
 
-        {/* `pb-20` alt çubuğun altında kalan içeriği kurtarıyor: 64 px çubuk
-            + nefes payı. Masaüstünde çubuk yok, o yüzden `lg:pb-4`. */}
-        <main id="icerik" className="flex-1 p-4 pb-20 lg:pb-4">
-          {children}
-        </main>
+        <div className="flex min-w-0 flex-1 flex-col">
+          {/* ── ÜST ŞERİT ────────────────────────────────────────── */}
+          {/*
+            Üst şerit de yapışkan: arama kutusu Kural 05 gereği HER ZAMAN
+            görünür olmalı. Uzun bir tablonun ortasındayken barkod okutmak
+            için başa dönmek gerekseydi kural kağıt üstünde kalırdı.
+            `z-30` alt gezinme çubuğunun (z-40) altında.
+
+            v2: cam. Telefonda ekranın tepesine yapışık düz şerit, masaüstünde
+            raya hizalı yuvarlak cam kutu. Kaydırınca altından geçen kartlar
+            bulanık görünüyor; cam efektinin en çok fark edildiği yer burası.
+          */}
+          <header className="cam-yogun sticky top-0 z-30 flex flex-wrap items-center gap-3 rounded-none border-x-0 border-t-0 px-4 py-3 lg:top-4 lg:h-17 lg:flex-nowrap lg:rounded-card lg:border-x lg:border-t lg:py-0">
+            <PageHeading role={role} fallback={title} />
+
+            {/*
+              ARAMA ÜST ŞERİTTE, HER SAYFADA (Kural 05).
+
+              `autoFocus` BİLEREK YOK. Kural 05 "sayfa açılınca odaklan" diyor
+              ama o kural barkod alanı için: Giriş/Çıkış ekranı kendi barkod
+              alanını odaklıyor. Genel aramayı her sayfada odaklamak o odağı
+              ÇALARDI ve okutulan barkod arama kutusuna düşerdi — kullanıcı da
+              bunu fark etmezdi. Ctrl+K paleti (T86) boşluğu kısayolla kapatacak.
+            */}
+            <form
+              action="/stok"
+              method="get"
+              // <search> öğesi yeni ve tarayıcı desteği eşit değil;
+              // `<form role="search">` yaygın ve güvenilir kalıp.
+              role="search"
+              className="order-3 flex h-11 w-full items-center gap-2 rounded-control border border-line-control bg-surface px-3 focus-within:outline-3 focus-within:outline-focus lg:order-none lg:ml-auto lg:w-80"
+            >
+              <label htmlFor="genel-ara" className="sr-only">
+                Ürün, stok kodu veya barkod ara
+              </label>
+              <svg
+                aria-hidden
+                width="17"
+                height="17"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                className="shrink-0 text-ink-3"
+              >
+                <circle cx="11" cy="11" r="7" />
+                <path d="m20 20-3.5-3.5" />
+              </svg>
+              {/*
+                `outline-none` BURADA MEŞRU VE TEK İSTİSNA: odak halkası
+                kaybolmuyor, sarmalayıcıya taşınıyor (`focus-within:outline-3`
+                yukarıda). Alan kutunun tamamını kapladığı için halkayı alanın
+                kendisine koymak, kenarlığın bir piksel içine çizilmiş ikinci
+                bir çerçeve gibi görünürdü.
+              */}
+              <input
+                id="genel-ara"
+                name="ara"
+                type="search"
+                placeholder="Ürün, stok kodu veya barkod"
+                className="w-full bg-transparent text-sm outline-none placeholder:text-ink-3"
+              />
+              {/* Kısayol ipucu. `aria-hidden`: ekran okuyucu için gürültü,
+                  klavye kullanıcısı zaten kısayolu deniyor. */}
+              <kbd
+                aria-hidden
+                className="hidden shrink-0 rounded-md border border-line px-1.5 py-0.5 font-mono text-[11px] text-ink-3 lg:block"
+              >
+                Ctrl K
+              </kbd>
+            </form>
+
+            <div className="ml-auto flex items-center gap-2 lg:ml-0">
+              <AlertBell summary={alerts} />
+              <ThemeToggle theme={theme} action={cycleTheme} />
+            </div>
+          </header>
+
+          {/* `pb-24` alt çubuğun altında kalan içeriği kurtarıyor: 64 px yüzen
+              çubuk + 8 px boşluk + nefes payı. Masaüstünde çubuk yok. */}
+          <main id="icerik" className="flex-1 p-4 pb-24 lg:px-0 lg:pt-4 lg:pb-0">
+            <GecisIcerik>{children}</GecisIcerik>
+          </main>
+        </div>
+
+        <BottomNav role={role} />
+
+        {/* Ctrl+K paleti (T86). Kabuğun içinde çünkü her ekrandan açılmalı;
+            görünmez, yalnızca kısayolu dinliyor. */}
+        <CommandPalette canCreate={role === 'ADMIN'} />
+
+        {/* v2 açılış perdesi. SAYFADA DEĞİL KABUKTA: sayfa, giriş animasyonu
+            süresince `filter` taşıyan template sarmalayıcısının içinde ve
+            `filter` taşıyan ata `position: fixed` için yeni kapsayıcı blok
+            kuruyor; perde ekranı değil yalnız içerik alanını örtüyordu, ray
+            ve üst şerit açıkta kalıyordu. Kabukta ayrıca veri yüklenirken
+            iskeleti de örtüyor. */}
+        <Acilis />
       </div>
-
-      <BottomNav role={role} />
-
-      {/* Ctrl+K paleti (T86). Kabuğun içinde çünkü her ekrandan açılmalı;
-          görünmez, yalnızca kısayolu dinliyor. */}
-      <CommandPalette canCreate={role === 'ADMIN'} />
-    </div>
+    </GecisSaglayici>
   )
 }

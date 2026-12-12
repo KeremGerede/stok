@@ -1,0 +1,122 @@
+/*
+ * Stok Takip v2 — "Kraft" tasarım belirteçleri (taslak, henüz bağlanmadı)
+ *
+ * Yerleşim, cam efekti ve hareket dili referans videodan
+ * (design/v2/referans/) ölçüldü; RENKLER videodan değil. Video
+ * mint–şeftali bir panel gösteriyor. Depo için karton, kraft kağıt ve
+ * ahşap palet çağrışımı daha doğru: koyu espresso iskelet, krem/beyaz
+ * cam kartlar, karamel vurgu. Videodaki "rol → ton" eşlemesi korundu
+ * (koyu kenar çubuğu, koyu üst bant, açık cam kart, sıcak vurgu düğmesi),
+ * yalnızca tonlar değişti; böylece hiyerarşi aynı kalıyor.
+ *
+ * Kontrast değerleri WCAG 2.1 formülüyle hesaplandı, metin rolleri
+ * #FBF7F1 kart zemini üzerinde AA (≥4.5) geçiyor. Soluk metin ilk
+ * önerilen #8C7766'da 3.98 ile kalıyordu, #7A6555'e koyulaştırıldı (5.15).
+ */
+
+:root {
+  /* ── Espresso: iskelet (kenar çubuğu, üst bant, açılış ekranı) ── */
+  --espresso-950: #1f150e; /* açılış zemini */
+  --espresso-900: #2b1d14; /* kenar çubuğu, koyu bant, birincil metin */
+  --espresso-800: #3d2a1e; /* koyu bant üstündeki kabarık öğe */
+  --espresso-700: #5c4030;
+
+  /* ── Karamel: marka vurgusu ── */
+  --karamel-700: #7e4f27;
+  --karamel-600: #9c6332; /* dolu düğme (beyaz metin 4.95), vurgulu metin (4.64) */
+  --karamel-400: #d9a46e; /* açık düğme (espresso metin 7.36), grafik çubuğu */
+  --karamel-300: #e2b07a; /* koyu bant üstünde italik vurgu kelimesi (8.32) */
+  --karamel-200: #e9c9a0; /* aktif menü dairesi (videodaki mint dairenin yerine) */
+  --karamel-100: #f3e3cc;
+
+  /* ── Krem ve beyaz: yüzeyler ── */
+  --krem-50: #fbf7f1;  /* kart zemini (opak karşılığı) */
+  --krem-100: #f7f1e8;
+  --krem-200: #f3ebdf; /* iç karo (videodaki gri karo) */
+  --krem-300: #e8dccb; /* ayırıcı, boş ilerleme izi */
+
+  /* ── Metin ── */
+  --metin: #2b1d14;          /* 15.27 */
+  --metin-ikincil: #6b5646;  /* 6.46 */
+  --metin-soluk: #7a6555;    /* 5.15 */
+  --metin-koyu-zemin: #f6eee3;       /* koyu bant üstü, 14.17 */
+  --metin-koyu-zemin-ikincil: #d9c7b2; /* kenar çubuğu ikonu, 9.90 */
+
+  /* ── Stok durumu: renk + ikon + metin birlikte kullanılır ──
+     Kahverengi paletin içinde kaybolmasınlar diye ton olarak
+     ayrıştırıldılar: yeşil/hardal/tuğla/arduvaz. Karamel vurguyla
+     karışabilecek tek ton "düşük" — bu yüzden turuncuya değil hardala
+     çekildi. */
+  --durum-yeterli: #3f6b45;       --durum-yeterli-zemin: #dce8d6;  --durum-yeterli-metin: #2f5535;
+  --durum-dusuk: #8a5a00;         --durum-dusuk-zemin: #f6e3bc;    --durum-dusuk-metin: #6e4800;
+  --durum-kritik: #a3361f;        --durum-kritik-zemin: #f6d9d0;   --durum-kritik-metin: #8a2c18;
+  --durum-bilgi: #3e5c7a;         --durum-bilgi-zemin: #dbe4ee;    --durum-bilgi-metin: #2f4a66;
+
+  /* ── Sahne zemini: cam efektin arkasında bulanacak renk lekeleri ──
+     Cam yalnızca arkasında renk değişimi varsa görünür; düz zeminde
+     backdrop-filter hiçbir şey yapmaz. Videodaki üç leke (sol üst mint,
+     sağ şeftali, alt mavi-gri) sıcak karşılıklarıyla değişti. */
+  --sahne-zemin: #f4eee5;
+  --sahne-leke-1: #e9cfae; /* sol üst — karamel sisi */
+  --sahne-leke-2: #f1ddd0; /* sağ — kum pembesi */
+  --sahne-leke-3: #d9ddd0; /* alt — adaçayı sisi, sıcaklığı dengeler */
+
+  /* ── Cam ── */
+  --cam-zemin: rgb(255 253 250 / 0.72);
+  --cam-zemin-yogun: rgb(255 253 250 / 0.88); /* metin yoğun kartlar */
+  --cam-zemin-iskelet: rgb(255 253 250 / 0.45); /* yüklenirken */
+  --cam-kenar: rgb(255 255 255 / 0.6);
+  --cam-bulanik: 20px;
+  --cam-doygunluk: 140%;
+  --cam-golge: 0 1px 0 rgb(255 255 255 / 0.7) inset,
+    0 12px 32px -8px rgb(43 29 20 / 0.14),
+    0 2px 6px rgb(43 29 20 / 0.06);
+  --cam-golge-uzerinde: 0 1px 0 rgb(255 255 255 / 0.7) inset,
+    0 20px 40px -10px rgb(43 29 20 / 0.2),
+    0 4px 10px rgb(43 29 20 / 0.08);
+
+  /* ── Yarıçap (videoda 1440 px genişliğe ölçeklenmiş kareden) ── */
+  --yaricap-sahne: 28px;
+  --yaricap-kart: 20px;
+  --yaricap-karo: 14px;
+  --yaricap-hap: 999px;
+
+  /* ── Hareket ── */
+  --egri-cikis: cubic-bezier(0.22, 1, 0.36, 1);    /* giriş animasyonları */
+  --egri-giris: cubic-bezier(0.64, 0, 0.78, 0);    /* dairesel açılma: yavaş başla, hızlan */
+  --egri-standart: cubic-bezier(0.4, 0, 0.2, 1);
+  --sure-kisa: 150ms;   /* üzerine gelme, ipucu */
+  --sure-orta: 300ms;   /* sayfa çıkışı */
+  --sure-uzun: 500ms;   /* dairesel açılma */
+  --sure-sayac: 700ms;  /* sayı sayma */
+  --kademe-kart: 60ms;  /* kartlar arası gecikme */
+  --kademe-harf: 25ms;  /* başlık harfleri arası gecikme */
+}
+
+.cam {
+  background: var(--cam-zemin);
+  backdrop-filter: blur(var(--cam-bulanik)) saturate(var(--cam-doygunluk));
+  -webkit-backdrop-filter: blur(var(--cam-bulanik)) saturate(var(--cam-doygunluk));
+  border: 1px solid var(--cam-kenar);
+  border-radius: var(--yaricap-kart);
+  box-shadow: var(--cam-golge);
+}
+
+.sahne {
+  background:
+    radial-gradient(60% 50% at 0% 0%, var(--sahne-leke-1), transparent 70%),
+    radial-gradient(50% 60% at 100% 40%, var(--sahne-leke-2), transparent 70%),
+    radial-gradient(60% 50% at 40% 100%, var(--sahne-leke-3), transparent 70%),
+    var(--sahne-zemin);
+  border-radius: var(--yaricap-sahne);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --sure-orta: 0ms;
+    --sure-uzun: 0ms;
+    --sure-sayac: 0ms;
+    --kademe-kart: 0ms;
+    --kademe-harf: 0ms;
+  }
+}
