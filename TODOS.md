@@ -7,7 +7,7 @@ Gerçek iş listesi. **Güncel durum burada değil** (→ `CURRENT_STATE.md`),
 **Kurallar**
 
 - ID `T<n>`. Arşivdeki görevler numaralarını korur. Yeni görev en büyük
-  numaradan devam eder — **sıradaki boş numara: T283**. Numara yeniden
+  numaradan devam eder — **sıradaki boş numara: T286**. Numara yeniden
   kullanılmaz.
 - Biçim: `- [ ] **T<n> (P0–P3)** - <alan> - **Başlık**`. Altında kısa
   **Neden / Kanıt / Bağlı / Doğrula / Kaynak** satırları.
@@ -482,6 +482,54 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     T90'dan önce yapılmalı.
 
 ## P2
+
+- [ ] **T283 (P2)** - core - **Log sızıntısı testi süre 25 ms çıkınca sebepsiz kırmızı yanıyor**
+  - Neden: test `unitPrice: 25` ile hareket yaratıp log satırındaki hiçbir değerin tam `'25'`
+    olmamasını istiyor; aynı satırdaki `latencyMs` (`Date.now() - started`) tam 25 ms
+    çıktığında fiyat sızmış sayılıyor. CI'da ara sıra kırmızı yanar, kırmızı CI'da sürüm
+    çıkmaz (`OPS-13`); "kararsız" diye kapı dışına alınma riski var (T109'un dersi).
+  - Kanıt: `packages/core/src/observability.test.ts:169`, `observability.ts:114`. 2026-12-12
+    `pnpm test`: `birim fiyat değer olarak log a sızmış: expected [...] to not include '25'`
+    (`feature/tasarim-v2`, core koduna dokunulmamıştı). Süre değerinin tam 25 olduğu doğrudan
+    görülmedi; satırdaki 12 değerden sayısal olan yalnız `latencyMs`, bu yüzden çıkarım.
+  - Bağlı: T109, `PRC` fiyat gizliliği (D7).
+  - Doğrula: değer kontrolünde `latencyMs` hariç tutulur ya da süreyle çakışamayacak bir fiyat
+    (ör. `25,37`) kullanılır; `latencyMs`'i 25'e sabitleyen bir saat taklidiyle eski testin
+    kırmızı, yenisinin yeşil olduğu görülür.
+  - Kaynak: tasarım v2 pilotu test koşusu, 2026-12-12.
+
+- [ ] **T285 (P1)** - core - **Gün sonu raporu gece 00:00–03:00 arası yazılan hareketleri kaçırıyor (saat dilimi)**
+  - Neden: `dayKey` (`packages/core/src/cron.ts:64`) günü Node sürecinin YEREL saatiyle
+    üretiyor (`getDate()`), `dailySummary` ise `m.created_at::date = ${day}::date` ile
+    filtreliyor; `timestamptz → date` dönüşümü PostgreSQL oturumunun saat diliminde (UTC).
+    İstanbul'da 00:00–03:00 arasında ikisi farklı güne bakıyor: o saatlerde yazılan satış ve
+    kasa açığı (T88.1) ilgili günün raporunda yok. Süreç UTC'de koşsa bile gün sınırı
+    İstanbul'un 03:00'ü olur; gece yarısından sonraki satışlar bir önceki günün raporuna düşer.
+    Patron kasa açığını rapordan takip ediyor (`OPS-09`); eksik rapor sessiz.
+  - Kanıt: 2026-12-13 00:3x (TSİ) `pnpm test`: `cron.test.ts` "açık e-postanın GÖVDESİNDE"
+    (`expected +0 to be 1`) ve "sapma miktarla ÇARPILIYOR" (`expected +0 to be 30`) kırmızı;
+    aynı testler 2026-12-12 23:45'te yeşildi. Core koduna dokunulmamıştı (`feature/tasarim-v2`).
+    O an `date`: 00:36 TSİ, `date -u`: 21:36 UTC (12 Aralık).
+  - Bağlı: T88.1, `OPS-09`, T283 (aynı koşuda görülen başka bir zamanlama kırmızısı).
+    Hangi saat diliminin "iş günü" sayılacağı (İstanbul sabit mi, kiracı ayarı mı) ürün
+    kararı olabilir; karar gerekirse DECISIONS'a `Open` satırı.
+  - Doğrula: test saatini 00:30 TSİ'ye sabitleyip (ya da `TZ=Europe/Istanbul` ile) kırmızıyı
+    gör; gün sınırı tek yerde (ör. `AT TIME ZONE 'Europe/Istanbul'` ve aynı dilimde `dayKey`)
+    hesaplanınca yeşil.
+  - Kaynak: tasarım v2 `/hareket` doğrulama koşusu, 2026-12-13.
+
+- [ ] **T284 (P2)** - web - **`next start` E2E koşusunun sonunda Windows'ta yerel çökmeyle kapandı**
+  - Neden: sunucu süreci 0xC0000409 (`STATUS_STACK_BUFFER_OVERRUN`, Node'da genellikle hızlı
+    sonlandırma) ile çıktı; o an koşan test hata sayfası gördü. Üretimde olursa kapsayıcı yeniden
+    başlayana kadar herkes için kesinti, log'da JS yığını yok.
+  - Kanıt: 2026-12-12 `test:e2e:ci` (78 geçti), yaklaşık 4. dakikada
+    `[WebServer] [ELIFECYCLE] Command failed with exit code 3221226505`, hemen ardından
+    `telefon-tarama.spec.ts` Kaydet'te hata kartı. Test tek başına iki kez yeşil; yeniden
+    üretilemedi. Kök neden bilinmiyor (bellek, yerel modül ya da SSE köprüsü tahmin, doğrulanmadı).
+  - Bağlı: T171 (Lightsail bellek ölçümü), `ARC-14` telefon köprüsü.
+  - Doğrula: tam E2E'yi birkaç kez `next start`'a karşı koş; çökme tekrarlarsa
+    `NODE_OPTIONS=--report-on-fatalerror` ile rapor al.
+  - Kaynak: tasarım v2 pilotu test koşusu, 2026-12-12.
 
 - [ ] **T271 (P2)** - core - **Depo transferi ve depoya atama geri alınamıyor (T127 Dilim 4)**
   - Manuel kabul (2026-12-11, kullanıcı bildirimi ve ekran görüntüleri; `stok_test_manual`,
