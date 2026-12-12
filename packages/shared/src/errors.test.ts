@@ -81,6 +81,26 @@ describe('INVALID_QUANTITY metni (T130)', () => {
   })
 })
 
+describe('veri temizleme parola metinleri (T257 MK-006)', () => {
+  it('yanlış parola kalan hakkı sunucunun verdiği sayıyla ikinci satırda söylüyor', () => {
+    expect(errorText('DATA_RESET_PASSWORD_INVALID', { remainingAttempts: 4 })).toBe(
+      'Parola hatalı. Hiçbir veri silinmedi.\nKalan deneme hakkınız: 4',
+    )
+    // Sayı yoksa (eski sunucu) kalan hak uydurulmuyor.
+    expect(errorText('DATA_RESET_PASSWORD_INVALID', {})).toBe('Parola hatalı. Hiçbir veri silinmedi.')
+  })
+
+  it('kilit metni bekleme süresini dakikaya yukarı yuvarlıyor, en az 1 dakika', () => {
+    const text = (s: number) => errorText('DATA_RESET_LOCKED', { retryAfterSeconds: s })
+    expect(text(900)).toBe(
+      'Çok fazla hatalı parola denemesi. Hiçbir veri silinmedi. Hesabınıza giriş ve veri temizleme işlemleri geçici olarak kilitlendi. 15 dakika sonra tekrar deneyin.',
+    )
+    expect(text(301)).toContain(' 6 dakika sonra')
+    expect(text(5)).toContain(' 1 dakika sonra')
+    expect(isRetryable('DATA_RESET_LOCKED')).toBe(false)
+  })
+})
+
 describe('tanınmayan kod (eski istemci, yeni sunucu)', () => {
   it('genel bir mesaja düşer, patlamaz', () => {
     expect(errorText('SOME_FUTURE_CODE')).toBe('Beklenmeyen bir hata oluştu')

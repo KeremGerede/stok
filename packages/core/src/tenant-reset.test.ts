@@ -1,14 +1,25 @@
 import { randomUUID } from 'node:crypto'
 import { pgErrorCode } from '@stok/db'
-import { type TestTenant, seedOpeningStock, seedTestTenant, testAdminDb, testAppDb } from '@stok/db/testing'
-import { AppError } from '@stok/shared'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import {
+  TEST_PASSWORD,
+  type TestTenant,
+  seedOpeningStock,
+  seedTestTenant,
+  testAdminDb,
+  testAppDb,
+} from '@stok/db/testing'
+import { AppError, errorText } from '@stok/shared'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { login } from './auth'
 import type { Actor } from './authz'
+import { archiveDepot, createDepot } from './depot-management'
 import { parseProductFile } from './import'
 import { appendImportRows, beginImportRun, finalizeImportPreview, startImportRun } from './import-runs'
+import { checkStockInvariant, createMovement, reverseMovement, transferStock } from './movements'
 import { createProduct } from './products'
+import { LOGIN_EMAIL_POLICY, readAttempts } from './rate-limit'
 import { dashboardSummary } from './stock'
-import { resetTenantData } from './tenant-reset'
+import { getResetContext, resetTenantData } from './tenant-reset'
 import { TEST_DB_NAME } from './test/db-name'
 import { runImport } from './test/import-run'
 
@@ -22,14 +33,15 @@ const app = testAppDb(TEST_DB_NAME, 8)
 const admin = testAdminDb(TEST_DB_NAME)
 const db = app.db
 const opts = { db }
-const CONFIRM = { confirm: true }
+/** Pencerenin gönderdiği tam onay: kutucuk, hesabın parolası, görülen son temizlik kaydı. */
+const INPUT = { confirm: true, password: TEST_PASSWORD, lastResetId: null }
 
 let other: TestTenant
 let otherBoss: Actor
 
 beforeAll(async () => {
   other = await seedTestTenant(admin.db, `reset-diger-${randomUUID().slice(0, 6)}`)
-  otherBoss = { tenantId: other.tenantId, userId: other.adminUserId, role: 'ADMIN' }
+  otherBoss = { tenantId: other.tenantId, userId: other.adminUserId, role: 'ADMIN', tokenVersion: 0 }
   await fill(other)
 })
 
@@ -44,6 +56,7 @@ const TABLES = [
   'stock_movements',
   'current_stock',
   'product_price_changes',
+  'product_changes',
   'import_runs',
   'import_run_rows',
   'depots',
@@ -65,8 +78,9 @@ async function counts(tenantId: string): Promise<Record<string, number>> {
 
 async function freshTenant() {
   const t = await seedTestTenant(admin.db, `reset-${randomUUID().slice(0, 6)}`)
-  const boss: Actor = { tenantId: t.tenantId, userId: t.adminUserId, role: 'ADMIN' }
-  const staff: Actor = { tenantId: t.tenantId, userId: t.staffUserId, role: 'STAFF' }
+  // Erişim belirtecinden gelen aktör gibi: belirteç sürümü veritabanındakiyle (0) aynı.
+  const boss: Actor = { tenantId: t.tenantId, userId: t.adminUserId, role: 'ADMIN', tokenVersion: 0 }
+  const staff: Actor = { tenantId: t.tenantId, userId: t.staffUserId, role: 'STAFF', tokenVersion: 0 }
   return { t, boss, staff }
 }
 
@@ -94,10 +108,24 @@ async function fill(t: TestTenant) {
   await admin.client`
     INSERT INTO suppliers (id, tenant_id, name, default_currency, default_tax_mode, default_price_type)
     VALUES (${supplierId}, ${t.tenantId}, 'Toptancı', 'TRY', 'EXCLUDED', 'NET')`
-  await admin.client`
+  const [item] = await admin.client<{ id: string }[]>`
     INSERT INTO supplier_items (tenant_id, supplier_id, supplier_code, name, price, currency, tax_mode,
                                 price_type, fetched_at, product_id, match_state)
-    VALUES (${t.tenantId}, ${supplierId}, 'K-1', 'Kalem', 10, 'TRY', 'EXCLUDED', 'NET', now(), ${first!.id}, 'MANUAL')`
+    VALUES (${t.tenantId}, ${supplierId}, 'K-1', 'Kalem', 10, 'TRY', 'EXCLUDED', 'NET', now(), ${first!.id}, 'MANUAL')
+    RETURNING id`
+  // Tedarikçi fiyat geçmişi: korunanlar listesinde (K2); ürün fiyat geçmişinden ayrı tablo.
+  await admin.client`
+    INSERT INTO supplier_price_changes (tenant_id, supplier_item_id, old_price, old_currency, old_tax_mode,
+                                        old_price_type, new_price, new_currency, new_tax_mode, new_price_type)
+    VALUES (${t.tenantId}, ${item!.id}, 8, 'TRY', 'EXCLUDED', 'NET', 10, 'TRY', 'EXCLUDED', 'NET')`
+}
+
+/** Tedarikçi fiyat geçmişinin bütün sütunları; temizlik öncesi ve sonrası birebir karşılaştırma için. */
+async function supplierPriceHistory(tenantId: string) {
+  return admin.client.unsafe(
+    'SELECT * FROM supplier_price_changes WHERE tenant_id = $1 ORDER BY id',
+    [tenantId],
+  )
 }
 
 async function code(p: Promise<unknown>): Promise<string> {
@@ -140,8 +168,9 @@ describe('temizleme', () => {
     const before = await counts(t.tenantId)
     expect(before.stock_movements).toBeGreaterThan(0)
     expect(before.product_price_changes).toBeGreaterThan(0)
+    expect(before.product_changes).toBeGreaterThan(0)
 
-    const result = await resetTenantData(boss, CONFIRM, opts)
+    const result = await resetTenantData(boss, INPUT, opts)
     expect(result.products).toBe(before.products)
     expect(result.movements).toBe(before.stock_movements)
     expect(result.supplierLinks).toBe(1)
@@ -169,20 +198,37 @@ describe('temizleme', () => {
     expect(await counts(other.tenantId)).toEqual(otherBefore)
   })
 
+  it('tedarikçi fiyat geçmişi temizlikten sonra aynı içerikle kalıyor; öteki işletmeninki de', async () => {
+    const { t, boss } = await freshTenant()
+    await fill(t)
+    const before = await supplierPriceHistory(t.tenantId)
+    const otherBefore = await supplierPriceHistory(other.tenantId)
+    expect(before.length).toBeGreaterThan(0)
+
+    expect(await code(resetTenantData(boss, INPUT, opts))).toBe('OK')
+
+    // Bütün sütunlar: fiyat, para birimi, vergi, tür, oluşturulma anı, kalem bağı.
+    // Kalemin ürün eşleşmesi çözülüyor ama geçmiş satırı ona dokunmuyor.
+    expect(await supplierPriceHistory(t.tenantId)).toEqual(before)
+    expect(await supplierPriceHistory(other.tenantId)).toEqual(otherBefore)
+  })
+
   it('aynı stok koduyla yeniden kurulum çalışıyor', async () => {
     const { t, boss } = await freshTenant()
     const sku = Object.values(t.products)[0]!.sku
-    await resetTenantData(boss, CONFIRM, opts)
+    await resetTenantData(boss, INPUT, opts)
     await expect(createProduct(boss, { sku, name: 'Yeniden' }, opts)).resolves.toBeTruthy()
   })
 
   it('çalışan temizleyemiyor; onaysız ya da eksik onaylı istek reddediliyor; hiçbir şey silinmiyor', async () => {
     const { t, boss, staff } = await freshTenant()
     const before = await counts(t.tenantId)
-    expect(await code(resetTenantData(staff, CONFIRM, opts))).toBe('FORBIDDEN')
+    expect(await code(resetTenantData(staff, INPUT, opts))).toBe('FORBIDDEN')
     expect(await code(resetTenantData(boss, {}, opts))).toBe('VALIDATION_FAILED')
-    expect(await code(resetTenantData(boss, { confirm: false }, opts))).toBe('VALIDATION_FAILED')
-    expect(await code(resetTenantData(boss, { confirm: 'true' }, opts))).toBe('VALIDATION_FAILED')
+    const { confirm: _, ...noConfirm } = INPUT
+    expect(await code(resetTenantData(boss, noConfirm, opts))).toBe('VALIDATION_FAILED')
+    expect(await code(resetTenantData(boss, { ...INPUT, confirm: false }, opts))).toBe('VALIDATION_FAILED')
+    expect(await code(resetTenantData(boss, { ...INPUT, confirm: 'true' }, opts))).toBe('VALIDATION_FAILED')
     expect(await counts(t.tenantId)).toEqual(before)
   })
 
@@ -198,7 +244,7 @@ describe('temizleme', () => {
     await finalizeImportPreview(boss, runId, {}, opts)
     await beginImportRun(boss, runId, {}, opts)
     const before = await counts(t.tenantId)
-    expect(await code(resetTenantData(boss, CONFIRM, opts))).toBe('DATA_RESET_IMPORT_RUNNING')
+    expect(await code(resetTenantData(boss, INPUT, opts))).toBe('DATA_RESET_IMPORT_RUNNING')
     expect(await counts(t.tenantId)).toEqual(before)
   })
 })
@@ -214,7 +260,7 @@ describe('eşzamanlılık', () => {
         VALUES (${t.tenantId}, ${productId}, ${t.adminUserId}, 3, 'PURCHASE', ${randomUUID()})`
     })
     await held.started
-    const reset = resetTenantData(boss, CONFIRM, opts)
+    const reset = resetTenantData(boss, INPUT, opts)
     await sleep(300)
     held.release()
     await held.done
@@ -290,7 +336,7 @@ describe('aktarım onayı ile temizlik yarışı', () => {
       sql`UPDATE import_runs SET status = 'RUNNING', started_at = now() WHERE id = ${runId}`,
     )
     await begin.started
-    const reset = code(resetTenantData(boss, CONFIRM, opts))
+    const reset = code(resetTenantData(boss, INPUT, opts))
     await sleep(300)
     begin.release()
     await begin.done
@@ -381,5 +427,394 @@ describe('defter istisnası ve fonksiyon güvenliği', () => {
     expect(role).toEqual({ rolcanlogin: false, rolsuper: false, rolbypassrls: false })
     const [member] = await admin.client<{ m: boolean }[]>`SELECT pg_has_role('stok_app', 'stok_reset', 'MEMBER') AS m`
     expect(member!.m).toBe(false)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// T257 MK-006 — güncel yönetici, parola, mükerrer istek
+// ---------------------------------------------------------------------------
+
+const WRONG = { ...INPUT, password: 'yanlis-parola-123' }
+
+/** Giriş ile ortak hesap sayacındaki güncel hata sayısı. */
+async function failures(t: TestTenant): Promise<number> {
+  return (await readAttempts(db, 'LOGIN_EMAIL', t.adminEmail, LOGIN_EMAIL_POLICY, Date.now())).failures
+}
+
+/** Sahip rolüyle açık tutulan transaction (ör. `tenants` satır kilidi; `stok_app` alamıyor). */
+function heldAdmin(work: (sql: typeof admin.client) => Promise<unknown>) {
+  let release!: () => void
+  const gate = new Promise<void>((r) => {
+    release = r
+  })
+  let ready!: () => void
+  const started = new Promise<void>((r) => {
+    ready = r
+  })
+  const done = admin.client.begin(async (sql) => {
+    await work(sql as unknown as typeof admin.client)
+    ready()
+    await gate
+  })
+  return { started, release, done }
+}
+
+/**
+ * Uygulama rolünün kilit beklediği oturum sayısı bu veritabanında `n`'e varana
+ * kadar bekler. Yarış süreyle değil kilitle sıralansın (T109).
+ */
+async function waitForLockWaiters(n: number) {
+  for (let i = 0; i < 200; i++) {
+    const [row] = await admin.client<{ n: number }[]>`
+      SELECT count(*)::int AS n FROM pg_stat_activity
+       WHERE datname = current_database() AND usename = 'stok_app' AND wait_event_type = 'Lock'`
+    if (row!.n >= n) return
+    await sleep(25)
+  }
+  throw new Error(`${n} kilit bekleyen oturum görülmedi`)
+}
+
+/** Temizliğin advisory kilidi; çekirdekteki anahtarla aynı. */
+const resetLock = (tenantId: string) =>
+  heldAdmin((sql) => sql`SELECT pg_advisory_xact_lock(hashtextextended(${`stok:tenant-reset:${tenantId}`}, 0))`)
+
+describe('MK-006: güncel yönetici ve belirteç sürümü', () => {
+  it('yetkisi düşürülen, pasifleştirilen ya da oturumu iptal edilen yönetici silemiyor; parola sayacı artmıyor', async () => {
+    const { t, boss } = await freshTenant()
+    const before = await counts(t.tenantId)
+
+    // Belirteçte rol hâlâ ADMIN; veritabanında çalışan.
+    await admin.client`UPDATE users SET role = 'STAFF' WHERE id = ${t.adminUserId}`
+    expect(await code(resetTenantData(boss, INPUT, opts))).toBe('FORBIDDEN')
+    expect(await code(resetTenantData(boss, WRONG, opts))).toBe('FORBIDDEN')
+
+    await admin.client`UPDATE users SET role = 'ADMIN', active = false WHERE id = ${t.adminUserId}`
+    expect(await code(resetTenantData(boss, INPUT, opts))).toBe('FORBIDDEN')
+    expect(await code(resetTenantData(boss, WRONG, opts))).toBe('FORBIDDEN')
+
+    // Oturumlar iptal edildi (`revokeSessions`): belirteçteki sürüm eski.
+    await admin.client`UPDATE users SET active = true, token_version = token_version + 1 WHERE id = ${t.adminUserId}`
+    expect(await code(resetTenantData(boss, INPUT, opts))).toBe('FORBIDDEN')
+    expect(await code(resetTenantData(boss, WRONG, opts))).toBe('FORBIDDEN')
+    const { tokenVersion: _, ...noVersion } = boss
+    expect(await code(resetTenantData(noVersion, INPUT, opts))).toBe('FORBIDDEN')
+
+    // Eski ya da yetkisiz oturum hesabın giriş sayacını artırıp sahibini kilitleyemiyor.
+    expect(await failures(t)).toBe(0)
+    expect(await counts(t.tenantId)).toEqual(before)
+
+    // Güncel belirteçle aynı yönetici temizleyebiliyor.
+    expect(await code(resetTenantData({ ...boss, tokenVersion: 1 }, INPUT, opts))).toBe('OK')
+  })
+
+  it('kontrol ile silme arasında yetki düşerse, oturum iptal edilirse ya da parola değişirse silmiyor', async () => {
+    const { t, boss } = await freshTenant()
+    const before = await counts(t.tenantId)
+    const changes = [
+      {
+        apply: () => admin.client`UPDATE users SET role = 'STAFF' WHERE id = ${t.adminUserId}`,
+        undo: () => admin.client`UPDATE users SET role = 'ADMIN' WHERE id = ${t.adminUserId}`,
+      },
+      {
+        apply: () => admin.client`UPDATE users SET token_version = 1 WHERE id = ${t.adminUserId}`,
+        undo: () => admin.client`UPDATE users SET token_version = 0 WHERE id = ${t.adminUserId}`,
+      },
+      {
+        // Parola değişikliği ile oturum iptali ayrı transaction'lar: aradaki anda
+        // yalnız özet farklı, sürüm henüz aynı.
+        apply: () => admin.client`UPDATE users SET password_hash = password_hash || '-degisti' WHERE id = ${t.adminUserId}`,
+        undo: () =>
+          admin.client`UPDATE users SET password_hash = left(password_hash, -length('-degisti')) WHERE id = ${t.adminUserId}`,
+      },
+    ]
+    for (const change of changes) {
+      // Temizlik parolayı doğruladı ve advisory kilitte bekliyor; değişiklik tam o anda.
+      const lock = resetLock(t.tenantId)
+      await lock.started
+      const reset = code(resetTenantData(boss, INPUT, opts))
+      await waitForLockWaiters(1)
+      await change.apply()
+      lock.release()
+      await lock.done
+      expect(await reset).toBe('FORBIDDEN')
+      await change.undo()
+    }
+    expect(await counts(t.tenantId)).toEqual(before)
+    expect(await code(resetTenantData(boss, INPUT, opts))).toBe('OK')
+  })
+
+  it('temizlik sürerken gelen rol değişikliği temizlik bitene kadar bekliyor (kullanıcı satırı kilitli)', async () => {
+    const { t, boss } = await freshTenant()
+    // Temizliği fonksiyonun içinde, `tenants` satır kilidinde durdur: kullanıcı satırı okunup kilitlendi.
+    const tenantLock = heldAdmin((sql) => sql`SELECT 1 FROM tenants WHERE id = ${t.tenantId} FOR UPDATE`)
+    await tenantLock.started
+    const reset = code(resetTenantData(boss, INPUT, opts))
+    await waitForLockWaiters(1)
+
+    const demote = await admin.client
+      .begin(async (sql) => {
+        await sql`SET LOCAL lock_timeout = '300ms'`
+        await sql`UPDATE users SET role = 'STAFF' WHERE id = ${t.adminUserId}`
+      })
+      .catch((e: unknown) => e)
+    expect(pgErrorCode(demote)).toBe('55P03')
+
+    tenantLock.release()
+    await tenantLock.done
+    expect(await reset).toBe('OK')
+    const after = await counts(t.tenantId)
+    for (const table of TABLES) expect(after[table], table).toBe(0)
+  })
+})
+
+describe('MK-006: hesap parolası', () => {
+  it('yanlış ve eksik parola silmiyor; ortak sayaç artıyor; doğru parola sayacı siliyor; istemciden tenantId reddediliyor', async () => {
+    const { t, boss } = await freshTenant()
+    const before = await counts(t.tenantId)
+    const otherBefore = await counts(other.tenantId)
+
+    const { password: _, ...noPassword } = INPUT
+    expect(await code(resetTenantData(boss, noPassword, opts))).toBe('VALIDATION_FAILED')
+    expect(await code(resetTenantData(boss, { ...INPUT, password: '' }, opts))).toBe('VALIDATION_FAILED')
+    expect(await code(resetTenantData(boss, { ...INPUT, tenantId: other.tenantId }, opts))).toBe('VALIDATION_FAILED')
+    expect(await failures(t)).toBe(0)
+
+    expect(await code(resetTenantData(boss, WRONG, opts))).toBe('DATA_RESET_PASSWORD_INVALID')
+    expect(await code(resetTenantData(boss, WRONG, opts))).toBe('DATA_RESET_PASSWORD_INVALID')
+    expect(await failures(t)).toBe(2)
+    expect(await counts(t.tenantId)).toEqual(before)
+    expect(await counts(other.tenantId)).toEqual(otherBefore)
+
+    expect(await code(resetTenantData(boss, INPUT, opts))).toBe('OK')
+    expect(await failures(t)).toBe(0)
+    expect(await counts(other.tenantId)).toEqual(otherBefore)
+  })
+
+  it('beşinci hatada kilit; kilitliyken doğru parola da reddediliyor ve giriş de kilitli; parola hiçbir çıktıya girmiyor', async () => {
+    const { t, boss, staff } = await freshTenant()
+    const before = await counts(t.tenantId)
+    const secret = `gizli-${randomUUID()}`
+    const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((m) =>
+      vi.spyOn(console, m).mockImplementation(() => {}),
+    )
+    const errors: unknown[] = []
+    const attempt = async (actor: Actor, raw: unknown) => {
+      const err = await resetTenantData(actor, raw, opts).then(
+        () => null,
+        (e: unknown) => e,
+      )
+      errors.push(err)
+      return err instanceof AppError ? err.code : String(err)
+    }
+    try {
+      expect(await attempt(staff, { ...INPUT, password: secret })).toBe('FORBIDDEN')
+      expect(await attempt(boss, { ...INPUT, password: secret, confirm: false })).toBe('VALIDATION_FAILED')
+      expect(await attempt(boss, { ...INPUT, password: `${secret}${'x'.repeat(300)}` })).toBe('VALIDATION_FAILED')
+      // Kalan hak sunucudaki sayaçtan: 4, 3, 2, 1; metin iki satır.
+      for (let i = 1; i <= 4; i++) {
+        expect(await attempt(boss, { ...INPUT, password: secret })).toBe('DATA_RESET_PASSWORD_INVALID')
+        const e = errors.at(-1) as AppError
+        expect(e.details.remainingAttempts).toBe(5 - i)
+        expect(errorText(e.code, e.details)).toBe(
+          `Parola hatalı. Hiçbir veri silinmedi.\nKalan deneme hakkınız: ${5 - i}`,
+        )
+      }
+      // Beşinci hata kilidi başlatıyor: temizliğe özel kod, 15 dakika.
+      expect(await attempt(boss, { ...INPUT, password: secret })).toBe('DATA_RESET_LOCKED')
+      const locked = errors.at(-1) as AppError
+      expect(locked.details.retryAfterSeconds).toBe(15 * 60)
+      expect(errorText(locked.code, locked.details)).toBe(
+        'Çok fazla hatalı parola denemesi. Hiçbir veri silinmedi. Hesabınıza giriş ve veri temizleme işlemleri geçici olarak kilitlendi. 15 dakika sonra tekrar deneyin.',
+      )
+      expect(await attempt(boss, INPUT)).toBe('DATA_RESET_LOCKED')
+    } finally {
+      for (const spy of spies) spy.mockRestore()
+    }
+    // Sayaç girişle ortak: aynı hesapla giriş de kilitli.
+    expect(await code(login({ email: t.adminEmail, password: TEST_PASSWORD }, opts))).toBe('TOO_MANY_ATTEMPTS')
+    expect(await counts(t.tenantId)).toEqual(before)
+
+    for (const err of errors) {
+      expect(err).toBeInstanceOf(AppError)
+      const e = err as AppError
+      expect(JSON.stringify({ message: e.message, details: e.details, stack: e.stack })).not.toContain(secret)
+    }
+    const logged = JSON.stringify(spies.flatMap((s) => s.mock.calls))
+    expect(logged).not.toContain(secret)
+    const [stored] = await admin.client<{ n: number }[]>`
+      SELECT (SELECT count(*) FROM auth_attempts WHERE subject LIKE ${`%${secret}%`})
+           + (SELECT count(*) FROM tenant_resets WHERE counts::text LIKE ${`%${secret}%`}) AS n`
+    expect(Number(stored!.n)).toBe(0)
+  })
+
+  it('girişteki hatalı deneme temizliğin kalan hakkını düşürüyor; doğru parola sayacı sıfırlıyor (ortak sayaç)', async () => {
+    const { t, boss } = await freshTenant()
+    expect(await code(login({ email: t.adminEmail, password: 'yanlis-giris-123' }, opts))).toBe('INVALID_CREDENTIALS')
+
+    const err = await resetTenantData(boss, WRONG, opts).catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(AppError)
+    expect((err as AppError).details.remainingAttempts).toBe(3)
+
+    expect(await code(resetTenantData(boss, INPUT, opts))).toBe('OK')
+    expect(await failures(t)).toBe(0)
+  })
+
+  it('kilit 15 dakika; kilitliyken deneme süreyi uzatmıyor ve sayılmıyor; süre dolunca yeniden 5 hak', async () => {
+    const { t, boss } = await freshTenant()
+    const before = await counts(t.tenantId)
+    const t0 = Date.now()
+    // Yalnız `Date` sahte: sayaç zamanı çekirdekten (`Date.now()`) SQL'e parametre
+    // olarak gidiyor. Zamanlayıcılar gerçek kalıyor; sürücü ve bekleme etkilenmiyor.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const at = (ms: number) => vi.setSystemTime(t0 + ms)
+    const attempt = async (raw: unknown) => {
+      const e = await resetTenantData(boss, raw, opts).then(
+        () => null,
+        (x: unknown) => x,
+      )
+      return e as AppError | null
+    }
+    const readAt = async (ms: number) =>
+      (await readAttempts(db, 'LOGIN_EMAIL', t.adminEmail, LOGIN_EMAIL_POLICY, t0 + ms)).failures
+    try {
+      at(0)
+      for (let i = 1; i <= 4; i++) expect((await attempt(WRONG))?.code).toBe('DATA_RESET_PASSWORD_INVALID')
+      const first = await attempt(WRONG)
+      expect(first?.code).toBe('DATA_RESET_LOCKED')
+      expect(first?.details.retryAfterSeconds).toBe(900)
+
+      // 10. dakikada yanlış ve doğru parola: ikisi de kilit, kalan süre 5 dk.
+      // Sayaç büyümüyor: kilitliyken gelen deneme kilidi uzatamıyor.
+      at(10 * 60_000)
+      const during = await attempt(WRONG)
+      expect(during?.code).toBe('DATA_RESET_LOCKED')
+      expect(during?.details.retryAfterSeconds).toBe(300)
+      expect((await attempt(INPUT))?.code).toBe('DATA_RESET_LOCKED')
+      expect(await readAt(10 * 60_000)).toBe(5)
+      expect(await code(login({ email: t.adminEmail, password: TEST_PASSWORD }, { db, now: () => t0 + 10 * 60_000 }))).toBe(
+        'TOO_MANY_ATTEMPTS',
+      )
+
+      // Kilit bitti (15 dk + 1 sn): önceki hatalar yeni hakları azaltmıyor.
+      // Kilit 15. dakikada bitti; araya giren denemeler onu 20. dakikaya uzatmadı.
+      at(15 * 60_000 + 1000)
+      for (let i = 1; i <= 4; i++) {
+        const e = await attempt(WRONG)
+        expect(e?.code).toBe('DATA_RESET_PASSWORD_INVALID')
+        expect(e?.details.remainingAttempts).toBe(5 - i)
+      }
+      const relock = await attempt(WRONG)
+      expect(relock?.code).toBe('DATA_RESET_LOCKED')
+      // Tekrarlanan kilit de 15 dakika: ek yaptırım yok.
+      expect(relock?.details.retryAfterSeconds).toBe(900)
+      expect(await counts(t.tenantId)).toEqual(before)
+
+      // İkinci kilit de bitince doğru parola temizliyor ve sayacı sıfırlıyor.
+      at(30 * 60_000 + 2000)
+      expect(await attempt(INPUT)).toBeNull()
+      expect(await readAt(30 * 60_000 + 2000)).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
+describe('MK-006: mükerrer temizlik isteği', () => {
+  it('eski bağlamla gelen ikinci istek sonradan girilen veriyi silmiyor; güncel bağlamla yeniden onay çalışıyor', async () => {
+    const { t, boss, staff } = await freshTenant()
+    expect(await code(getResetContext(staff, opts))).toBe('FORBIDDEN')
+    const [tenant] = await admin.client<{ name: string }[]>`SELECT name FROM tenants WHERE id = ${t.tenantId}`
+    const opened = await getResetContext(boss, opts)
+    expect(opened).toEqual({ tenantName: tenant!.name, lastResetId: null })
+
+    expect(await code(resetTenantData(boss, { ...INPUT, lastResetId: opened.lastResetId }, opts))).toBe('OK')
+    const fresh = await getResetContext(boss, opts)
+    expect(fresh.lastResetId).not.toBeNull()
+
+    await createProduct(boss, { sku: 'SONRADAN', name: 'Temizlikten sonra girildi' }, opts)
+    // Gecikmiş ya da ikinci sekmeden gelen istek: pencere ilk temizlikten önce açılmıştı.
+    expect(await code(resetTenantData(boss, { ...INPUT, lastResetId: opened.lastResetId }, opts))).toBe(
+      'DATA_RESET_STALE',
+    )
+    expect(await code(resetTenantData(boss, { ...INPUT, lastResetId: randomUUID() }, opts))).toBe('DATA_RESET_STALE')
+    expect((await counts(t.tenantId)).products).toBe(1)
+
+    expect(await code(resetTenantData(boss, { ...INPUT, lastResetId: fresh.lastResetId }, opts))).toBe('OK')
+    const after = await counts(t.tenantId)
+    expect(after.products).toBe(0)
+    expect(after.tenant_resets).toBe(2)
+    // Son kayıt gerçekten en son yazılan (commit sırası).
+    const [last] = await admin.client<{ id: string }[]>`
+      SELECT id FROM tenant_resets WHERE tenant_id = ${t.tenantId} ORDER BY reset_at DESC LIMIT 1`
+    expect((await getResetContext(boss, opts)).lastResetId).toBe(last!.id)
+  })
+
+  it('aynı bağlamla eşzamanlı iki istek: yalnız biri siliyor, öteki DATA_RESET_STALE', async () => {
+    const { t, boss } = await freshTenant()
+    // İki istek de fonksiyonun `tenants` kilidine kadar ilerlesin: advisory kilit
+    // olmasaydı ikisi de son kaydı "yok" görür ve ikisi de silerdi.
+    const tenantLock = heldAdmin((sql) => sql`SELECT 1 FROM tenants WHERE id = ${t.tenantId} FOR UPDATE`)
+    await tenantLock.started
+    const both = Promise.all([code(resetTenantData(boss, INPUT, opts)), code(resetTenantData(boss, INPUT, opts))])
+    await waitForLockWaiters(2)
+    tenantLock.release()
+    await tenantLock.done
+    expect((await both).sort()).toEqual(['DATA_RESET_STALE', 'OK'])
+    expect((await counts(t.tenantId)).tenant_resets).toBe(1)
+  })
+})
+
+describe('MK-006: depolu işletmenin temizlenmesi', () => {
+  it('atama, transfer, transfer geri alma, ters hareket, arşivli depo ve ürün geçmişi siliniyor; öteki işletme ve defter tutarlı', async () => {
+    const { t, boss } = await freshTenant()
+    const [p0, p1] = Object.values(t.products)
+    const at = () => new Date().toISOString()
+    // Depolar açılmadan önce girilen stok depoya atanmamış kalıyor.
+    await seedOpeningStock(admin.db, t, p0!.id, '10')
+    const a = await createDepot(boss, { name: 'A' }, opts)
+    const b = await createDepot(boss, { name: 'B' }, opts)
+    const c = await createDepot(boss, { name: 'C' }, opts)
+    await transferStock(
+      boss,
+      { idempotencyKey: randomUUID(), productId: p0!.id, fromDepotId: null, toDepotId: a.id, qty: 10, clientCreatedAt: at() },
+      opts,
+    )
+    const transferKey = randomUUID()
+    await transferStock(
+      boss,
+      { idempotencyKey: transferKey, productId: p0!.id, fromDepotId: a.id, toDepotId: b.id, qty: 4, clientCreatedAt: at() },
+      opts,
+    )
+    const [out] = await admin.client<{ id: string }[]>`
+      SELECT id FROM stock_movements WHERE transfer_id = ${transferKey} AND reason = 'TRANSFER_OUT'`
+    await reverseMovement(boss, { idempotencyKey: randomUUID(), movementId: out!.id, note: 'Yanlış depo', clientCreatedAt: at() }, opts)
+    const buy = await createMovement(
+      boss,
+      { idempotencyKey: randomUUID(), productId: p1!.id, qty: 3, reason: 'PURCHASE', depotId: b.id, clientCreatedAt: at() },
+      opts,
+    )
+    await reverseMovement(boss, { idempotencyKey: randomUUID(), movementId: buy.movementId, note: 'Hatalı giriş', clientCreatedAt: at() }, opts)
+    await archiveDepot(boss, c.id, opts)
+    await createProduct(boss, { sku: 'YENI-1', name: 'Yeni ürün' }, opts)
+
+    const [shape] = await admin.client<{ reversals: number; transfers: number; archived: number }[]>`
+      SELECT (SELECT count(*)::int FROM stock_movements WHERE tenant_id = ${t.tenantId} AND reverses_id IS NOT NULL) AS reversals,
+             (SELECT count(*)::int FROM stock_movements WHERE tenant_id = ${t.tenantId} AND transfer_id IS NOT NULL) AS transfers,
+             (SELECT count(*)::int FROM depots WHERE tenant_id = ${t.tenantId} AND archived_at IS NOT NULL) AS archived`
+    expect(shape!.reversals).toBeGreaterThanOrEqual(3)
+    expect(shape!.transfers).toBeGreaterThanOrEqual(4)
+    expect(shape!.archived).toBe(1)
+    const before = await counts(t.tenantId)
+    expect(before.product_changes).toBeGreaterThan(0)
+    const otherBefore = await counts(other.tenantId)
+
+    expect(await code(resetTenantData(boss, INPUT, opts))).toBe('OK')
+
+    const after = await counts(t.tenantId)
+    for (const table of TABLES) expect(after[table], table).toBe(0)
+    expect(after.users).toBe(before.users)
+    expect(await checkStockInvariant(t.tenantId, opts)).toEqual([])
+    expect(await counts(other.tenantId)).toEqual(otherBefore)
+    expect(await checkStockInvariant(other.tenantId, opts)).toEqual([])
   })
 })

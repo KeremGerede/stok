@@ -462,6 +462,40 @@ export const ERROR_CODES = {
     // eşzamanlı bir işlemle kilitlenme oldu. Temizlik tek transaction: hiçbir şey silinmedi.
     tr: () => 'İşletmede süren işlemler var. Birkaç saniye sonra yeniden deneyin. Hiçbir veri silinmedi.',
   },
+  DATA_RESET_PASSWORD_INVALID: {
+    http: 401,
+    retryable: false,
+    // T257 MK-006: temizlik hesabın kendi parolasını istiyor; açık bırakılmış bir
+    // ekran geri alınamaz silmeye yetmesin. Yanlış parola girişle ortak sayacı artırır.
+    // Kalan hak sunucudaki sayaçtan (`remainingAttempts`); istemci kendisi saymıyor,
+    // yoksa başka sekmedeki ya da girişteki hatalı denemeleri görmezdi.
+    tr: (d) =>
+      typeof d.remainingAttempts === 'number'
+        ? `Parola hatalı. Hiçbir veri silinmedi.\nKalan deneme hakkınız: ${d.remainingAttempts}`
+        : 'Parola hatalı. Hiçbir veri silinmedi.',
+  },
+  DATA_RESET_LOCKED: {
+    http: 429,
+    // Otomatik tekrar kilidi uzatmaz ama boşuna istek; kullanıcı beklemeli.
+    retryable: false,
+    // T257 MK-006 (K1-A): kilit girişle ORTAK. Genel `TOO_MANY_ATTEMPTS` metni ne
+    // verinin silinmediğini ne de girişin de kilitlendiğini söylüyordu. Süre
+    // sunucudaki gerçek kilit bitişinden (`retryAfterSeconds`).
+    tr: (d) => {
+      const s = typeof d.retryAfterSeconds === 'number' ? d.retryAfterSeconds : 15 * 60
+      const dk = Math.max(1, Math.ceil(s / 60))
+      return `Çok fazla hatalı parola denemesi. Hiçbir veri silinmedi. Hesabınıza giriş ve veri temizleme işlemleri geçici olarak kilitlendi. ${dk} dakika sonra tekrar deneyin.`
+    },
+  },
+  DATA_RESET_STALE: {
+    http: 409,
+    // Otomatik tekrar YOK: bu onay, pencere açıldıktan sonra yapılmış bir temizlikten
+    // önceki duruma aitti; tekrar göndermek o temizlikten sonra girilen veriyi silerdi.
+    retryable: false,
+    // T257 MK-006: pencere açıldıktan sonra başka bir temizlik yapıldı.
+    tr: () =>
+      'Bu pencere açıldıktan sonra işletmenin verileri zaten temizlendi. Hiçbir veri silinmedi. Ekranı kontrol edip gerekirse yeniden onaylayın.',
+  },
   IMPORT_PREVIEW_OUTDATED: {
     http: 409,
     retryable: false,

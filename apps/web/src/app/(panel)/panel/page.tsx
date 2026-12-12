@@ -12,6 +12,7 @@ import { KpiCard } from '@/components/kpi-card'
 import { ProductThumb } from '@/components/product-cell'
 import { formatMoney } from '@/lib/format'
 import { currentActor } from '@/server/session'
+import { ResetDoneNotice } from '../ayarlar/reset-data'
 
 /**
  * ============================================================================
@@ -147,6 +148,9 @@ export default async function DashboardPage() {
 
   return (
     <>
+      {/* T257: veri temizlendikten sonraki tek seferlik bildirim (reset-data.tsx). */}
+      <ResetDoneNotice />
+
       {/* ── 1. UYARILAR ─────────────────────────────────────────── */}
       <section aria-label="Uyarılar" className="mb-4 grid gap-3 sm:grid-cols-2">
         {summary.criticalCount > 0 ? (

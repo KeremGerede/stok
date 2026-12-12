@@ -237,13 +237,23 @@ tamamlandı; görevler açık kalıyor, nihai kapanış yayın öncesi doğrulam
 değerlendirilecek (kullanıcı kararı 2026-12-12). Bu turda doğrulanmayanlar: T263'ün kayıt sürerken
 ayrılma uyarısı (yalnız E2E kanıtı) ve T264'ün kalan mükerrer hareket riskleri (T264 açık); T259,
 T260 ve T262'nin ayrıntılı kabul eksikleri (aşağıdaki aktif iş satırları ve TODOS); "Manuel kabul
-eksikleri" satırındaki öteki görevler; T257'nin manuel kabulü tamamlanmadı (veri temizleme işlemi
-çalıştırılmadı; yalnız seçeneğin çalışana görünmediği görüldü); cron, gerçek e-posta gönderimi,
+eksikleri" satırındaki öteki görevler; T257 bu turda değil, ayrı turda kabul edildi (aşağıdaki aktif
+iş satırı); cron, gerçek e-posta gönderimi,
 telefon kamerasıyla barkod okuma, kuyruklu rapor çalıştırma. Manuel kabul canlıya dağıtım değildir:
 `main` PR'ı açılmadı, canlı veritabanı ve Lightsail değişmedi. Canlı son bildirilen sürümde
 (`94e0f3d`) migration 0019 seviyesinde; 0020–0023'ün dördü de canlıda bekliyor. Bulgular MK-001…MK-011: T274–T282 (yeni),
 MK-002 → T270, MK-006 → T257; Jira kayıtlarını kullanıcı açtı. Öncelik ve yayın kapsamı kullanıcı
 kararı bekliyor; MK-009 (T280) yaklaşımı onaylı, teknik plan ve BUILD onayı yok.
+**Aktif iş (2026-12-12):** T257 / MK-006 veri temizleme güvenliği yerelde (commit yok; migration
+yok). Manuel kabul GO (kullanıcı bildirimi; ortam `127.0.0.1:3101`, `stok_test_t257`). Kabulün
+iki iyileştirmesi ve yeni hesap kilidi (`SEC-16`: 5 hata → 15 dk, kilit sonrası yeniden 5 hak;
+giriş de etkilenir) yerelde
+BUILD'de: kalan deneme hakkı, temizliğe özel kilit metni, panelde başarı bildirimi, ağ hatasında
+belirsiz sonuç metni. Kapılar yeşil (2026-12-13; bilinen kırmızılar T122, T207, T273 ayrıştırıldı),
+tam E2E 107/107 izole `stok_test_e2e_t257ek`'te. 3101 nihai build'le (`RVTXh58ZfMo0T3SFUeukz`)
+`stok_test_t257` üzerinde açık. Ek manuel kabul 5/5 GO (2026-12-13, kullanıcı bildirimi); son temizlik
+kaydı, işletme izolasyonu, defter-projeksiyon ve sayaç sıfırlanması veritabanında salt okunur
+doğrulandı. Commit onayı bekliyor. Ayrıntı TODOS T257.
 **Güvenlik (2026-12-08):** T268 kapandı: `unzipper` Zip Slip açığı (GHSA-2756-j7rr-9464, high;
 `exceljs` üzerinden) `exceljs>unzipper` 0.12.5 override ve derleme için `@aws-sdk/client-s3` yer
 tutucusuyla giderildi (`20c502e`; gerekçe ve kaldırma koşulu `SEC-15`). CI #193'te güvenlik kapısı
@@ -253,7 +263,10 @@ yolu çalıştırmıyor; canlıda acil dağıtım gerekmiyor, düzeltme normal y
 seviye bulgular ve akışlı okuyucu notu T269'da.
 **Ertelenen testler (kullanıcı kararı, 2026-11-29):** ayrıntılı manuel kabul testleri (T256,
 T257 açık) ve 20.000 satırlık performans testi (T235) yayın sonrasına ertelendi; yapılmadı.
-Geliştirme dilimlerinde ölçüm en fazla 2.000 satır (karar 2026-11-28).
+Geliştirme dilimlerinde ölçüm en fazla 2.000 satır (karar 2026-11-28). Kullanıcı kararı
+2026-12-13: 20.000 ürün gibi büyük ölçekli performans, yük ve stres testleri ilk ticari sürüme
+kadar ertelendi; yeni büyük test verisi üretilmez. Zorunlu CI, güvenlik, veri bütünlüğü,
+fonksiyonel ve regresyon testleri korunur; mevcut testler silinmez, kapsamı daraltılmaz.
 Açık kalanlar: T255 (fiyat geçmişi ekranı), T229, T226, T235, T238, T112 (`CRON_SECRET` canlıda yok).
 Dal modeli `OPS-13`: `master` fast-forward ile ilerletilip `main` olarak yeniden
 adlandırıldı; `development` → `main` PR'ları merge commit ile birleşir. Ruleset'ler: `main` PR, üç zorunlu CI işi, silme ve force-push yasağı; `development`
@@ -618,6 +631,16 @@ manuel kabul 2026-12-11'de 9/9 geçti (üstteki "Temel manuel kabul" satırı). 
 edilen görevlerin kapanış kararı; T259, T260, T262'nin ayrıntılı kabul eksikleri ve aşağıdaki
 "Manuel kabul eksikleri" satırı; manuel kabul bulgularının (T274–T282, T270, T257) önceliği ve
 yayın kapsamı. Canlıya dağıtım yapılmadı.
+
+**Yayın öncesi geliştirme sırası** (kullanıcı kararı 2026-12-12; ilk ticari sürümün kapsamı
+genişletilmez, sonrası müşteri geri bildirimine göre):
+1. T257 iyileştirmeleri, yeniden manuel kabul ve CI.
+2. Telefon kamerasıyla basit barkod okuma, ürün bulma ve ürün detayına yönlendirme.
+3. Excel aktarım ve önizleme iyileştirmeleri (T278, T279, T280).
+4. Arayüz ve ifade düzenlemeleri.
+5. Kalan manuel kabul ve nihai regresyon testleri.
+6. Teknik şartname ve yayın hazırlığı.
+7. PR, merge ve kontrollü Lightsail dağıtımı.
 
 **Faz 0.3 `master` → `main` geçişi (`OPS-13`)**: kapanış PR'ı #17 birleşti (2026-11-03); sonraki
 sürümler PR #18–#20, #22 ve #25 ile `main`'e geçti (`main` = `94e0f3d`; `development` önde, üstteki

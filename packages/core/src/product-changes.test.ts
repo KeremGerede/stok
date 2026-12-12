@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { pgErrorCode, productChanges, withTenant } from '@stok/db'
-import { type TestTenant, seedTestTenant, testAdminDb, testAppDb } from '@stok/db/testing'
+import { TEST_PASSWORD, type TestTenant, seedTestTenant, testAdminDb, testAppDb } from '@stok/db/testing'
 import { AppError, PRODUCT_CHANGE_FIELD_VALUES } from '@stok/shared'
 import { sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -694,7 +694,11 @@ describe('işletme verisi temizleme (DAT-30)', () => {
     const otherBefore = await totalRows(other.tenantId)
     expect(await totalRows(t.tenantId)).toBe(3)
 
-    const counts = await resetTenantData(actor, { confirm: true }, opts)
+    const counts = await resetTenantData(
+      { ...actor, tokenVersion: 0 },
+      { confirm: true, password: TEST_PASSWORD, lastResetId: null },
+      opts,
+    )
 
     expect(counts).toMatchObject({ productChanges: 3, products: 1 })
     expect(await totalRows(t.tenantId)).toBe(0)

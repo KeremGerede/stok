@@ -205,7 +205,7 @@ export async function actorFromAccessToken(
 ): Promise<Actor> {
   const now = options.now?.() ?? Date.now()
   const claims = await readToken(token, 'access', now)
-  return { tenantId: claims.tid, userId: claims.sub, role: claims.role }
+  return { tenantId: claims.tid, userId: claims.sub, role: claims.role, tokenVersion: claims.ver }
 }
 
 /** `Authorization: Bearer <token>` başlığını çözer. */

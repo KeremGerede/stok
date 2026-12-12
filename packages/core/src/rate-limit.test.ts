@@ -71,17 +71,26 @@ async function attemptBadLogins(email: string, times: number, at: number, ip?: s
 }
 
 describe('lockSecondsFor - kilit eğrisi', () => {
+  // Hesap kilidi 5. hatadan itibaren sabit 15 dakika (kullanıcı kararı 2026-12-12).
   it.each([
     [1, 0],
     [4, 0],
-    [5, 60],
-    [6, 120],
-    [7, 240],
-    [8, 480],
+    [5, 900],
+    [6, 900],
     [9, 900],
     [20, 900],
-  ])('%s hata → %s saniye', (failures, expected) => {
+  ])('e-posta: %s hata → %s saniye', (failures, expected) => {
     expect(lockSecondsFor(LOGIN_EMAIL_POLICY, failures)).toBe(expected)
+  })
+
+  // Adres sınırı değişmedi: 60 sn'den başlayan üstel eğri, 15 dk tavan.
+  it.each([
+    [49, 0],
+    [50, 60],
+    [51, 120],
+    [54, 900],
+  ])('adres: %s hata → %s saniye', (failures, expected) => {
+    expect(lockSecondsFor(LOGIN_IP_POLICY, failures)).toBe(expected)
   })
 
   it('çok yüksek sayıda hata Infinity üretmiyor', () => {
@@ -196,7 +205,7 @@ describe('login - hesap bazlı kilit', () => {
       'TOO_MANY_ATTEMPTS',
     )
     expect(err.http).toBe(429)
-    expect(err.details.retryAfterSeconds).toBe(60)
+    expect(err.details.retryAfterSeconds).toBe(15 * 60)
   })
 
   it('kilitliyken DOĞRU parola da kabul edilmiyor', async () => {
@@ -225,7 +234,7 @@ describe('login - hesap bazlı kilit', () => {
 
   it('kilit süresi dolunca giriş yeniden çalışıyor', async () => {
     const email = tenant.adminEmail
-    const afterLock = T0 + 61 * 1000
+    const afterLock = T0 + (15 * 60 + 1) * 1000
 
     const res = await login(
       { email, password: tenant.password },
@@ -241,32 +250,80 @@ describe('login - hesap bazlı kilit', () => {
     expect(state.failures).toBe(0)
   })
 
-  it('kilit üstel artıyor', async () => {
+  it('kilit 15 dakika; kilit bitince yeniden 5 hak; tekrarlanan kilit uzamıyor', async () => {
     const email = tenant.staffEmail
     await clearAttempts(app.db, 'LOGIN_EMAIL', email)
 
-    // 5. hatada 60 sn kilit.
-    await attemptBadLogins(email, 4, T0)
+    // 5. hatada 15 dk kilit.
+    expect(await attemptBadLogins(email, 4, T0)).toEqual(Array(4).fill('INVALID_CREDENTIALS'))
     const first = await expectAppError(
       login({ email, password: 'yanlis' }, { db: app.db, now: () => T0 }),
       'TOO_MANY_ATTEMPTS',
     )
-    expect(first.details.retryAfterSeconds).toBe(60)
+    expect(first.details.retryAfterSeconds).toBe(900)
 
-    // Kilit bittikten sonra bir hata daha → 6. hata → 120 sn.
-    const t1 = T0 + 61 * 1000
+    // Kilitliyken: kalan süre azalıyor, deneme süreyi uzatmıyor ve sayılmıyor.
+    const mid = await expectAppError(
+      login({ email, password: 'yanlis' }, { db: app.db, now: () => T0 + 600 * 1000 }),
+      'TOO_MANY_ATTEMPTS',
+    )
+    expect(mid.details.retryAfterSeconds).toBe(300)
+    expect((await readAttempts(app.db, 'LOGIN_EMAIL', email, LOGIN_EMAIL_POLICY, T0 + 600 * 1000)).failures).toBe(5)
+
+    // Kilit bitti: önceki hatalar yeni hakları azaltmıyor; dört hata serbest, beşinci kilit.
+    const t1 = T0 + 901 * 1000
+    expect(await attemptBadLogins(email, 4, t1)).toEqual(Array(4).fill('INVALID_CREDENTIALS'))
+    expect((await readAttempts(app.db, 'LOGIN_EMAIL', email, LOGIN_EMAIL_POLICY, t1)).failures).toBe(4)
     const second = await expectAppError(
       login({ email, password: 'yanlis' }, { db: app.db, now: () => t1 }),
       'TOO_MANY_ATTEMPTS',
     )
-    expect(second.details.retryAfterSeconds).toBe(120)
+    // Tekrarlanan kilit de 15 dakika: ek yaptırım yok.
+    expect(second.details.retryAfterSeconds).toBe(900)
+  })
 
-    const t2 = t1 + 121 * 1000
-    const third = await expectAppError(
-      login({ email, password: 'yanlis' }, { db: app.db, now: () => t2 }),
+  it('kilit bitiş sınırı: hemen önce kilitli, tam anda yeniden kilitliyor (belgeli), hemen sonra yeni 5 hak', async () => {
+    // Son hata L. Kilit `L + 900 sn`'de bitiyor (`lockedUntil <= now` kilitsiz),
+    // pencere `last_failure_at < now − 900 sn`'de düşüyor. Tam `L + 900 sn`
+    // milisaniyesinde ikisi ayrışıyor: kilit yok ama sayaç 5; o anda gelen
+    // hata 6. hata olup yeniden kilitliyor. Ortak `throwIfLocked` değişmedi.
+    const L = T0 + 5_000
+    const lock = 900 * 1000
+    const subjects = ['sinir-once@yok.test', 'sinir-tam@yok.test', 'sinir-sonra@yok.test']
+    for (const s of subjects) {
+      await clearAttempts(app.db, 'LOGIN_EMAIL', s)
+      await attemptBadLogins(s, 5, L)
+    }
+
+    // 1 ms önce: kilitli; kalan 1 sn.
+    const before = await expectAppError(
+      login({ email: subjects[0]!, password: 'x' }, { db: app.db, now: () => L + lock - 1 }),
       'TOO_MANY_ATTEMPTS',
     )
-    expect(third.details.retryAfterSeconds).toBe(240)
+    expect(before.details.retryAfterSeconds).toBe(1)
+
+    // Tam an: kilit bitmiş sayılıyor ama pencere henüz düşmedi → yeniden 15 dk.
+    const exact = await expectAppError(
+      login({ email: subjects[1]!, password: 'x' }, { db: app.db, now: () => L + lock }),
+      'TOO_MANY_ATTEMPTS',
+    )
+    expect(exact.details.retryAfterSeconds).toBe(900)
+    expect(exact.details.failures).toBe(6)
+
+    // 1 ms sonra: sayaç düştü; bu hata yeni turun ilki.
+    expect(await attemptBadLogins(subjects[2]!, 1, L + lock + 1)).toEqual(['INVALID_CREDENTIALS'])
+    expect(
+      (await readAttempts(app.db, 'LOGIN_EMAIL', subjects[2]!, LOGIN_EMAIL_POLICY, L + lock + 1)).failures,
+    ).toBe(1)
+  })
+
+  it('pencere hiçbir zaman en uzun kilitten kısa değil (yoksa sayaç kilit sürerken düşer)', () => {
+    for (const policy of [LOGIN_EMAIL_POLICY, LOGIN_IP_POLICY]) {
+      expect(policy.windowSeconds).toBeGreaterThanOrEqual(policy.maxLockSeconds)
+    }
+    // Onaylanan değerler (SEC-16); adres sınırı değişmedi.
+    expect(LOGIN_EMAIL_POLICY).toEqual({ threshold: 5, windowSeconds: 900, baseLockSeconds: 900, maxLockSeconds: 900 })
+    expect(LOGIN_IP_POLICY).toEqual({ threshold: 50, windowSeconds: 3600, baseLockSeconds: 60, maxLockSeconds: 900 })
   })
 
   it('sayaç e-posta başına: bir hesabın kilidi diğerini etkilemiyor', async () => {
@@ -295,7 +352,7 @@ describe('login - kullanıcı sayımı sızmıyor', () => {
       login({ email: ghost, password: 'x' }, { db: app.db, now: () => T0 }),
       'TOO_MANY_ATTEMPTS',
     )
-    expect(err.details.retryAfterSeconds).toBe(60)
+    expect(err.details.retryAfterSeconds).toBe(15 * 60)
   })
 
   it('var olan ve olmayan hesap aynı eşikte kilitleniyor', async () => {

@@ -1,5 +1,5 @@
 import { roleLabel } from '@stok/shared'
-import { actorCan, changeOwnPassword, currentProfile } from '@stok/core'
+import { actorCan, changeOwnPassword, currentProfile, getResetContext } from '@stok/core'
 import { appDb } from '@stok/db'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
@@ -60,10 +60,11 @@ export default async function SettingsPage({
 
   const params = await searchParams
   const message = messageFrom(params)
-  const [profile, theme, soundEnabled] = await Promise.all([
+  const [profile, theme, soundEnabled, resetContext] = await Promise.all([
     currentProfile(actor, { db: appDb() }),
     readTheme(),
     readSoundEnabled(),
+    actorCan(actor, 'data:reset') ? getResetContext(actor, { db: appDb() }) : null,
   ])
 
   async function saveTheme(form: FormData) {
@@ -266,7 +267,7 @@ export default async function SettingsPage({
         </form>
       </section>
 
-      {actorCan(actor, 'data:reset') ? <ResetDataSection /> : null}
+      {resetContext ? <ResetDataSection context={resetContext} /> : null}
     </div>
   )
 }

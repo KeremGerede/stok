@@ -44,6 +44,7 @@ describe('kiracı açma aracıyla açılan yönetici (T162)', () => {
       tenantId: created.tenantId,
       userId: created.adminUserId,
       role: 'ADMIN',
+      tokenVersion: 0,
     })
   })
 })
