@@ -1206,153 +1206,6 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     - M2 adetsiz işletme: yalnız kg, metre ya da litre birimli ürün varken büyük sayı ilk birimin
       toplamı ve birimi (ör. "34,5 kg"), "adet" yazmıyor; öteki birimler alt satırda.
   - Kaynak: kullanıcı isteği, 2026-11-28 (Jira bağlayıcısı bu oturumda yok; durum yalnız burada).
-- [ ] **T257 (P2)** - web - **Tek butonla veri temizleme**
-  - Manuel kabul bulgusu MK-006 (2026-12-11, kullanıcı; Jira kaydını kullanıcı açtı): "Tüm
-    Verileri Temizle" işleminin güvenlik ve onay mekanizmaları incelenecek. O turda yalnız
-    seçeneğin çalışan hesabında görünmediği doğrulandı; temizlik ayrı turda kabul edildi (aşağıda,
-    MK-006 manuel kabulü GO).
-  - MK-006 BUILD (2026-12-12, kullanıcı onayı; yerelde, commit yok): PLAN bulguları B1 (belirteçteki
-    rol 15 dk eski kalabiliyor; yetkisi düşürülen ya da pasif yönetici silebiliyordu) ve B2 (ekrandaki
-    "Silinecek" listesinde ürün değişiklik geçmişi yoktu) kapatıldı. Kapı ayrıca: veritabanından
-    aktif yönetici ve güncel `token_version`; hesabın parolası (giriş ile ortak `LOGIN_EMAIL`
-    sayacı); transaction'da advisory kilit, kullanıcı satırı `FOR SHARE`, parola özeti
-    karşılaştırması; `lastResetId` ile mükerrer istek reddi (`DATA_RESET_STALE`). Pencere işletme
-    adını gösteriyor; listeler `tenant_reset_data` (0022) ile birebir. Migration ve bağımlılık yok.
-    Ayrıntı `DAT-30` eki, S23.
-    - Dosyalar: core `tenant-reset.ts` (`getResetContext` eklendi), `authz.ts` (`Actor.tokenVersion`),
-      `auth.ts` (`actorFromAccessToken` sürümü taşıyor); shared `errors.ts`
-      (`DATA_RESET_PASSWORD_INVALID`, `DATA_RESET_STALE`); web `session.ts` (yenileme yolunda aktör
-      yeni erişim belirtecinden), `ayarlar/page.tsx`, `reset-data.tsx`, `actions.ts`.
-    - Testler: `tenant-reset.test.ts` 15 → 23; web `ayarlar/actions.test.ts` 2 → 4; e2e
-      `t257-veri-temizleme` (işletme adı, liste, parolasız pasif düğme, yanlış parola); `auth.test.ts`
-      ve `provisioned-login.test.ts` beklenen aktöre `tokenVersion`; `product-changes` ve `reversal`
-      temizlik çağrıları yeni girdiyle.
-    - `dogrula` (yalnız `stok_test_core`, `stok_test_web`; hedef adı, sunucu kimliği ve oid
-      doğrulandı): 13/13 mutasyon kırmızı; dosyalar yedekle birebir geri kondu. Ayrıntı S23.
-    - Kapılar: typecheck yeşil; lint (proje klasörleri) 332 dosya 0 hata 0 uyarı (`biome lint .`
-      takip edilmeyen `~/` klasörünü de tarıyor); drift "No schema changes"; web build yeşil;
-      denetim üretim 2 orta, genel 3 orta, yüksek/kritik 0. `pnpm test`: shared 113, db 327, web 224,
-      core 1.167/1.170: 3 kırmızı bilinen ve bu değişiklikle ilgisiz (T122 gün sınırı ×2, koşu yerel
-      01:50'de; T207 30 sn zaman aşımı, 120 sn sınırla 2/2 geçti). İlk tam koşuda ayrıca T273
-      zaman aşımı görüldü; ikinci koşuda geçti. Tam E2E yeni izole `stok_test_e2e_t257mk`'de
-      (oid 655499, 24 migration, demo seed'i) 107/107, 7,0 dk; T257 testleri 2/2.
-  - MK-006 manuel kabulü (2026-12-12, kullanıcı bildirimi; bu oturumda yeniden doğrulanmadı):
-    **GO**. Ortam `127.0.0.1:3101` (`next start`, ortak `apps/web/.next`), veritabanı
-    `stok_test_t257` (oid 656224, PostgreSQL sistem kimliği 7698449410655236131). İki sekmeli
-    STALE koruması başarılı; ikinci temizleme kullanıcının yeniden açık onayıyla yapıldı. İşletmeler
-    arası izolasyon ve stok tutarlılığı doğrulandı. Ortam ve kanıtlar korunuyor. İki iyileştirme
-    bulundu: kalan deneme hakkı ve başarı bildirimi (aşağıda).
-  - Manuel kabul eki BUILD (2026-12-12, kullanıcı onayı; yerelde, commit yok; migration ve
-    bağımlılık yok):
-    - Kalan deneme hakkı: core yanlış parola hatasına `remainingAttempts` (eşik − ortak
-      `LOGIN_EMAIL` sayacı; istemcide sayaç yok); metin iki satır ("Kalan deneme hakkınız: N").
-      Kilit `TOO_MANY_ATTEMPTS` → `DATA_RESET_LOCKED` (K1-A): hiçbir verinin silinmediği, giriş
-      ve temizliğin kilitli olduğu ve sunucudaki kilit bitişinden kalan dakika.
-    - Kilit politikası (`SEC-16`): e-posta kilidi 5. hatada 15 dk sabit (önce 60 sn'den üstel);
-      `LOGIN_EMAIL_POLICY.baseLockSeconds` 900. Giriş de etkilenir; giriş ekranı süreyi zaten
-      sunucudan gösteriyor, metni değişmedi. Kilitliyken deneme sayılmıyor (mevcut davranış).
-      Revizyon (kullanıcı kararı 2026-12-13, B): pencere 60 → 15 dk (`windowSeconds` 900); kilit
-      bitince sayaç SQL içinde atomik düşüyor, yeniden 5 hak; tekrarlanan kilit yine 15 dk.
-      Eşik altındaki hatalar 15 dk sessizlikte unutuluyor (kabul edildi). Tam bitiş milisaniyesinde
-      gelen hata yeniden kilitliyor (testte belgeli; ortak `throwIfLocked` değişmedi). `LOGIN_IP`
-      değişmedi. Migration yok.
-    - Başarı bildirimi: başarıda sekmeye özel `sessionStorage` işareti (işletme adı, ekrandaki
-      bağlamdan); panelde `ResetDoneNotice` okuyup siliyor, mevcut `Notice` ile `role="status"`
-      kabında gösteriyor. Depo hatası yönlendirmeyi engellemiyor. Yenilemede ve başka sekmede yok.
-    - Ağ hatası: yanıt gelmezse "Sunucudan işlem sonucu alınamadı. Yeniden denemeden önce
-      işletmenizin verilerini kontrol edin."; "Hiçbir veri silinmedi" denmiyor (sonuç bilinmiyor).
-    - Dosyalar: core `tenant-reset.ts`, `rate-limit.ts`; shared `errors.ts`; web
-      `ayarlar/reset-data.tsx`, `panel/page.tsx`. Testler: `tenant-reset.test.ts` 23 → 26 (tedarikçi
-      fiyat geçmişi birebir korunuyor; girişteki hata kalan hakkı düşürüyor; 15 dk kilit, kilitliyken
-      süre uzamıyor, süre dolunca yeniden deneme, sahte `Date` ile) ve kilit testinde kalan hak
-      4→1 ve kilit metni; `rate-limit.test.ts` 15 dk e-posta kilidi, değişmeyen adres eğrisi;
-      `errors.test.ts` +2; web `actions.test.ts` iki satırlı metin; e2e `t257-veri-temizleme` kalan
-      hak, ağ hatası (`page.route` ile kesilen POST), başarı bildirimi ve yenilemede yokluğu.
-    - `dogrula` (yalnız `stok_test_core`, `stok_test_web`; dosyalar yedekten aynı SHA-256 ile geri
-      kondu): kalan hakkın kaldırılması core 2 + web 1 kırmızı; kilit kodu dönüşümünün kaldırılması
-      2; kilit tabanını 60 sn'ye döndürmek 7; pencereyi 60 dk'ya döndürmek 4 (2026-12-13).
-      Başarı işaretinin silinmemesi mutasyonu E2E ile (aşağıdaki kapılar).
-    - Kapılar (2026-12-13, pencere revizyonundan sonra; kullanıcı onayıyla 3101 PID 8856 durduruldu):
-      typecheck yeşil; lint 332 dosya 0 hata; drift "No schema changes", dosya yok; `git diff
-      --check` temiz. Tam `pnpm test` (00:15 başladı, T122 penceresi içinde): shared 115/115, db
-      327/327, core 1.173/1.177; dört kırmızı bilinen: T207 zaman aşımı, T122 kasa açığı ×2 (cron,
-      `TZ=UTC` ile `cron.test.ts` 20/20), T273 "deneme hakkı bitince" 30 sn zaman aşımı (tek başına
-      geçti). `pnpm -r` core'da durduğu için web ayrı koşuldu: 224/224. T207 120 sn sınırla 2/2 (33 sn).
-      Web build yeşil. Tam E2E yeni izole `stok_test_e2e_t257ek`'te (oid 669960, sistem kimliği
-      7698449410655236131, 24 migration, demo seed'i; port 3000, `E2E_IZOLE_DB=1`): 107/107, 7,2 dk.
-    - E2E `dogrula` (başarı işaretinin silinmesi kaldırıldı): ilk sürümde test YEŞİL kaldı; "bildirim
-      yok" denetimi hydration'dan önce geçiyordu. Test güçlendirildi: işaretin depodan silindiği
-      `expect.poll` ile, yenilemeden sonra `networkidle` beklenip durum bölgesinde bildirim yok.
-      Mutasyonla kırmızı (depo denetimi: işaret kaldı); depo denetimi çıkarılınca arayüz denetimi de
-      tek başına kırmızı (`Expected 0, Received 1`). Spec ve bileşen yedekten aynı SHA-256 ile geri
-      kondu. Nihai build `RVTXh58ZfMo0T3SFUeukz`; T257 E2E 2/2. Tam E2E güçlendirmeden önceki
-      spec'le koştu; spec yalnız bu testin son adımında değişti.
-    - Manuel kabul ortamı yeniden açıldı (2026-12-13, mevcut başlatıcı, terminal sekmesi): yalnız
-      `127.0.0.1:3101` (PID 3316), `/giris` HTTP 200, sayfa nihai BUILD_ID'yi taşıyor; başlatıcı
-      doğrulaması `stok_test_t257` oid 656224, sistem kimliği 7698449410655236131, 24 migration,
-      bekleyen iş 0, SMTP ve `CRON_SECRET` boş; `/api/cron` iş çalıştırmadan 500 (`route.ts:92-97`).
-      Veri (salt okunur sayım): 2 işletme, 27 kullanıcı, 1.042 ürün, 5.357 hareket, 2 temizlik kaydı
-      (son 2026-12-12 19:46 UTC). Yeniden manuel kabule hazır.
-  - Ek manuel kabul (2026-12-13, kullanıcı bildirimi): **GO, 5/5**, arayüz kabul edildi. Yanlış
-    parolada "Kalan deneme hakkınız: 4"; parola alanı ve kutucuk sıfırlandı; doğru parolayla
-    temizlik yapıldı; panelde doğru işletme adıyla başarı bildirimi; yenilemede bildirim yok.
-  - Nihai veri doğrulaması (2026-12-13, bu oturumda, `stok_test_t257` oid 656224, salt okunur
-    transaction; kanıt özeti `C:\stok-yedek\manuel-kabul\kanit-t257\ozet.sql` ile):
-    - Son temizlik `0c362f61…` 2026-12-12 22:38:41 UTC, Demir Hırdavat, `admin@demir.example`;
-      sayım: 1 ürün, 1 hareket, 1 stok satırı, 1 ürün değişikliği (kabul öncesi eklenen veri);
-      Demir'in temizlik kaydı 3.
-    - Demir'de silinmesi gereken tablolar boş (ürün, barkod, hareket, projeksiyon, depo, konum,
-      fiyat ve ürün değişiklik geçmişi, aktarım). Korunan: kullanıcılar (2) ve tedarikçi (1)
-      özetleri hazırlık sonrası özetle aynı; tedarikçi kataloğu 2 satır, yalnız eşleşme çözüldü
-      (`product_id` boş, `UNMATCHED`; K2); işletme satırı duruyor.
-    - Yılmaz Kırtasiye: 12 tablonun satır sayısı ve içerik özeti (md5) hazırlık sonrası özetle
-      birebir (`ozet-1-hazirlik-sonrasi.txt`).
-    - Defter-projeksiyon farkı: iki işletmede 0 satır.
-    - `auth_attempts` boş: kabuldeki yanlış parola sayaç satırı yazdı, doğru parola onu sildi.
-      Satırı silen öteki yol `auth_prune_attempts` yalnız cron'dan çağrılıyor; bu ortamda cron kapalı.
-    - Mutasyon yedekleri: `rate-limit.ts`, `tenant-reset.ts`, `reset-data.tsx`, T257 spec'i
-      yedekleriyle bayt bayt aynı; diff'te `.only`, `.skip`, mutasyon kalıntısı yok.
-  - Neden: kullanıcı isteği; T256'dan sonraki iş (2026-11-28).
-  - Kapsam (kullanıcı kararı 2026-11-28): K1-A fiziksel silme (INV-2/DAT-10'un tek istisnası,
-    `DAT-30`, ADR-010), K2 tedarikçiler kalır ve eşleşmeler çözülür, K3 `tenant_resets` kaydı, K4
-    işlenmekte olan aktarım varken ret, K5 konumlar silinir. Güvenlik ekleri: istisna taklit
-    edilemez (rol, oturum değişkeni değil), aynı işletmenin yazmaları sıralanır, öteki işletmeler
-    etkilenmez, SECURITY DEFINER yetkileri ve search_path doğrulanır, sunucuda yetki ve onay,
-    geri alınamazlık açıkça söylenir.
-  - Durum (2026-11-28): `632fe6e` + `ac6cfeb`, CI #161 yeşil (1.591/1.591 test, E2E 60/60);
-    #160 yalnız yeni E2E'nin kurulumunda kırmızıydı ("Invalid URL": demo yolu işinde
-    `MIGRATION_DATABASE_URL` Playwright sürecine gelmiyordu; kök `.env` dotenv ile yükleniyor).
-    Kullanıcı kabulü bekliyor. Migration 0019 (`stok_reset` rolü,
-    `tenant_resets`, defter tetikleyicisi istisnası, `tenant_reset_data`); core `resetTenantData`,
-    izin `data:reset`; Ayarlar'da yalnız yöneticiye bölüm ve modal onay. Ayrıntı F-17, S23.
-    - Testler: `tenant-reset.test.ts` 14 (temizlik ve korunanlar, öteki işletme aynı, panel sıfır,
-      aynı stok koduyla yeniden kurulum; çalışan ve onaysız ret; RUNNING ret; commit edilmemiş ürün
-      ve hareket kalmıyor; bekleyen ürün oluşturma temizlikten sonra sıralanıyor, öteki işletme
-      beklemiyor; PREVIEWED aktarım RUNNING'e geçemiyor; onayın commit anıyla yarış; uygulama ve
-      sahip rolüyle DELETE reddi; bağlamsız çağrı; `tenant_resets` yazılamıyor; fonksiyon sahibi,
-      SECURITY DEFINER, search_path, ACL; rol bayrakları); web `ayarlar/actions.test.ts` 2; e2e
-      `t257-veri-temizleme` 2 (kendi açtığı işletmede: çalışan bölümü görmüyor; kutucuk
-      işaretlenmeden silme pasif, vazgeç siliyor değil, onayla silince panel sıfır); rol matrisi +1
-      satır; `rls.test.ts` politika listesi; `wipe-guard.ts` bilinen rol ve tablo listeleri.
-    - `dogrula` (yalnız `stok_test_core`): işletme satırı kilidi → 2 kırmızı; aktarım kaydı kilidi
-      → 1 (ilk denemede yeşil kaldı; onayın commit anıyla yarışan test eklendi, sonra kırmızı);
-      tetikleyici rol koşulu → 1; RUNNING reddi → 1; yetki → 1; sunucu onayı → 1. Geri konunca
-      14/14; dosyalar yedekle birebir aynı.
-    - Kritik diff incelemesi (commit öncesi) bulgusu ve düzeltmesi: `search_path`'te `pg_temp`
-      yazılı değildi; PostgreSQL tabloları önce oturumun geçici şemasında aradığı için `stok_app`
-      (TEMPORARY yetkisi var) aynı adlı geçici tabloyla kilidi atlatıp silmeyi yarım bırakabilirdi.
-      `pg_temp` sona eklendi; test eklendi (geçici `tenants`, `current_stock`, `products` ile çağrı
-      yine her şeyi siliyor). `dogrula`: `pg_temp` kaldırılınca 2 kırmızı; geri konunca 15/15.
-    - Kapılar: typecheck, lint (proje klasörleri), drift "No schema changes", web build yeşil;
-      `pnpm test` shared 109, db 327, core 953/954 (T207 zaman aşımı, 120 sn ile yeşil), web 198;
-      E2E izole DB'de (`stok_test_e2e_t257`, port 3100) 60/60. Performans ölçümü yapılmadı.
-    - Bulunan ve düzeltilen: `db:reset` kapısı (`wipe-guard.ts`) yeni rolü ve tabloyu tanımadığı
-      için reddediyordu (7 test kırmızı); listeler güncellendi.
-  - Canlı (2026-11-29, kullanıcı bildirimi): PR #25 ile `main`'de ve Lightsail'de (`94e0f3d`).
-    Migration 0019 başarılı; veritabanı rol ve fonksiyon güvenlik kontrolleri başarılı. Tüm
-    Verileri Temizle ekranı canlıda görüntülendi; temizliğin canlıda çalıştırıldığı bildirilmedi.
-    Manuel kabul ertelendi (kullanıcı kararı 2026-11-29); görev açık.
-  - Kaynak: kullanıcı isteği, 2026-11-28.
 - [ ] **T258 (P3)** - web - **Enter gerektirmeyen ürün arama (yazarken sonuç)**
   - Manuel kabul (2026-12-11, kullanıcı bildirimi ve ekran görüntüleri; `stok_test_manual`,
     `127.0.0.1:3100`): geçti. Yazarken arama, kısmi stok kodu ve büyük/küçük harf uyumu
@@ -2298,6 +2151,11 @@ yaklaşımı onaylı; teknik plan ve BUILD onayı yok.
     etkileyebilir. MK-006'nın ilk tam koşusunda bu testte zaman aşımı görüldü, ikinci koşuda geçti;
     2026-12-12 23:36 tam çekirdek koşusunda `cron.test.ts` geçti (süre ölçülmedi). Neden
     doğrulanmadı; ek kiracılar yalnız olası bir etken.
+  - Gözlem (2026-12-12, CI #204, çalışma `49038552866`, `b79dab2`): `cron.test.ts` 20/20 geçti;
+    dosya toplamı 32.982 ms, şimdiye kadarki en yüksek CI değeri (önceki 30.003 / 24.192 /
+    21.777 ms). Günlük test başına süre vermiyor; tek bir testin 30 sn sınırını aşıp aşmadığı
+    görünmüyor (koşu yeşil). Aynı commit `tenant-reset.test.ts`'i 26 teste çıkardı; artışın nedeni
+    doğrulanmadı, R2 yalnız olası bir etken. T273 açık.
   - Bağlı: T207 (aynı sınıf: yerel 30 sn sınırı), T240.
   - Doğrula: yavaş koşuda kiracı başına süre ölçülür; test yalnız kendi kiracılarını dolaşacak
     biçimde daraltılabiliyorsa tam koşuda süre 2 sn altında kalmalı.
@@ -2886,6 +2744,161 @@ FIFO maliyet.
 
 _(Bu dosyada açılıp kapanan görevler buraya iner. T1–T119'un kapanış kayıtları arşivde.)_
 
+- [x] **T257 (P2)** - web - **Tek butonla veri temizleme**
+  - Kapanış (2026-12-13, kullanıcı kararı): `b79dab2` (`development`, push edildi; yerel ve uzak
+    SHA aynı). CI #204 (çalışma `49038552866`) üç işiyle yeşil: 1.843/1.843 test (shared 115, db
+    327, core 1.177, web 224), tam E2E 107/107 (T257 2/2), lint 332 dosya 0 hata, drift "No schema
+    changes", denetim üretim 2 orta, genel 3 orta, yüksek/kritik 0. Manuel kabul: MK-006 GO
+    (2026-12-12) ve ek kabul 5/5 GO (2026-12-13), ikisi de kullanıcı bildirimi; veri doğrulaması
+    aşağıda. **Canlıya dağıtılmadı:** `main` PR'ı yok; canlıdaki (`94e0f3d`) sürüm MK-006 ve kabul
+    ekini taşımıyor. TEKNIK_SARTNAME F-17 güncellemesi toplu şartname hazırlığında (kullanıcı
+    kararı). Açık kalan bilinen sınırlar: T283 (eşzamanlı denemeler), `SEC-16` tam bitiş anı.
+  - Manuel kabul bulgusu MK-006 (2026-12-11, kullanıcı; Jira kaydını kullanıcı açtı): "Tüm
+    Verileri Temizle" işleminin güvenlik ve onay mekanizmaları incelenecek. O turda yalnız
+    seçeneğin çalışan hesabında görünmediği doğrulandı; temizlik ayrı turda kabul edildi (aşağıda,
+    MK-006 manuel kabulü GO).
+  - MK-006 BUILD (2026-12-12, kullanıcı onayı; yerelde, commit yok): PLAN bulguları B1 (belirteçteki
+    rol 15 dk eski kalabiliyor; yetkisi düşürülen ya da pasif yönetici silebiliyordu) ve B2 (ekrandaki
+    "Silinecek" listesinde ürün değişiklik geçmişi yoktu) kapatıldı. Kapı ayrıca: veritabanından
+    aktif yönetici ve güncel `token_version`; hesabın parolası (giriş ile ortak `LOGIN_EMAIL`
+    sayacı); transaction'da advisory kilit, kullanıcı satırı `FOR SHARE`, parola özeti
+    karşılaştırması; `lastResetId` ile mükerrer istek reddi (`DATA_RESET_STALE`). Pencere işletme
+    adını gösteriyor; listeler `tenant_reset_data` (0022) ile birebir. Migration ve bağımlılık yok.
+    Ayrıntı `DAT-30` eki, S23.
+    - Dosyalar: core `tenant-reset.ts` (`getResetContext` eklendi), `authz.ts` (`Actor.tokenVersion`),
+      `auth.ts` (`actorFromAccessToken` sürümü taşıyor); shared `errors.ts`
+      (`DATA_RESET_PASSWORD_INVALID`, `DATA_RESET_STALE`); web `session.ts` (yenileme yolunda aktör
+      yeni erişim belirtecinden), `ayarlar/page.tsx`, `reset-data.tsx`, `actions.ts`.
+    - Testler: `tenant-reset.test.ts` 15 → 23; web `ayarlar/actions.test.ts` 2 → 4; e2e
+      `t257-veri-temizleme` (işletme adı, liste, parolasız pasif düğme, yanlış parola); `auth.test.ts`
+      ve `provisioned-login.test.ts` beklenen aktöre `tokenVersion`; `product-changes` ve `reversal`
+      temizlik çağrıları yeni girdiyle.
+    - `dogrula` (yalnız `stok_test_core`, `stok_test_web`; hedef adı, sunucu kimliği ve oid
+      doğrulandı): 13/13 mutasyon kırmızı; dosyalar yedekle birebir geri kondu. Ayrıntı S23.
+    - Kapılar: typecheck yeşil; lint (proje klasörleri) 332 dosya 0 hata 0 uyarı (`biome lint .`
+      takip edilmeyen `~/` klasörünü de tarıyor); drift "No schema changes"; web build yeşil;
+      denetim üretim 2 orta, genel 3 orta, yüksek/kritik 0. `pnpm test`: shared 113, db 327, web 224,
+      core 1.167/1.170: 3 kırmızı bilinen ve bu değişiklikle ilgisiz (T122 gün sınırı ×2, koşu yerel
+      01:50'de; T207 30 sn zaman aşımı, 120 sn sınırla 2/2 geçti). İlk tam koşuda ayrıca T273
+      zaman aşımı görüldü; ikinci koşuda geçti. Tam E2E yeni izole `stok_test_e2e_t257mk`'de
+      (oid 655499, 24 migration, demo seed'i) 107/107, 7,0 dk; T257 testleri 2/2.
+  - MK-006 manuel kabulü (2026-12-12, kullanıcı bildirimi; bu oturumda yeniden doğrulanmadı):
+    **GO**. Ortam `127.0.0.1:3101` (`next start`, ortak `apps/web/.next`), veritabanı
+    `stok_test_t257` (oid 656224, PostgreSQL sistem kimliği 7698449410655236131). İki sekmeli
+    STALE koruması başarılı; ikinci temizleme kullanıcının yeniden açık onayıyla yapıldı. İşletmeler
+    arası izolasyon ve stok tutarlılığı doğrulandı. Ortam ve kanıtlar korunuyor. İki iyileştirme
+    bulundu: kalan deneme hakkı ve başarı bildirimi (aşağıda).
+  - Manuel kabul eki BUILD (2026-12-12, kullanıcı onayı; yerelde, commit yok; migration ve
+    bağımlılık yok):
+    - Kalan deneme hakkı: core yanlış parola hatasına `remainingAttempts` (eşik − ortak
+      `LOGIN_EMAIL` sayacı; istemcide sayaç yok); metin iki satır ("Kalan deneme hakkınız: N").
+      Kilit `TOO_MANY_ATTEMPTS` → `DATA_RESET_LOCKED` (K1-A): hiçbir verinin silinmediği, giriş
+      ve temizliğin kilitli olduğu ve sunucudaki kilit bitişinden kalan dakika.
+    - Kilit politikası (`SEC-16`): e-posta kilidi 5. hatada 15 dk sabit (önce 60 sn'den üstel);
+      `LOGIN_EMAIL_POLICY.baseLockSeconds` 900. Giriş de etkilenir; giriş ekranı süreyi zaten
+      sunucudan gösteriyor, metni değişmedi. Kilitliyken deneme sayılmıyor (mevcut davranış).
+      Revizyon (kullanıcı kararı 2026-12-13, B): pencere 60 → 15 dk (`windowSeconds` 900); kilit
+      bitince sayaç SQL içinde atomik düşüyor, yeniden 5 hak; tekrarlanan kilit yine 15 dk.
+      Eşik altındaki hatalar 15 dk sessizlikte unutuluyor (kabul edildi). Tam bitiş milisaniyesinde
+      gelen hata yeniden kilitliyor (testte belgeli; ortak `throwIfLocked` değişmedi). `LOGIN_IP`
+      değişmedi. Migration yok.
+    - Başarı bildirimi: başarıda sekmeye özel `sessionStorage` işareti (işletme adı, ekrandaki
+      bağlamdan); panelde `ResetDoneNotice` okuyup siliyor, mevcut `Notice` ile `role="status"`
+      kabında gösteriyor. Depo hatası yönlendirmeyi engellemiyor. Yenilemede ve başka sekmede yok.
+    - Ağ hatası: yanıt gelmezse "Sunucudan işlem sonucu alınamadı. Yeniden denemeden önce
+      işletmenizin verilerini kontrol edin."; "Hiçbir veri silinmedi" denmiyor (sonuç bilinmiyor).
+    - Dosyalar: core `tenant-reset.ts`, `rate-limit.ts`; shared `errors.ts`; web
+      `ayarlar/reset-data.tsx`, `panel/page.tsx`. Testler: `tenant-reset.test.ts` 23 → 26 (tedarikçi
+      fiyat geçmişi birebir korunuyor; girişteki hata kalan hakkı düşürüyor; 15 dk kilit, kilitliyken
+      süre uzamıyor, süre dolunca yeniden deneme, sahte `Date` ile) ve kilit testinde kalan hak
+      4→1 ve kilit metni; `rate-limit.test.ts` 15 dk e-posta kilidi, değişmeyen adres eğrisi;
+      `errors.test.ts` +2; web `actions.test.ts` iki satırlı metin; e2e `t257-veri-temizleme` kalan
+      hak, ağ hatası (`page.route` ile kesilen POST), başarı bildirimi ve yenilemede yokluğu.
+    - `dogrula` (yalnız `stok_test_core`, `stok_test_web`; dosyalar yedekten aynı SHA-256 ile geri
+      kondu): kalan hakkın kaldırılması core 2 + web 1 kırmızı; kilit kodu dönüşümünün kaldırılması
+      2; kilit tabanını 60 sn'ye döndürmek 7; pencereyi 60 dk'ya döndürmek 4 (2026-12-13).
+      Başarı işaretinin silinmemesi mutasyonu E2E ile (aşağıdaki kapılar).
+    - Kapılar (2026-12-13, pencere revizyonundan sonra; kullanıcı onayıyla 3101 PID 8856 durduruldu):
+      typecheck yeşil; lint 332 dosya 0 hata; drift "No schema changes", dosya yok; `git diff
+      --check` temiz. Tam `pnpm test` (00:15 başladı, T122 penceresi içinde): shared 115/115, db
+      327/327, core 1.173/1.177; dört kırmızı bilinen: T207 zaman aşımı, T122 kasa açığı ×2 (cron,
+      `TZ=UTC` ile `cron.test.ts` 20/20), T273 "deneme hakkı bitince" 30 sn zaman aşımı (tek başına
+      geçti). `pnpm -r` core'da durduğu için web ayrı koşuldu: 224/224. T207 120 sn sınırla 2/2 (33 sn).
+      Web build yeşil. Tam E2E yeni izole `stok_test_e2e_t257ek`'te (oid 669960, sistem kimliği
+      7698449410655236131, 24 migration, demo seed'i; port 3000, `E2E_IZOLE_DB=1`): 107/107, 7,2 dk.
+    - E2E `dogrula` (başarı işaretinin silinmesi kaldırıldı): ilk sürümde test YEŞİL kaldı; "bildirim
+      yok" denetimi hydration'dan önce geçiyordu. Test güçlendirildi: işaretin depodan silindiği
+      `expect.poll` ile, yenilemeden sonra `networkidle` beklenip durum bölgesinde bildirim yok.
+      Mutasyonla kırmızı (depo denetimi: işaret kaldı); depo denetimi çıkarılınca arayüz denetimi de
+      tek başına kırmızı (`Expected 0, Received 1`). Spec ve bileşen yedekten aynı SHA-256 ile geri
+      kondu. Nihai build `RVTXh58ZfMo0T3SFUeukz`; T257 E2E 2/2. Tam E2E güçlendirmeden önceki
+      spec'le koştu; spec yalnız bu testin son adımında değişti.
+    - Manuel kabul ortamı yeniden açıldı (2026-12-13, mevcut başlatıcı, terminal sekmesi): yalnız
+      `127.0.0.1:3101` (PID 3316), `/giris` HTTP 200, sayfa nihai BUILD_ID'yi taşıyor; başlatıcı
+      doğrulaması `stok_test_t257` oid 656224, sistem kimliği 7698449410655236131, 24 migration,
+      bekleyen iş 0, SMTP ve `CRON_SECRET` boş; `/api/cron` iş çalıştırmadan 500 (`route.ts:92-97`).
+      Veri (salt okunur sayım): 2 işletme, 27 kullanıcı, 1.042 ürün, 5.357 hareket, 2 temizlik kaydı
+      (son 2026-12-12 19:46 UTC). Yeniden manuel kabule hazır.
+  - Ek manuel kabul (2026-12-13, kullanıcı bildirimi): **GO, 5/5**, arayüz kabul edildi. Yanlış
+    parolada "Kalan deneme hakkınız: 4"; parola alanı ve kutucuk sıfırlandı; doğru parolayla
+    temizlik yapıldı; panelde doğru işletme adıyla başarı bildirimi; yenilemede bildirim yok.
+  - Nihai veri doğrulaması (2026-12-13, bu oturumda, `stok_test_t257` oid 656224, salt okunur
+    transaction; kanıt özeti `C:\stok-yedek\manuel-kabul\kanit-t257\ozet.sql` ile):
+    - Son temizlik `0c362f61…` 2026-12-12 22:38:41 UTC, Demir Hırdavat, `admin@demir.example`;
+      sayım: 1 ürün, 1 hareket, 1 stok satırı, 1 ürün değişikliği (kabul öncesi eklenen veri);
+      Demir'in temizlik kaydı 3.
+    - Demir'de silinmesi gereken tablolar boş (ürün, barkod, hareket, projeksiyon, depo, konum,
+      fiyat ve ürün değişiklik geçmişi, aktarım). Korunan: kullanıcılar (2) ve tedarikçi (1)
+      özetleri hazırlık sonrası özetle aynı; tedarikçi kataloğu 2 satır, yalnız eşleşme çözüldü
+      (`product_id` boş, `UNMATCHED`; K2); işletme satırı duruyor.
+    - Yılmaz Kırtasiye: 12 tablonun satır sayısı ve içerik özeti (md5) hazırlık sonrası özetle
+      birebir (`ozet-1-hazirlik-sonrasi.txt`).
+    - Defter-projeksiyon farkı: iki işletmede 0 satır.
+    - `auth_attempts` boş: kabuldeki yanlış parola sayaç satırı yazdı, doğru parola onu sildi.
+      Satırı silen öteki yol `auth_prune_attempts` yalnız cron'dan çağrılıyor; bu ortamda cron kapalı.
+    - Mutasyon yedekleri: `rate-limit.ts`, `tenant-reset.ts`, `reset-data.tsx`, T257 spec'i
+      yedekleriyle bayt bayt aynı; diff'te `.only`, `.skip`, mutasyon kalıntısı yok.
+  - Neden: kullanıcı isteği; T256'dan sonraki iş (2026-11-28).
+  - Kapsam (kullanıcı kararı 2026-11-28): K1-A fiziksel silme (INV-2/DAT-10'un tek istisnası,
+    `DAT-30`, ADR-010), K2 tedarikçiler kalır ve eşleşmeler çözülür, K3 `tenant_resets` kaydı, K4
+    işlenmekte olan aktarım varken ret, K5 konumlar silinir. Güvenlik ekleri: istisna taklit
+    edilemez (rol, oturum değişkeni değil), aynı işletmenin yazmaları sıralanır, öteki işletmeler
+    etkilenmez, SECURITY DEFINER yetkileri ve search_path doğrulanır, sunucuda yetki ve onay,
+    geri alınamazlık açıkça söylenir.
+  - Durum (2026-11-28): `632fe6e` + `ac6cfeb`, CI #161 yeşil (1.591/1.591 test, E2E 60/60);
+    #160 yalnız yeni E2E'nin kurulumunda kırmızıydı ("Invalid URL": demo yolu işinde
+    `MIGRATION_DATABASE_URL` Playwright sürecine gelmiyordu; kök `.env` dotenv ile yükleniyor).
+    Kullanıcı kabulü bekliyor. Migration 0019 (`stok_reset` rolü,
+    `tenant_resets`, defter tetikleyicisi istisnası, `tenant_reset_data`); core `resetTenantData`,
+    izin `data:reset`; Ayarlar'da yalnız yöneticiye bölüm ve modal onay. Ayrıntı F-17, S23.
+    - Testler: `tenant-reset.test.ts` 14 (temizlik ve korunanlar, öteki işletme aynı, panel sıfır,
+      aynı stok koduyla yeniden kurulum; çalışan ve onaysız ret; RUNNING ret; commit edilmemiş ürün
+      ve hareket kalmıyor; bekleyen ürün oluşturma temizlikten sonra sıralanıyor, öteki işletme
+      beklemiyor; PREVIEWED aktarım RUNNING'e geçemiyor; onayın commit anıyla yarış; uygulama ve
+      sahip rolüyle DELETE reddi; bağlamsız çağrı; `tenant_resets` yazılamıyor; fonksiyon sahibi,
+      SECURITY DEFINER, search_path, ACL; rol bayrakları); web `ayarlar/actions.test.ts` 2; e2e
+      `t257-veri-temizleme` 2 (kendi açtığı işletmede: çalışan bölümü görmüyor; kutucuk
+      işaretlenmeden silme pasif, vazgeç siliyor değil, onayla silince panel sıfır); rol matrisi +1
+      satır; `rls.test.ts` politika listesi; `wipe-guard.ts` bilinen rol ve tablo listeleri.
+    - `dogrula` (yalnız `stok_test_core`): işletme satırı kilidi → 2 kırmızı; aktarım kaydı kilidi
+      → 1 (ilk denemede yeşil kaldı; onayın commit anıyla yarışan test eklendi, sonra kırmızı);
+      tetikleyici rol koşulu → 1; RUNNING reddi → 1; yetki → 1; sunucu onayı → 1. Geri konunca
+      14/14; dosyalar yedekle birebir aynı.
+    - Kritik diff incelemesi (commit öncesi) bulgusu ve düzeltmesi: `search_path`'te `pg_temp`
+      yazılı değildi; PostgreSQL tabloları önce oturumun geçici şemasında aradığı için `stok_app`
+      (TEMPORARY yetkisi var) aynı adlı geçici tabloyla kilidi atlatıp silmeyi yarım bırakabilirdi.
+      `pg_temp` sona eklendi; test eklendi (geçici `tenants`, `current_stock`, `products` ile çağrı
+      yine her şeyi siliyor). `dogrula`: `pg_temp` kaldırılınca 2 kırmızı; geri konunca 15/15.
+    - Kapılar: typecheck, lint (proje klasörleri), drift "No schema changes", web build yeşil;
+      `pnpm test` shared 109, db 327, core 953/954 (T207 zaman aşımı, 120 sn ile yeşil), web 198;
+      E2E izole DB'de (`stok_test_e2e_t257`, port 3100) 60/60. Performans ölçümü yapılmadı.
+    - Bulunan ve düzeltilen: `db:reset` kapısı (`wipe-guard.ts`) yeni rolü ve tabloyu tanımadığı
+      için reddediyordu (7 test kırmızı); listeler güncellendi.
+  - Canlı (2026-11-29, kullanıcı bildirimi): PR #25 ile `main`'de ve Lightsail'de (`94e0f3d`).
+    Migration 0019 başarılı; veritabanı rol ve fonksiyon güvenlik kontrolleri başarılı. Tüm
+    Verileri Temizle ekranı canlıda görüntülendi; temizliğin canlıda çalıştırıldığı bildirilmedi.
+    Manuel kabul ertelendi (kullanıcı kararı 2026-11-29); görev açık.
+  - Kaynak: kullanıcı isteği, 2026-11-28.
 - [x] **T268 (P1)** - güvenlik - **`unzipper` Zip Slip açığı (GHSA-2756-j7rr-9464 / CVE-2026-59972) CI güvenlik kapısını kırıyor**
   - Kapanış (2026-12-08): `20c502e` (`development`). CI #193 (çalışma `48042625331`) "Üretim
     bağımlılık denetimi (bloklayıcı)" ve "Bağımlılık denetimi" adımları yeşil, yüksek/kritik 0;
