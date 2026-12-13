@@ -36,6 +36,28 @@ veriyi baştan yüklemek için `pnpm demo --seed`, Docker veritabanını tamamen
 `pnpm db:reset` (ikisi de "Kurulum ayrıntıları" bölümünde). macOS ve Linux'ta aynı akış
 proje klasöründe `pnpm demo` komutudur.
 
+### Node kurmadan: her şey Docker'da
+
+Yalnız Docker Desktop yeterli. Proje klasöründe:
+
+```powershell
+docker compose --profile uygulama up -d --build
+```
+
+İlk derleme birkaç dakika sürer; sonra http://localhost:3000. Veritabanı, şema ve
+(veritabanında hiç ürün yoksa) örnek veri kendiliğinden kurulur; giriş bilgileri
+yukarıdaki tabloda. Durdurmak için (veri kalır):
+
+```powershell
+docker compose --profile uygulama down
+```
+
+Bu, üretim imajının aynısıdır (`next start`): kod değişikliği için komutu yeniden
+çalıştırın, imaj yeniden derlenir. Kaydedince yenilenen geliştirme için `pnpm dev`
+kullanın. İkisi aynı anda açılamaz (ikisi de 3000 portunu kullanır); aynı veritabanını
+gösterdikleri için verileri aynıdır. Docker yığını kendi oturum anahtarını üretip
+`stok_sir` volume'ünde saklar, `.env`'deki `AUTH_SECRET`'i kullanmaz.
+
 ## Telefon kamerasıyla barkod okutma (pilot)
 
 Telefonun kamerasıyla okunan barkod, bilgisayardaki giriş/çıkış ekranında (`/hareket`)

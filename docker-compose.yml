@@ -30,5 +30,92 @@ services:
       timeout: 5s
       retries: 10
 
+  # ------------------------------------------------------------------------
+  # WEB UYGULAMASI DOCKER'DA (isteğe bağlı) — Node kurmadan tek komut:
+  #
+  #   docker compose --profile uygulama up -d --build     → http://localhost:3000
+  #   docker compose --profile uygulama down              (veri kalır)
+  #
+  # Üretim imajının AYNISI (Dockerfile `runtime`/`tools`): `next start`, kod
+  # değişince imaj yeniden derlenir. Kaydedince yenilenen geliştirme için
+  # `pnpm dev` kullanılmaya devam eder.
+  #
+  # PROFİL ŞART: profilsiz olsaydı `pnpm db:up` (`docker compose up -d`) her
+  # seferinde web imajını da derleyip 3000'i tutardı; `pnpm dev` ve E2E
+  # (port 3000 boş olmalı) açılamazdı. Aynı nedenle ikisi aynı anda çalışmaz.
+  #
+  # Veritabanı yukarıdaki geliştirme veritabanının KENDİSİ: `pnpm dev` ile
+  # aynı veri görünür. Örnek veri yalnız hiç ürün yoksa yüklenir.
+  # ------------------------------------------------------------------------
+  kurulum:
+    build:
+      context: .
+      target: tools
+    image: stok-tools:local
+    profiles: [uygulama]
+    depends_on:
+      db:
+        condition: service_healthy
+    # Sır volume'üne yazıp sahipliği `node`'a veriyor, sonra veritabanı
+    # adımlarını `node` kullanıcısıyla koşuyor (scripts/docker-kurulum.mjs).
+    user: root
+    # Veritabanı konteynerinin ağ alanı: `127.0.0.1:5432` o veritabanı.
+    # Seed ve init yalnız yerel hedefe izin veriyor (target.ts); `db` adı
+    # uzak sayılırdı. Koruma gevşetilmedi, hedef gerçekten yerel.
+    network_mode: service:db
+    environment:
+      MIGRATION_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/stok
+    volumes:
+      - stok_sir:/sir
+    command: ['node', '/app/scripts/docker-kurulum.mjs']
+
+  web:
+    build:
+      context: .
+      target: runtime
+    image: stok-web:local
+    profiles: [uygulama]
+    restart: unless-stopped
+    depends_on:
+      kurulum:
+        condition: service_completed_successfully
+    ports:
+      # 127.0.0.1: veritabanı portuyla aynı gerekçe (S19). Telefon okutması
+      # tünelle bu makinedeki 3000'e geldiği için etkilenmiyor.
+      - '127.0.0.1:3000:3000'
+    environment:
+      # stok_app: RLS'e tabi rol; parola db/init/01-roles.sql'deki geliştirme
+      # parolası. Sahip rolü bu servise verilmez (üretimdeki kural).
+      DATABASE_URL: postgresql://stok_app:stok_app_dev@db:5432/stok
+      APP_URL: http://localhost:3000
+      MIN_CLIENT_VERSION: '1.0.0'
+      SMTP_URL: ''
+      REPORT_FROM_EMAIL: stok@example.com
+      CRON_SECRET: ''
+      # Kök `.env`'deki değer (compose onu kendisi okuyor); yoksa kapalı.
+      ENABLE_PHONE_SCANNER: ${ENABLE_PHONE_SCANNER:-false}
+    volumes:
+      - stok_sir:/sir:ro
+    # AUTH_SECRET `kurulum`un ürettiği dosyadan. `set -e`: dosya okunamazsa
+    # web boş anahtarla açılmaya çalışmasın, açıkça düşsün. `$$`: compose'un
+    # kendi değişken açmasından kaçış; kabuğa tek `$` gider.
+    command:
+      - sh
+      - -c
+      - set -e; AUTH_SECRET="$$(cat /sir/auth_secret)"; export AUTH_SECRET; exec node node_modules/next/dist/bin/next start -H 0.0.0.0 -p 3000
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/api/v1/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
 volumes:
   stok_pgdata:
+  # Docker yığınının AUTH_SECRET'i. Silinirse yeni anahtar üretilir ve bütün
+  # oturumlar düşer; veri etkilenmez.
+  stok_sir:
