@@ -13,6 +13,7 @@ import { KpiCard } from '@/components/kpi-card'
 import { ProductThumb } from '@/components/product-cell'
 import { formatMoney } from '@/lib/format'
 import { currentActor } from '@/server/session'
+import { ResetDoneNotice } from '../ayarlar/reset-data'
 
 /**
  * ============================================================================
@@ -224,6 +225,12 @@ export default async function DashboardPage() {
 
   return (
     <>
+      {/* T257: veri temizlendikten sonraki tek seferlik bildirim (reset-data.tsx).
+          Bandın ÜSTÜNDE: işlemin sonucu, sayfanın olağan "bugün nasıl" cevabından
+          önce okunmalı; bandın içine konsaydı koyu zeminde Notice renkleri
+          okunmuyor, altına konsaydı ilk ekranın dışına düşebiliyordu. */}
+      <ResetDoneNotice />
+
       {/* ── 1. UYARILAR — koyu bant ─────────────────────────────── */}
       <div
         className="kademe relative mb-4 overflow-hidden rounded-card bg-band px-5 py-5 text-band-ink shadow-[0_18px_40px_-16px_rgb(43_29_20/0.5)] sm:px-7 sm:py-6"

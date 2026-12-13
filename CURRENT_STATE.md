@@ -4,14 +4,14 @@ Yalnız BUGÜNÜN gerçeği. Her merge'te ya da durum değiştiğinde güncellen
 satırlar silinir (tarihçe git'te). Ayrıntı yazılmaz: işler → `TODOS.md`,
 kararlar → `DECISIONS.md`, model → `PROJECT_BRAIN.md`.
 
-**Tarih:** 2026-12-12 · **Depo:** `KeremGerede/stok` (eski adres `asadexa/stok` GitHub'da
+**Tarih:** 2026-12-13 · **Depo:** `KeremGerede/stok` (eski adres `asadexa/stok` GitHub'da
 yönlendiriliyor) · **Çalışma branch'i:** `development` · **Kararlı dal:** `main` (varsayılan dal).
 `origin/main` = `94e0f3d` (PR #25 merge commit'i, 2026-11-28 23:46 UTC). `origin/development` =
-`2df867e`; `2df867e` itibarıyla `main`'in 33 commit önünde, 0 geride (T259, T260, T262 Aşama 1–2,
-T258, T263, T211, T266, T255, T229, T226, T268, T127 Dilim 1–3, T245 Dilim 1–3, T271 ve belge
-commit'leri; bu sayıya sonraki belge commit'leri dahil değil). CI #202 (çalışma `48315195496`,
-`2df867e`; kod içeren son commit `51c3140`, CI #201) ilk denemede yeşil, üç iş: 1.824/1.824 test, tam E2E 107/107, lint 332 dosya 0 hata,
-üretim denetimi 2 orta, genel denetim 3 orta, yüksek/kritik 0. `main` PR'ı açılmadı (2026-12-09 `git fetch` ile doğrulandı). PR CI #163 (`83d566f`) ve `main` CI #164 (`94e0f3d`) yeşil, üç iş.
+`b79dab2`; `b79dab2` itibarıyla `main`'in 35 commit önünde, 0 geride (T259, T260, T262 Aşama 1–2,
+T258, T263, T211, T266, T255, T229, T226, T268, T127 Dilim 1–3, T245 Dilim 1–3, T271, T257
+MK-006 ve belge commit'leri; bu sayıya sonraki belge commit'leri dahil değil). CI #204 (çalışma
+`49038552866`, `b79dab2`, kod içeren son commit) ilk denemede yeşil, üç iş: 1.843/1.843 test, tam
+E2E 107/107, lint 332 dosya 0 hata, üretim denetimi 2 orta, genel denetim 3 orta, yüksek/kritik 0. `main` PR'ı açılmadı (2026-12-09 `git fetch` ile doğrulandı). PR CI #163 (`83d566f`) ve `main` CI #164 (`94e0f3d`) yeşil, üç iş.
 PR #25'in kapsamı: T249 Dilim 1–4, T204, T224 (fiyat geçmişi altyapısı ve kontrollü fiyat
 güncellemesi; geçmiş ekranı yok, T255), `PRD-26` Dilim 0–4 (Mal Kabul, Envanteri Güncelle, tek
 "Dosyadan aktar" ekranı), T256 ve T257; migration 0017–0019. Kod içeren son commit `ac6cfeb`:
@@ -237,13 +237,20 @@ tamamlandı; görevler açık kalıyor, nihai kapanış yayın öncesi doğrulam
 değerlendirilecek (kullanıcı kararı 2026-12-12). Bu turda doğrulanmayanlar: T263'ün kayıt sürerken
 ayrılma uyarısı (yalnız E2E kanıtı) ve T264'ün kalan mükerrer hareket riskleri (T264 açık); T259,
 T260 ve T262'nin ayrıntılı kabul eksikleri (aşağıdaki aktif iş satırları ve TODOS); "Manuel kabul
-eksikleri" satırındaki öteki görevler; T257'nin manuel kabulü tamamlanmadı (veri temizleme işlemi
-çalıştırılmadı; yalnız seçeneğin çalışana görünmediği görüldü); cron, gerçek e-posta gönderimi,
+eksikleri" satırındaki öteki görevler; T257 bu turda değil, ayrı turda kabul edildi (aşağıdaki "T257
+kapandı" satırı); cron, gerçek e-posta gönderimi,
 telefon kamerasıyla barkod okuma, kuyruklu rapor çalıştırma. Manuel kabul canlıya dağıtım değildir:
 `main` PR'ı açılmadı, canlı veritabanı ve Lightsail değişmedi. Canlı son bildirilen sürümde
 (`94e0f3d`) migration 0019 seviyesinde; 0020–0023'ün dördü de canlıda bekliyor. Bulgular MK-001…MK-011: T274–T282 (yeni),
 MK-002 → T270, MK-006 → T257; Jira kayıtlarını kullanıcı açtı. Öncelik ve yayın kapsamı kullanıcı
 kararı bekliyor; MK-009 (T280) yaklaşımı onaylı, teknik plan ve BUILD onayı yok.
+**T257 kapandı (2026-12-13):** MK-006 veri temizleme güvenliği ve manuel kabul eki `b79dab2` ile
+`development`'ta (migration yok); CI #204 yeşil. Manuel kabul GO (MK-006 2026-12-12, ek kabul 5/5
+2026-12-13; kullanıcı bildirimi; ortam `127.0.0.1:3101`, `stok_test_t257`). Hesap kilidi `SEC-16`
+(5 hata → 15 dk, kilit sonrası yeniden 5 hak) girişi de etkiliyor. **Canlıya dağıtılmadı.**
+Bilinen sınırlar: T283, `SEC-16` tam bitiş anı. Ayrıntı TODOS T257 (Kapananlar).
+**Aktif iş:** yok. Sıradaki: telefon kamerasıyla barkod okuma (aşağıda "Yayın öncesi geliştirme
+sırası" 2. madde); plan ve BUILD onayı yok.
 **Güvenlik (2026-12-08):** T268 kapandı: `unzipper` Zip Slip açığı (GHSA-2756-j7rr-9464, high;
 `exceljs` üzerinden) `exceljs>unzipper` 0.12.5 override ve derleme için `@aws-sdk/client-s3` yer
 tutucusuyla giderildi (`20c502e`; gerekçe ve kaldırma koşulu `SEC-15`). CI #193'te güvenlik kapısı
@@ -251,9 +258,12 @@ geçti, CI #195 yeşil: üretimde 2, genelde 3 orta seviye bulgu, yüksek/kritik
 `development`'ta; `main` ve canlı (`94e0f3d`) eski `unzipper` sürümünü taşıyor. Uygulama açık olan
 yolu çalıştırmıyor; canlıda acil dağıtım gerekmiyor, düzeltme normal yayınla gider. Kalan orta
 seviye bulgular ve akışlı okuyucu notu T269'da.
-**Ertelenen testler (kullanıcı kararı, 2026-11-29):** ayrıntılı manuel kabul testleri (T256,
-T257 açık) ve 20.000 satırlık performans testi (T235) yayın sonrasına ertelendi; yapılmadı.
-Geliştirme dilimlerinde ölçüm en fazla 2.000 satır (karar 2026-11-28).
+**Ertelenen testler (kullanıcı kararı, 2026-11-29):** ayrıntılı manuel kabul testleri (T256
+açık; T257'ninki 2026-12-13'te yapıldı ve görev kapandı) ve 20.000 satırlık performans testi (T235) yayın sonrasına ertelendi; yapılmadı.
+Geliştirme dilimlerinde ölçüm en fazla 2.000 satır (karar 2026-11-28). Kullanıcı kararı
+2026-12-13: 20.000 ürün gibi büyük ölçekli performans, yük ve stres testleri ilk ticari sürüme
+kadar ertelendi; yeni büyük test verisi üretilmez. Zorunlu CI, güvenlik, veri bütünlüğü,
+fonksiyonel ve regresyon testleri korunur; mevcut testler silinmez, kapsamı daraltılmaz.
 Açık kalanlar: T255 (fiyat geçmişi ekranı), T229, T226, T235, T238, T112 (`CRON_SECRET` canlıda yok).
 Dal modeli `OPS-13`: `master` fast-forward ile ilerletilip `main` olarak yeniden
 adlandırıldı; `development` → `main` PR'ları merge commit ile birleşir. Ruleset'ler: `main` PR, üç zorunlu CI işi, silme ve force-push yasağı; `development`
@@ -512,7 +522,9 @@ bekleyen yok. Çok depo ve Envanteri Güncelle (F-15) manuel kabul testinde kabu
   süresi ölçülmedi (T235). `main`'de ve canlıda (`94e0f3d`); manuel kabul
   testleri ertelendi.
 - **Panelde toplam stok (T256) ve tüm verileri temizleme (T257, F-17)**: `main`'de ve canlıda
-  (`94e0f3d`); ekranlar canlıda görüntülendi; manuel kabul testleri ertelendi (TODOS T256, T257).
+  (`94e0f3d`); ekranlar canlıda görüntülendi; T256'nın manuel kabul testleri ertelendi. T257'nin
+  parola, güncel yönetici ve mükerrer istek koruması (MK-006) ve `SEC-16` yalnız `development`'ta
+  (`b79dab2`); canlıdaki temizlik ekranı bu korumaları taşımıyor.
 - **Ürün görseli**: yalnız URL; yükleme yok (T136).
 - **Kritik stok**: yalnız e-posta, push yok.
 - **Konum yönetimi**: arayüz yok.
@@ -616,8 +628,19 @@ geçici kapsayıcıda izole inceleme, yalnız tanınan kümede silme. Geliştirm
 **Ana aşama (2026-12-12):** özellik geliştirme tamamlandı; yerel demo 24/24 migration'da. Temel
 manuel kabul 2026-12-11'de 9/9 geçti (üstteki "Temel manuel kabul" satırı). Açık kalanlar: kabul
 edilen görevlerin kapanış kararı; T259, T260, T262'nin ayrıntılı kabul eksikleri ve aşağıdaki
-"Manuel kabul eksikleri" satırı; manuel kabul bulgularının (T274–T282, T270, T257) önceliği ve
-yayın kapsamı. Canlıya dağıtım yapılmadı.
+"Manuel kabul eksikleri" satırı; manuel kabul bulgularının (T274–T282, T270) önceliği ve
+yayın kapsamı (MK-006 → T257 kapandı, 2026-12-13). Canlıya dağıtım yapılmadı.
+
+**Yayın öncesi geliştirme sırası** (kullanıcı kararı 2026-12-12; ilk ticari sürümün kapsamı
+genişletilmez, sonrası müşteri geri bildirimine göre):
+1. T257 iyileştirmeleri, yeniden manuel kabul ve CI. **Tamamlandı** (`b79dab2`, CI #204, 2026-12-13).
+2. Telefon kamerasıyla basit barkod okuma, ürün bulma ve ürün detayına yönlendirme. **Sıradaki**
+   (plan yok, BUILD onayı yok).
+3. Excel aktarım ve önizleme iyileştirmeleri (T278, T279, T280).
+4. Arayüz ve ifade düzenlemeleri.
+5. Kalan manuel kabul ve nihai regresyon testleri.
+6. Teknik şartname ve yayın hazırlığı.
+7. PR, merge ve kontrollü Lightsail dağıtımı.
 
 **Faz 0.3 `master` → `main` geçişi (`OPS-13`)**: kapanış PR'ı #17 birleşti (2026-11-03); sonraki
 sürümler PR #18–#20, #22 ve #25 ile `main`'e geçti (`main` = `94e0f3d`; `development` önde, üstteki

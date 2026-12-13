@@ -172,14 +172,9 @@ const resolveSession = cache(async function resolveSession(): Promise<Session> {
     persisted = false
   }
 
-  return {
-    actor: {
-      tenantId: renewed.user.tenantId,
-      userId: renewed.user.userId,
-      role: renewed.user.role,
-    },
-    persisted,
-  }
+  // Aktör yeni erişim belirtecinden: belirteç sürümü (`ver`) yalnız orada ve
+  // erişim çereziyle gelen aktörle aynı biçimde kuruluyor (T257 temizlik kapısı).
+  return { actor: await actorFromAccessToken(renewed.tokens.accessToken), persisted }
 })
 
 /**

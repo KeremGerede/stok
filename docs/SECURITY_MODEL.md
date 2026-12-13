@@ -170,7 +170,9 @@ güncellenir. Yeni tehdit yeni ID alır; ID yeniden kullanılmaz.
 
 ### S9 — Girişte kaba kuvvet
 - **Koruma:** kalıcı sayaç tablosu (uygulama rolüne kapalı, yalnız SECURITY
-  DEFINER fonksiyonları). E-posta 5 hata → 60 sn, üstel, 15 dk tavan; IP 50 hata.
+  DEFINER fonksiyonları). E-posta 5 hata → 15 dk kilit, sabit; pencere 15 dk, kilit bitince
+  yeniden 5 hak; kilitliyken deneme sayılmaz (`SEC-16`, 2026-12-12/13; sayaç veri temizlemeyle
+  ortak, S23). Tavan hız saatte 20 tahmin. IP 50 hata → 60 sn, üstel, 15 dk tavan, pencere 60 dk.
   Kilit scrypt'ten ÖNCE kontrol edilir. Bilinmeyen e-postada da scrypt süresi
   harcanır ve hata sayılır. Parola en az 8 en fazla 200 karakter.
 - **Katman:** migration 0005, `packages/core/src/rate-limit.ts`, `auth.ts`.
@@ -178,6 +180,13 @@ güncellenir. Yeni tehdit yeni ID alır; ID yeniden kullanılmaz.
 - **Açık:**
   - IP, `x-forwarded-for`'un ilk değerinden okunuyor; kendi sunucusunda sahtelenebilir (T135).
   - E-posta kilidi kasıtlı olarak başkası tarafından tetiklenebilir; 15 dk tavanla sınırlı.
+  - Kilit sonrası yeniden 5 hak (`SEC-16`): tek hesaba tahmin hızı saatte en fazla 20; eşik
+    altındaki hatalar 15 dk sessizlikte unutuluyor (kullanıcı kabulü 2026-12-13).
+  - Bilinen teknik sınırlama (`SEC-16`): kilidin bittiği tam milisaniyede (son hata + 900 sn)
+    gelen hatalı deneme yeniden 15 dk kilitliyor (kilit `<=`, pencere `<` ile karşılaştırılıyor).
+    Daha sıkı tarafta; testte belgeli; kod değişikliği yapılmayacak, yayın engeli değil
+    (kullanıcı kararı 2026-12-13).
+  - Kilit denetimi ile sayaç artışı arasında eşzamanlı denemeler eşiği aşabiliyor (T283).
   - `TENANT_AMBIGUOUS` yolu hata saymıyor (T123).
   - Supabase'de sayaç fonksiyonları dışarıdan çağrılabilir olabilir (S15).
   - scrypt N=2¹⁴ (T145).
@@ -553,9 +562,28 @@ güncellenir. Yeni tehdit yeni ID alır; ID yeniden kullanılmaz.
   - Temizlik sürerken süren yazmaların silinen işletmeye eski veri bırakması; işlenmekte olan
     aktarımın kalanının boş işletmeye yazılması.
   - Defter silindiği için temizliğin izsiz kalması.
+  - (MK-006) Yetkisi düşürülmüş, pasifleştirilmiş ya da oturumu iptal edilmiş bir yöneticinin
+    15 dakikalık erişim belirteciyle silmesi; açık bırakılmış bir ekrandan silme; gecikmiş ya da
+    ikinci sekmeden gelen isteğin, arada yapılmış temizlikten sonra girilen veriyi silmesi.
 - **Koruma:**
   - Kapı `resetTenantData`: `data:reset` yalnız yönetici (`roles.ts`, rol matrisi); şema
     `confirm: true` istiyor (`z.literal(true)`); aktör oturumdan, kullanıcı kimliği kayda yazılıyor.
+  - (MK-006, 2026-12-12) Şema `.strict()`: `confirm`, `password`, `lastResetId`; istemciden gelen
+    `tenantId` doğrulama hatası. Sıra: (1) kullanıcı satırı veritabanından: aktif, rolü `data:reset`
+    veriyor, `token_version` erişim belirtecindeki `ver` ile aynı (`Actor.tokenVersion`; yoksa ret);
+    parola sayacından ÖNCE, eski ya da yetkisiz oturum hesabın sayacını artıramıyor. (2) Hesabın
+    kendi parolası, giriş ile ORTAK `LOGIN_EMAIL` sayacı (5. hatada 15 dk kilit, `SEC-16`;
+    kilitliyken doğru parola da ret, giriş de kilitli); scrypt transaction dışında. Yanlış parola
+    kalan hakkı sunucudaki sayaçtan döndürüyor (istemcide sayaç yok); kilit `DATA_RESET_LOCKED`. Parola hiçbir hata metnine, günlüğe ya da
+    kayda girmiyor. (3) Transaction'da: `lock_timeout` 10 sn; kiracıya özel
+    `pg_advisory_xact_lock` (temizlik istekleri sıraya giriyor; `stok_app` `tenants`'ı
+    kilitleyemiyor); kullanıcı satırı `FOR SHARE` ile yeniden denetleniyor (eşzamanlı rol değişikliği
+    ya da pasifleştirme temizlik bitene kadar bekliyor) ve parola özeti doğrulanan özetle aynı
+    olmalı (parola değişikliği ile oturum iptali ayrı transaction'lar); son `tenant_resets` kaydı
+    pencerenin gördüğüyle (`lastResetId`) aynı değilse `DATA_RESET_STALE`. `reset_at`
+    `clock_timestamp()` ve `tenants` satır kilidi altında yazıldığı için son kayıt commit sırasıyla
+    belirleniyor. Ekran işletme adını gösteriyor; hatada parola ve kutucuk boşalıyor, bağlam
+    tazeleniyor, istek kendiliğinden tekrar gönderilmiyor.
   - Silme tek SQL fonksiyonunda (`tenant_reset_data`, migration 0019): SECURITY DEFINER, sabit
     `search_path = pg_catalog, public, pg_temp` (`pg_temp` sonda: geçici tabloyla gölgeleme yok), sahibi NOLOGIN `stok_reset` (superuser değil, BYPASSRLS yok,
     `stok_app` üyesi değil), `EXECUTE` yalnız `stok_app`'te. Kiracı parametre değil,
@@ -578,9 +606,32 @@ güncellenir. Yeni tehdit yeni ID alır; ID yeniden kullanılmaz.
   ACL; rol bayrakları ve üyelik), web `ayarlar/actions.test.ts`, e2e `t257-veri-temizleme`.
   `dogrula` (2026-11-28, yalnız `stok_test_core`): işletme satırı kilidi → 2 kırmızı; aktarım kaydı
   kilidi → 1; tetikleyici rol koşulu → 1; RUNNING reddi → 1; yetki → 1; sunucu onayı → 1.
+  MK-006 testleri (`tenant-reset.test.ts` +8, web +2): yetkisi düşürülen, pasif ve iptal edilmiş
+  oturum; denetim ile silme arasında yetki, sürüm ve parola değişikliği; eşzamanlı rol değişikliği
+  bekliyor; yanlış, eksik parola ve kilit; parola sızmıyor; `tenantId` reddi; sıralı ve eşzamanlı
+  mükerrer istek; depolu işletme (atama, transfer, geri alma, arşivli depo, ürün geçmişi). `dogrula`
+  (2026-12-12, yalnız `stok_test_core` ve `stok_test_web`): 13 mutasyonun 13'ü kırmızı (rol,
+  aktiflik, sürüm, parola, sayaç kilidi, işaretçi, advisory kilit, `FOR SHARE`, transaction içi
+  denetim, özet karşılaştırması, parola öncesi denetim, `.strict()`, belirteçten ve yenilemeden
+  sürüm taşıma); dosyalar yedekle birebir geri kondu.
+  Manuel kabul eki (2026-12-12): kalan hak 4→1, 5. hatada `DATA_RESET_LOCKED` 900 sn, girişteki
+  hatanın kalan hakkı düşürmesi, kilitliyken deneme süreyi uzatmıyor, süre dolunca yeniden 5 hak
+  (4→1, 5. hatada yine 900 sn), tedarikçi fiyat geçmişi birebir korunuyor; `rate-limit.test.ts`
+  15 dk sabit e-posta kilidi, kilit sonrası yeni 5 hak, bitiş sınırı (1 ms önce kilitli, tam anda
+  yeniden kilit, 1 ms sonra yeni tur), pencere ≥ en uzun kilit değişmezi ve değişmeyen adres
+  politikası. `dogrula` (yalnız `stok_test_core`, `stok_test_web`): kalan hakkın kaldırılması 3
+  kırmızı, kilit kodu dönüşümünün kaldırılması 2, kilit tabanını 60 sn'ye döndürmek 7, pencereyi
+  60 dk'ya döndürmek 4; dosyalar yedekle aynı özetle geri kondu.
 - **Açık:**
+  - Kilit denetimi ile sayaç artışı arasında eşzamanlı denemeler eşiği aşabilir; gösterilen kalan
+    hak bir üst sınır (T283).
   - Geri alınamaz: tek işletmeye özel geri yükleme yok; yedekten yalnız bütün veritabanı gelir.
   - Temizlik sırasında bekleyip sonra yazılan istek yeni veri olarak kalır (sıralanır).
+  - Parola sayacı girişle ortak (kullanıcı kararı 2026-12-12): temizlik penceresindeki yanlış
+    parolalar giriş kilidini de tetikler. Temizlik isteğinde adres (`LOGIN_IP`) sayacı yok; hesap
+    sayacı tek hesaba denemeyi kesiyor.
+  - Advisory kilit yalnız `resetTenantData` yolunu sıralar; fonksiyonu doğrudan çağıran başka bir
+    yol yok (`tenants` satır kilidi yine sıralıyor, ama işaretçi denetimi o yolda yok).
   - Uygulama sunucusu ele geçirilirse kiracı bağlamını seçebilir: RLS ile aynı güven modeli (ADR-002).
 
 ## Katmandan bağımsız açıklar

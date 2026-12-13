@@ -83,6 +83,7 @@ describe('login - mutlu yol', () => {
       tenantId: tenant.tenantId,
       userId: tenant.staffUserId,
       role: 'STAFF',
+      tokenVersion: 0,
     })
   })
 })

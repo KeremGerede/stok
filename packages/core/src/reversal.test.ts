@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { type TestTenant, seedTestTenant, testAdminDb, testAppDb } from '@stok/db/testing'
+import { TEST_PASSWORD, type TestTenant, seedTestTenant, testAdminDb, testAppDb } from '@stok/db/testing'
 import { stockMovements, withTenant } from '@stok/db'
 import { AppError, errorText } from '@stok/shared'
 import ExcelJS from 'exceljs'
@@ -766,7 +766,11 @@ describe('veritabanı korumaları (kapı atlansa bile)', () => {
     const { boss, tenant, productId } = await ownTenant('db-temizle')
     const original = await createMovement(boss, move(productId, 'PURCHASE', 10), opts)
     await reverseMovement(boss, undo(original.movementId), opts)
-    await resetTenantData(boss, { confirm: true }, opts)
+    await resetTenantData(
+      { ...boss, tokenVersion: 0 },
+      { confirm: true, password: TEST_PASSWORD, lastResetId: null },
+      opts,
+    )
     const [left] = await admin.client<{ n: number }[]>`
       SELECT count(*)::int AS n FROM stock_movements WHERE tenant_id = ${tenant.tenantId}`
     expect(left!.n).toBe(0)

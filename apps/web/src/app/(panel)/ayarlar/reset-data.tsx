@@ -1,6 +1,9 @@
 'use client'
 
+import type { ResetContext } from '@stok/core'
+import { useRouter } from 'next/navigation'
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
+import { Notice } from '@/components/field'
 import { resetDataAction } from './actions'
 
 /**
@@ -13,27 +16,64 @@ import { resetDataAction } from './actions'
  * "Eminim…" kutucuğu varsayılan BOŞ; işaretlenmeden silme düğmesi pasif. Kutucuk
  * tek başına güvence değil: sunucu da `confirm: true` istiyor.
  *
+ * MK-006: pencere hangi işletmenin silineceğini adıyla söylüyor ve hesabın kendi
+ * parolasını istiyor (açık bırakılmış ekran silmeye yetmesin; doğrulama ve
+ * deneme sınırı sunucuda). Parola yalnız bu bileşenin durumunda: pencere
+ * kapanınca bileşenle birlikte gidiyor, her hatada da siliniyor. Hata sonrası
+ * kutucuk boşaltılıyor ve bağlam (son temizlik kaydı) sunucudan tazeleniyor;
+ * istek KENDİLİĞİNDEN tekrar gönderilmiyor. Arada başka bir temizlik olduysa
+ * (`DATA_RESET_STALE`) kullanıcı güncel durumu görüp yeniden onaylamalı.
+ *
  * Pencere `PriceConfirmDialog` ile aynı klavye düzeninde: açılınca odak
  * "Vazgeç"te (yanlışlıkla Enter silmesin), Tab pencere içinde dönüyor, Escape
  * kapatıyor; işlem sürerken kapanmıyor.
  * ============================================================================
  */
 
+// Liste `tenant_reset_data()` (migration 0022) ile birebir; fonksiyona tablo
+// eklenince buraya da eklenmeli, yoksa kullanıcı neyin silindiğini eksik görür.
 const DELETED = [
   'Ürünler, barkodlar ve kategoriler',
-  'Stok miktarları ve bütün stok hareketleri',
-  'Depolar ve raf konumları',
+  'Stok miktarları ve bütün stok hareketleri (transferler ve geri almalar dahil)',
+  'Depolar (arşivlenenler dahil) ve raf konumları',
   'Dosya aktarım geçmişi',
   'Fiyat geçmişi',
+  'Ürün değişiklik geçmişi',
 ]
 const KEPT = [
   'Kullanıcı hesapları ve işletme bilgileri',
-  'Tedarikçiler ve katalogları (ürün eşleşmeleri kaldırılır)',
+  'Tedarikçiler, katalogları ve tedarikçi fiyat geçmişi (ürün eşleşmeleri kaldırılır)',
   'Temizlemenin kaydı: kim, ne zaman, ne kadar sildi',
   'Öteki işletmelerin bütün verileri',
 ]
 
-export function ResetDataSection() {
+/**
+ * Başarı bildirimi `sessionStorage`'da, sorgu parametresinde DEĞİL: adresteki bir
+ * işaret yenilemede bildirimi tekrar gösterir ve bir bağlantıyla taklit edilip
+ * olmamış bir temizliği "yapıldı" diye gösterebilirdi. Depo sekmeye özel; başka
+ * sekme görmüyor. Okunur okunmaz siliniyor: yenilemede yok.
+ */
+const RESET_DONE_KEY = 'stok:veri-temizlendi'
+
+export function ResetDoneNotice() {
+  const [tenantName, setTenantName] = useState<string | null>(null)
+  useEffect(() => {
+    try {
+      const name = sessionStorage.getItem(RESET_DONE_KEY)
+      sessionStorage.removeItem(RESET_DONE_KEY)
+      if (name) setTenantName(name)
+    } catch {}
+  }, [])
+  // `role="status"` kabı ilk çizimden beri sayfada: içerik sonradan geldiğinde
+  // ekran okuyucu duyuruyor; kapla birlikte eklenen bölge çoğu zaman duyurulmaz.
+  return (
+    <div role="status" className={tenantName ? 'mb-4' : undefined}>
+      {tenantName ? <Notice>{tenantName} işletmesinin verileri başarıyla temizlendi.</Notice> : null}
+    </div>
+  )
+}
+
+export function ResetDataSection({ context }: { context: ResetContext }) {
   const [open, setOpen] = useState(false)
   return (
     <section
@@ -52,15 +92,17 @@ export function ResetDataSection() {
       >
         Tüm Verileri Temizle
       </button>
-      {open ? <ResetDialog onClose={() => setOpen(false)} /> : null}
+      {open ? <ResetDialog context={context} onClose={() => setOpen(false)} /> : null}
     </section>
   )
 }
 
-function ResetDialog({ onClose }: { onClose: () => void }) {
+function ResetDialog({ context, onClose }: { context: ResetContext; onClose: () => void }) {
+  const router = useRouter()
   const panelRef = useRef<HTMLDivElement>(null)
   const cancelRef = useRef<HTMLButtonElement>(null)
   const [confirmed, setConfirmed] = useState(false)
+  const [password, setPassword] = useState('')
   const [running, setRunning] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -98,20 +140,36 @@ function ResetDialog({ onClose }: { onClose: () => void }) {
   }
 
   async function reset() {
-    if (!confirmed) return
+    if (!confirmed || !password) return
     setRunning(true)
     setError(null)
     let result: Awaited<ReturnType<typeof resetDataAction>>
     try {
-      result = await resetDataAction({ confirm: confirmed })
+      result = await resetDataAction({ confirm: confirmed, password, lastResetId: context.lastResetId })
     } catch {
-      result = { ok: false, error: 'Sunucuya ulaşılamadı. Bağlantınızı kontrol edin. Hiçbir veri silinmedi.', retryable: true }
+      // Yanıt gelmedi: istek sunucuya hiç ulaşmamış da olabilir, temizlik commit
+      // edilip yanıt yolda kaybolmuş da. "Hiçbir veri silinmedi" demek ikinci
+      // durumda yanlış olurdu; sonuç belirsiz söyleniyor. Kendiliğinden tekrar yok.
+      result = {
+        ok: false,
+        error: 'Sunucudan işlem sonucu alınamadı. Yeniden denemeden önce işletmenizin verilerini kontrol edin.',
+        retryable: false,
+      }
     }
     if (!result.ok) {
       setRunning(false)
+      setPassword('')
+      setConfirmed(false)
       setError(result.error)
+      router.refresh()
       return
     }
+    setPassword('')
+    // Bildirim işareti yalnız başarıda. Depo erişilemezse (gizli mod, kota)
+    // bildirim çıkmaz ama yönlendirme yine olur: temizlik zaten bitti.
+    try {
+      sessionStorage.setItem(RESET_DONE_KEY, context.tenantName)
+    } catch {}
     // Tam yükleme: önbellekteki sayfalar eski veriyi göstermesin.
     window.location.assign('/panel')
   }
@@ -138,6 +196,9 @@ function ResetDialog({ onClose }: { onClose: () => void }) {
           Tüm verileri temizle
         </h2>
         <div id="temizle-govde" className="space-y-3 text-sm">
+          <p>
+            <b>{context.tenantName}</b> işletmesinin verileri silinecek.
+          </p>
           <p role="alert" className="rounded-control border border-kritik bg-kritik-bg p-3 font-medium text-kritik">
             Bu işlem geri alınamaz. Yedekten yalnız bütün sistem geri yüklenebilir; tek işletmenin verisi geri
             getirilemez.
@@ -180,8 +241,20 @@ function ResetDialog({ onClose }: { onClose: () => void }) {
             />
             Eminim, işletme verilerimin silinmesini onaylıyorum
           </label>
+          <label className="block">
+            <span className="font-medium">Hesap parolanız</span>
+            <input
+              type="password"
+              name="temizlik-parola"
+              autoComplete="current-password"
+              value={password}
+              disabled={running}
+              onChange={(e) => setPassword(e.target.value)}
+              className="mt-1.5 h-12 w-full rounded-control border border-line-control bg-surface px-3.5 text-base text-ink"
+            />
+          </label>
           {error ? (
-            <p role="alert" className="text-kritik">
+            <p role="alert" className="whitespace-pre-line text-kritik">
               {error}
             </p>
           ) : null}
@@ -199,7 +272,7 @@ function ResetDialog({ onClose }: { onClose: () => void }) {
           <button
             type="button"
             onClick={reset}
-            disabled={!confirmed || running}
+            disabled={!confirmed || !password || running}
             className="h-12 w-full rounded-control bg-kritik px-5 text-base font-medium text-white hover:brightness-110 disabled:opacity-50 sm:w-auto"
           >
             {running ? 'Siliniyor…' : 'Verileri kalıcı olarak sil'}

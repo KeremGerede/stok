@@ -53,6 +53,13 @@ export interface Actor {
   tenantId: string
   userId: string
   role: Role
+  /**
+   * Erişim belirtecindeki `ver`. Yalnız geri alınamaz işlemler (T257 veri
+   * temizleme) bunu veritabanındaki `token_version` ile karşılaştırıyor; olmayan
+   * aktör o işlemleri yapamıyor. Rol belirteçten geldiği için 15 dakika eski
+   * kalabiliyor, iptal edilmiş oturum da o süre çalışıyor.
+   */
+  tokenVersion?: number
 }
 
 /**
