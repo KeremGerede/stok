@@ -120,8 +120,18 @@ export async function Shell({
           `overflow-y-auto` yatayı da kırpardı, balonlar görünmezdi. Kısa
           ekranda yer, ikonların küçülmesiyle açılıyor (panel-nav.tsx,
           `max-height:820px`).
+
+          `lg:z-40` ŞART: `sticky` ray kendi katmanını kuruyor, içindeki
+          balonun `z-50`'si o katmanın dışına çıkamıyor. Sıfır katmanda
+          kalsaydı DOM'da sonra gelen cam kartlar (`backdrop-filter` de katman
+          kuruyor) balonun üstüne boyanır, balon kartın altında okunmazdı.
+          40: üst şeridin (z-30) üstünde, çünkü logonun balonu şeridin hizasına
+          düşüyor; Ctrl+K paleti ve `document.body`'ye taşınan pencerelerin
+          (z-50) altında. Cam kartın İÇİNDE açılan, body'ye taşınmamış bir
+          pencere ise rayın altında kalır: yeni pencereyi `createPortal` ile
+          body'ye aç (stock-quick.tsx gibi).
         */}
-        <aside className="hidden w-[72px] shrink-0 flex-col items-center gap-4 rounded-full bg-rail py-4 shadow-[0_18px_40px_-12px_rgb(43_29_20/0.45)] lg:sticky lg:top-4 lg:flex lg:h-[calc(100vh-2rem)]">
+        <aside className="hidden w-[72px] shrink-0 flex-col items-center gap-4 rounded-full bg-rail py-4 shadow-[0_18px_40px_-12px_rgb(43_29_20/0.45)] lg:sticky lg:top-4 lg:z-40 lg:flex lg:h-[calc(100vh-2rem)]">
           <Link
             href="/panel"
             data-ray-logo

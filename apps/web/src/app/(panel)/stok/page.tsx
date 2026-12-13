@@ -4,6 +4,8 @@ import { appDb } from '@stok/db'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { Badge, stockStatus } from '@/components/badge'
+import { Alert, Notice } from '@/components/field'
+import { HarfHarf } from '@/components/harf-harf'
 import { EmptyState } from '@/components/empty-state'
 import { ProductCell } from '@/components/product-cell'
 import { ExportControl } from '@/components/export-control'
@@ -40,6 +42,21 @@ import { StockQuickCell } from './stock-quick'
  */
 
 const PAGE_SIZE = 50
+
+/**
+ * Bant üstündeki süzgeç hapı. 48 px: eldivenle basılabilir (PLAN.md Bölüm 11).
+ * Odak halkası hapın kendisinde: seçili hap karamel, bantın karamel odak
+ * rengi (`.bant :focus-visible`) onun üstünde kutucukta görünmezdi.
+ */
+const HAP_TABAN =
+  'inline-flex h-12 cursor-pointer items-center gap-2 rounded-full bg-white/10 px-4 text-sm font-medium text-band-ink transition-colors hover:bg-white/15 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-band-ink'
+/**
+ * Seçilince boyanan hap. `has-[:checked]` yalnız onay kutulu haplarda: seçili
+ * `<option>` da `:checked` sayılıyor, Kategori hapına verilseydi o hap her an
+ * "seçili" görünürdü.
+ */
+const HAP = `${HAP_TABAN} has-[:checked]:bg-band-accent has-[:checked]:text-band`
+const HAP_KUTU = 'size-4 accent-band'
 
 interface StokParams extends FormParams {
   ara?: string
@@ -166,166 +183,200 @@ export default async function StockPage({
   }
 
   const message = messageFrom(params)
+  const isAdmin = actor.role === 'ADMIN'
 
   return (
-    <>
-      {message ? (
-        <p
-          role="alert"
-          className="mb-4 flex gap-2 rounded-control border border-kritik bg-kritik-bg p-3 text-sm text-kritik"
-        >
-          <span aria-hidden>⚠</span>
-          <span>{message}</span>
-        </p>
-      ) : null}
+    <div className="space-y-4">
+      {/*
+        v2 BANDI: başlık, arama ve süzgeçler tek koyu yüzeyde. Ekranın işi
+        "ürünü bul"; en karşıt yer de bant, göz önce oraya gidiyor. Süzgeçler
+        bantın altında ayrı bir şerit olsaydı arama ile onu daraltan kutular
+        iki ayrı yerde dururdu.
+
+        Excel düğmesi bantta DEĞİL, tablonun başlığında: dosya ekrandaki
+        süzgeçlerle aynı satırları içeriyor, yani tabloya ait. Bantta açık
+        zemin varsayan yardım metni (`ExportControl`) de okunmazdı.
+      */}
+      <section
+        className="bant kademe relative overflow-hidden rounded-card bg-band p-5 text-band-ink shadow-[0_18px_40px_-16px_rgb(43_29_20/0.55)] sm:p-6"
+        style={{ '--i': 0 } as React.CSSProperties}
+      >
+        <span
+          aria-hidden
+          className="pointer-events-none absolute -top-16 -right-10 size-56 rounded-full bg-[radial-gradient(circle,rgb(226_176_122/0.28),transparent_70%)]"
+        />
+        <div className="relative flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className="text-[13px] text-band-ink-2">Envanter</p>
+            <h1 className="mt-1 font-display text-2xl font-semibold tracking-tight sm:text-3xl">
+              <HarfHarf text="Stok listesi" />
+            </h1>
+            <p className="tabular mt-1 text-sm text-band-ink-2">
+              {page.total.toLocaleString('tr-TR')} ürün{hasFilter ? ' · süzgeç açık' : ''}
+            </p>
+          </div>
+          {isAdmin ? (
+            <div className="flex flex-wrap gap-2">
+              {/* PRD-26: Mal Kabul ve Envanteri Güncelle tek ekranda; tür orada seçiliyor. */}
+              <Link
+                href="/urunler/aktar"
+                className="inline-flex h-12 items-center rounded-full bg-white/10 px-5 text-sm font-semibold text-band-ink transition-colors hover:bg-white/15"
+              >
+                Dosyadan Aktar
+              </Link>
+              <Link
+                href="/urunler/yeni"
+                className="inline-flex h-12 items-center rounded-full bg-band-accent px-5 text-sm font-semibold text-band transition-[filter,transform] hover:brightness-110 active:scale-[.97]"
+              >
+                + Yeni ürün
+              </Link>
+            </div>
+          ) : null}
+        </div>
+
+        <form method="get" action="/stok" className="relative mt-5 space-y-3">
+          <label htmlFor="stok-ara" className="block">
+            <span className="text-sm font-medium text-band-ink-2">Ara</span>
+            <span className="relative mt-1.5 block">
+              <svg
+                aria-hidden
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-ink-3"
+              >
+                <circle cx="11" cy="11" r="7" />
+                <path d="m20 20-3.5-3.5" />
+              </svg>
+              {/* Yazarken arama (T258); JavaScript'siz Enter/Filtrele aynı. */}
+              <SearchField
+                defaultValue={search ?? ''}
+                className="h-14 w-full rounded-control border-2 border-band-accent/70 bg-surface pr-4 pl-12 text-base text-ink placeholder:text-ink-3"
+              />
+            </span>
+          </label>
+
+          {/* Süzgeçler hap biçiminde ama GERÇEK onay kutusu: JavaScript'siz GET
+              formu ve `getByLabel` aynen çalışıyor. Seçili hap `has-[:checked]`
+              ile boyanıyor; durum için betik yok. */}
+          <div className="flex flex-wrap items-center gap-2">
+            <label className={`${HAP_TABAN} pr-2`}>
+              <span className="text-band-ink-2">Kategori</span>
+              <select
+                name="kategori"
+                defaultValue={category ?? ''}
+                className="h-9 w-auto max-w-56 rounded-full border-0 bg-surface px-3 text-sm text-ink"
+              >
+                <option value="">Tümü</option>
+                {categories.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className={HAP}>
+              <input type="checkbox" name="kritik" value="1" defaultChecked={onlyCritical} className={HAP_KUTU} />
+              Sadece kritik
+            </label>
+
+            {/* Stoğu biten ürün kritik sayılmıyor (T244); ayrı süzgeçle bulunuyor. */}
+            <label className={HAP}>
+              <input type="checkbox" name="stokyok" value="1" defaultChecked={onlyOutOfStock} className={HAP_KUTU} />
+              Sadece stok yok
+            </label>
+
+            {/* Deposuz işletmede kutu yok: orada atanmamış stok normal stok (T221). */}
+            {page.usesDepots ? (
+              <label className={HAP}>
+                <input
+                  type="checkbox"
+                  name="atama"
+                  value="1"
+                  defaultChecked={awaitingAssignment}
+                  className={HAP_KUTU}
+                />
+                Sadece depoya atama bekleyen
+              </label>
+            ) : null}
+
+            {/* Alış ya da satış fiyatı tanımsız ürünler (T260); yalnız fiyatı görebilen rolde. */}
+            {canSeePrices ? (
+              <label className={HAP}>
+                <input
+                  type="checkbox"
+                  name="fiyateksik"
+                  value="1"
+                  defaultChecked={onlyMissingPrice}
+                  className={HAP_KUTU}
+                />
+                Fiyatı eksik
+              </label>
+            ) : null}
+
+            <label className={HAP}>
+              <input type="checkbox" name="arsiv" value="1" defaultChecked={includeArchived} className={HAP_KUTU} />
+              Arşiv dahil
+            </label>
+
+            <span className="ml-auto flex items-center gap-3">
+              {hasFilter ? (
+                <Link href="/stok" className="text-sm text-band-ink-2 underline hover:text-band-ink">
+                  Temizle
+                </Link>
+              ) : null}
+              <button
+                type="submit"
+                className="h-12 rounded-full bg-band-accent px-6 text-sm font-semibold text-band transition-[filter,transform] hover:brightness-110 active:scale-[.97]"
+              >
+                Filtrele
+              </button>
+            </span>
+          </div>
+        </form>
+      </section>
+
+      {message ? <Alert>{message}</Alert> : null}
 
       {params.rapor === 'kuyrukta' ? (
-        <p className="mb-4 flex gap-2 rounded-control border border-giris bg-surface p-3 text-sm text-ink-2">
-          <span aria-hidden className="text-giris">
-            ✓
-          </span>
-          <span>
-            Rapor hazırlanıyor. Hazır olunca{' '}
-            <span className="font-medium">{params.eposta}</span> adresine gönderilecek.
-          </span>
-        </p>
+        <Notice>
+          Rapor hazırlanıyor. Hazır olunca <span className="font-medium">{params.eposta}</span>{' '}
+          adresine gönderilecek.
+        </Notice>
       ) : null}
-
-      {actor.role === 'ADMIN' ? (
-        <div className="mb-4 flex flex-wrap items-center justify-end gap-3">
-          <ExportControl
-            href={exportHref('/api/rapor/stok', filters)}
-            plan={exportPlan}
-            error={exportError}
-            queueAction={queueExport}
-          />
-          {/* PRD-26: Mal Kabul ve Envanteri Güncelle tek ekranda; tür orada seçiliyor. */}
-          <Link
-            href="/urunler/aktar"
-            className="h-14 rounded-control border border-line-control bg-surface px-5 text-base font-medium leading-[3.5rem] hover:bg-surface-2"
-          >
-            Dosyadan Aktar
-          </Link>
-          <Link
-            href="/urunler/yeni"
-            className="h-14 rounded-control bg-accent px-6 text-base font-medium leading-[3.5rem] text-accent-ink hover:brightness-110"
-          >
-            + Yeni ürün
-          </Link>
-        </div>
-      ) : null}
-
-      <form method="get" action="/stok" className="mb-4 flex flex-wrap items-end gap-3">
-        <label htmlFor="stok-ara" className="block grow basis-64">
-          <span className="text-sm font-medium">Ara</span>
-          {/* Yazarken arama (T258); JavaScript'siz Enter/Filtrele aynı. */}
-          <SearchField defaultValue={search ?? ''} />
-        </label>
-
-        <label className="block basis-48">
-          <span className="text-sm font-medium">Kategori</span>
-          <select
-            name="kategori"
-            defaultValue={category ?? ''}
-            className="mt-1 h-14 w-full rounded-control border border-line-control bg-surface px-3 text-base"
-          >
-            <option value="">Tümü</option>
-            {categories.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <label className="flex h-14 items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            name="kritik"
-            value="1"
-            defaultChecked={onlyCritical}
-            className="size-5"
-          />
-          Sadece kritik
-        </label>
-
-        {/* Stoğu biten ürün kritik sayılmıyor (T244); ayrı süzgeçle bulunuyor. */}
-        <label className="flex h-14 items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            name="stokyok"
-            value="1"
-            defaultChecked={onlyOutOfStock}
-            className="size-5"
-          />
-          Sadece stok yok
-        </label>
-
-        {/* Deposuz işletmede kutu yok: orada atanmamış stok normal stok (T221). */}
-        {page.usesDepots ? (
-          <label className="flex h-14 items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              name="atama"
-              value="1"
-              defaultChecked={awaitingAssignment}
-              className="size-5"
-            />
-            Sadece depoya atama bekleyen
-          </label>
-        ) : null}
-
-        {/* Alış ya da satış fiyatı tanımsız ürünler (T260); yalnız fiyatı görebilen rolde. */}
-        {canSeePrices ? (
-          <label className="flex h-14 items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              name="fiyateksik"
-              value="1"
-              defaultChecked={onlyMissingPrice}
-              className="size-5"
-            />
-            Fiyatı eksik
-          </label>
-        ) : null}
-
-        <label className="flex h-14 items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            name="arsiv"
-            value="1"
-            defaultChecked={includeArchived}
-            className="size-5"
-          />
-          Arşiv dahil
-        </label>
-
-        <button
-          type="submit"
-          className="h-14 rounded-control bg-accent px-6 text-base font-medium text-accent-ink hover:brightness-110"
-        >
-          Filtrele
-        </button>
-
-        {hasFilter ? (
-          <Link href="/stok" className="h-14 leading-[3.5rem] text-sm text-ink-2 underline">
-            Temizle
-          </Link>
-        ) : null}
-      </form>
 
       {/* Ne yapılacağı yetkiye göre (T221, K4): atamayı yalnız yönetici
           yapabiliyor (`count:approve`, transferStock). Çalışana yapamayacağı
           bir işlem söylenmiyor. */}
       {page.rows.some((r) => r.awaitingAssignment) ? (
-        <p className="mb-4 rounded-control border border-warn bg-warn-soft p-3 text-sm text-warn-soft-ink">
+        <p className="rounded-control border border-warn bg-warn-soft p-3 text-sm text-warn-soft-ink">
           {actorCan(actor, 'count:approve')
             ? '“Depoya atama bekliyor” ürünlerde deposu bilinmeyen eski stok var. Ürün sayfasındaki “Atanmamış stoğu depoya ata” bölümünden bir depoya atayabilirsiniz.'
             : '“Depoya atama bekliyor” ürünlerde deposu bilinmeyen eski stok var. Depoya atamayı yönetici yapar; gerekirse yöneticinize başvurun.'}
         </p>
       ) : null}
 
-      <section aria-label="Stok tablosu" className="rounded-card border border-line bg-surface shadow-card">
+      <section
+        aria-label="Stok tablosu"
+        className="cam-yogun kademe overflow-hidden"
+        style={{ '--i': 1 } as React.CSSProperties}
+      >
+        {isAdmin && page.rows.length > 0 ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
+            <p className="text-sm text-ink-2">Excel dosyası ekrandaki süzgeçlerle aynı satırları içerir.</p>
+            <ExportControl
+              href={exportHref('/api/rapor/stok', filters)}
+              plan={exportPlan}
+              error={exportError}
+              queueAction={queueExport}
+            />
+          </div>
+        ) : null}
         {page.rows.length === 0 ? (
           hasFilter ? (
             // FİLTRE BOŞ DÖNDÜ ile HİÇ ÜRÜN YOK farklı durumlar. Elinde 1.248
@@ -362,7 +413,7 @@ export default async function StockPage({
             */}
             <table className="w-full min-w-[880px] text-sm">
               <thead>
-                <tr className="bg-surface-2 text-left text-[11.5px] tracking-wide text-ink-3 uppercase">
+                <tr className="bg-surface-2/70 text-left text-[11.5px] tracking-wide text-ink-3 uppercase">
                   <th className="px-4 py-2.5 font-semibold">Ürün</th>
                   <th className="px-4 py-2.5 font-semibold">Kategori</th>
                   <th className="px-4 py-2.5 font-semibold">Konum</th>
@@ -379,7 +430,7 @@ export default async function StockPage({
                 </tr>
               </thead>
               <tbody>
-                {page.rows.map((row) => {
+                {page.rows.map((row, sira) => {
                   // Durum kararı TEK YERDE (components/badge.tsx). Panel,
                   // stok tablosu ve ürün detayı aynı fonksiyonu çağırıyor;
                   // ayrı yazılsalardı tam eşikteki ürün bir ekranda kritik,
@@ -390,7 +441,17 @@ export default async function StockPage({
                     Boolean(row.archivedAt),
                   )
                   return (
-                    <tr key={row.productId} className="border-t border-line">
+                    // Satırlar sırayla iniyor (H8'in hafif hâli: bulanıklık
+                    // yok, bkz. globals.css `.satir-giris`). Sıra 12'de kesiliyor: ekranın altındaki
+                    // satır görünmeden yarım saniye beklemesin. Anahtar ürün
+                    // kimliği olduğu için yazarken aramada yerinde kalan satır
+                    // yeniden oynamıyor, yalnız yeni gelen satır iniyor.
+                    <tr
+                      key={row.productId}
+                      data-kritik={row.critical ? '' : undefined}
+                      className="satir-giris border-t border-line transition-colors hover:bg-surface-2/60 data-kritik:shadow-[inset_3px_0_0_var(--color-crit)]"
+                      style={{ '--i': Math.min(sira, 12) } as React.CSSProperties}
+                    >
                       <td className="px-4 py-2.5">
                         {/* Ada tıklamak ürün kartına gidiyor: oradan hem
                             hareketlere hem düzenlemeye geçilebiliyor.
@@ -502,6 +563,6 @@ export default async function StockPage({
           hasNext={page.offset + page.rows.length < page.total}
         />
       </section>
-    </>
+    </div>
   )
 }

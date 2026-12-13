@@ -2,6 +2,7 @@
 
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useEffect, useRef } from 'react'
+import { useGecis } from '@/components/sayfa-gecisi'
 
 /**
  * ============================================================================
@@ -54,7 +55,14 @@ function cancelPending(timer: { current: number | undefined }) {
   timer.current = undefined
 }
 
-export function SearchField({ defaultValue }: { defaultValue: string }) {
+export function SearchField({
+  defaultValue,
+  className = 'mt-1 h-14 w-full rounded-control border border-line-control bg-surface px-3 text-base',
+}: {
+  defaultValue: string
+  /** Görünüm sayfanın; davranış (adres, iptal, eşitleme) burada tek yerde. */
+  className?: string
+}) {
   const router = useRouter()
   const pathname = usePathname()
   const current = useSearchParams().toString()
@@ -65,6 +73,16 @@ export function SearchField({ defaultValue }: { defaultValue: string }) {
   const seenRef = useRef(current)
   // Bileşenin en son `replace` ettiği sorgu; adres buna eşitse değişiklik bizim.
   const requestedRef = useRef<string | null>(null)
+  const { cikiyor } = useGecis()
+
+  // Raydan başka sayfaya geçiş başladıysa bekleyen arama iptal. Ray, gezinmeyi
+  // çıkış animasyonu bitene kadar (~170 ms) bekletiyor; bileşen o süre boyunca
+  // takılı kalıyor ve sökülünce çalışan iptal geç kalıyor. İptal edilmeseydi
+  // 300 ms dolunca eski sayfada `router.replace` açılır, kullanıcının
+  // istediği sayfaya gidişle yarışırdı (T258 E2E'si bunu yakaladı).
+  useEffect(() => {
+    if (cikiyor) cancelPending(timerRef)
+  }, [cikiyor])
 
   // Enter ya da Filtrele formu gönderince bekleyen arama iptal: aynı sorgu için
   // ikinci bir gezinme açılmasın. Sayfadan ayrılırken de zamanlayıcı kalmasın.
@@ -122,7 +140,7 @@ export function SearchField({ defaultValue }: { defaultValue: string }) {
         timerRef.current = window.setTimeout(search, DEBOUNCE_MS)
       }}
       /* 56 px: eldivenli elle basılabilmeli (PLAN.md Bölüm 11). */
-      className="mt-1 h-14 w-full rounded-control border border-line-control bg-surface px-3 text-base"
+      className={className}
     />
   )
 }

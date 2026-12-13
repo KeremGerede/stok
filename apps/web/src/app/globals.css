@@ -386,6 +386,20 @@ body {
   animation-delay: calc(var(--i, 0) * var(--kademe-kart));
 }
 
+/* H8'in tablo satırı hâli: bulanıklık yok. 50 satırın her biri aynı anda
+   `filter` boyatırsa zayıf telefonda yazarken arama sırasında kare düşer
+   (ölçülmedi, bilinen maliyet); satır için 6 px kayma ve soluklaşma yetiyor. */
+@keyframes satir-giris {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.satir-giris {
+  animation: satir-giris 320ms var(--egri-cikis) backwards;
+  animation-delay: calc(120ms + var(--i, 0) * 22ms);
+}
+
 /* H4 — harf harf başlık. */
 @keyframes harf-giris {
   from {
@@ -562,6 +576,7 @@ body {
   .iskelet,
   .sayfa-giris,
   .kademe,
+  .satir-giris,
   .harf,
   .cubuk {
     animation: none;
