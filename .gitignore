@@ -47,3 +47,6 @@ blob-report/
 
 # Kapsam raporlari (T101)
 coverage/
+
+# Graphify yerel kod indeksi (V1.1): analiz çıktısı, Git'e alınmaz.
+graphify-out/
