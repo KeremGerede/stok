@@ -4,7 +4,7 @@ Yalnız BUGÜNÜN gerçeği. Her merge'te ya da durum değiştiğinde güncellen
 satırlar silinir (tarihçe git'te). Ayrıntı yazılmaz: işler → `TODOS.md`,
 kararlar → `DECISIONS.md`, model → `PROJECT_BRAIN.md`.
 
-**Tarih:** 2026-12-13 · **Depo:** `KeremGerede/stok` (eski adres `asadexa/stok` GitHub'da
+**Tarih:** 2026-12-14 · **Depo:** `KeremGerede/stok` (eski adres `asadexa/stok` GitHub'da
 yönlendiriliyor) · **Çalışma branch'i:** `development` · **Kararlı dal:** `main` (varsayılan dal).
 `origin/main` = `94e0f3d` (PR #25 merge commit'i, 2026-11-28 23:46 UTC). `origin/development` =
 `b79dab2`; `b79dab2` itibarıyla `main`'in 35 commit önünde, 0 geride (T259, T260, T262 Aşama 1–2,
@@ -44,8 +44,9 @@ sonuçları TODOS T263'te, yerel E2E izole `stok_test_e2e_t263`'te koştu.
 yazarken arama, üst şerit, Ctrl+K ve Excel aynı koşulu kullanıyor. `development`'ta `2cf3233`,
 CI #180 yeşil (çalışma `47667196758`; üç iş, 1.643/1.643 test, lint 306 dosya 0 hata, drift temiz,
 tek tam koşuda E2E 77/77, T211 1/1, `b2b-tedarikci` 4/4). `2cf3233` itibarıyla `development`,
-`main`'in 14 commit önünde, 0 geride; bu sayıya sonraki belge commit'leri dahil değil. Manuel kabul
-bekliyor (ertelendi), T211 açık. Yerelde görülen T206, T207, T121 ve T265 CI'da görülmedi;
+`main`'in 14 commit önünde, 0 geride; bu sayıya sonraki belge commit'leri dahil değil. Temel
+manuel kabul 2026-12-11'de geçti (aşağıdaki "Temel manuel kabul" satırı), T211 açık;
+TEKNIK_SARTNAME'deki eski ifade TODOS T211'de. Yerelde görülen T206, T207, T121 ve T265 CI'da görülmedi;
 performans kapsamı, sonuç limiti ve kalan riskler TODOS T211'de.
 **Aktif iş (2026-12-07):** T266 T263 E2E "ürün sayfası" testinin aralıklı takılması (CI #181
 deneme 1–2 kırmızı, deneme 3 yeşil; `e29b382` yalnız belge). Yalnız test dosyası değişti;
@@ -249,8 +250,46 @@ kararı bekliyor; MK-009 (T280) yaklaşımı onaylı, teknik plan ve BUILD onay�
 2026-12-13; kullanıcı bildirimi; ortam `127.0.0.1:3101`, `stok_test_t257`). Hesap kilidi `SEC-16`
 (5 hata → 15 dk, kilit sonrası yeniden 5 hak) girişi de etkiliyor. **Canlıya dağıtılmadı.**
 Bilinen sınırlar: T283, `SEC-16` tam bitiş anı. Ayrıntı TODOS T257 (Kapananlar).
-**Aktif iş:** yok. Sıradaki: telefon kamerasıyla barkod okuma (aşağıda "Yayın öncesi geliştirme
-sırası" 2. madde); plan ve BUILD onayı yok.
+**Aktif iş (2026-12-14):** T289 Barkod Oku (Aşama 1) ve dar ekran Menü paneli ("Yayın öncesi
+geliştirme sırası" 2. madde). Kod commit'i `4b59f47` (yerel `development`, `6d43351`'in
+üstünde). **Push yapılmadı; bu commit için CI sonucu yok.** Son doğrulanmış CI #207 (çalışma
+`49131081530`) yeşil, ama `6d43351`'e aittir (T289 öncesi, yalnız talimat ve `.gitignore`
+değişikliği); T289'un CI sonucu değildir. Yukarıdaki CI #204 `b79dab2`'nindir. Canlı ve `main`
+değişmedi; migration ve yeni bağımlılık yok. Laptop ve iPhone kabulü geçti; Android kabulü T290'da
+açık.
+- Kapsam: girişli `/barkod` ekranı (okuma → ürün kartı → ürün detayı; bilinmeyen barkodda yetkiliye
+  barkodu dolu yeni ürün formu); `/tara` ile ortak kamera altyapısı (`lib/scan/use-barcode-camera.ts`);
+  hizalama çerçevesi; alt çubuk Panel, Giriş/Çıkış, Barkod, Stok, **Menü**; Menü panelinde ad,
+  işletme adı, rol, rolün gördüğü bölümler ve masaüstüyle aynı çıkış eylemi. Kamera okumadan sonra,
+  arka planda, sayfadan çıkınca ve Menü açılınca kapanıyor; kendiliğinden açılmıyor.
+- Yetki: sunucuda `stock:read`; fiyat alanı istemciye gitmiyor (INV-10); "Yeni ürün oluştur"
+  `actorCan` ile; ürün oluşturma kontrolü `createProduct`'ta. Çalışan yöneticiye özel bölümleri ve
+  fiyatları görmüyor.
+- Yerel kapılar (2026-12-14): typecheck temiz; lint proje klasörleri 340 dosya 0 hata (standart
+  `pnpm lint` yalnız izlenmeyen `~/` yüzünden kırmızı, T206); test shared 115/115, db 327/327, web
+  239/239, core 1.177/1.179. Core'un iki kırmızısı bilinen yerel zaman aşımları: T207 (`invariant`,
+  120 sn sınırla 2/2 yeşil) ve T273 (`cron.test.ts` tek başına 20/20). Web build 31/31. Tam E2E izole
+  `stok_test_e2e_menub`'de 126/126 (`mobil-menu.spec.ts` 11/11, `barkod-oku.spec.ts` dahil). Drift
+  kontrolü uygulanmadı (`packages/db` değişmedi). `dogrula`: beş sunucu/çekirdek koruması (fiyat
+  alanı seçimi, `BARCODE_UNKNOWN` ayrımı, `actorCan`, UPC kontrol hanesi, tekil index) ve dört
+  kamera koruması (okuma sonrası, arka plan, sayfadan çıkış, Menü olayı) kaldırılınca kırmızı; hepsi
+  geri kondu.
+- Manuel kabul (kullanıcı bildirimi): laptop geçti (gerçek barkod, kayıtsız barkod → yeni ürün
+  formu, yeniden okutma, ürün detayı, okuma mesafesi). iPhone Safari geçti: yönetici 8/8, çalışan
+  6/6; Menü ekrana sığıyor, kaydırma gerekmedi. **Android gerçek cihaz kabulü yapılmadı**: kısa süreli
+  ertelendi, ticari yayından önce tamamlanacak (T290).
+- REVIEW (2026-12-14): yayını engelleyen kod hatası yok. Bulgular T287 (profil hatası loglanmıyor)
+  ve panel başına paralel tek satırlık ek sorgu (kabul). Sınır: tek ana geçiş; uzman alt ajanlar,
+  adversarial inceleme ve dış ses (Codex) çalışmadı. İlgili açık riskler: T134 (çıkış refresh
+  token'ı iptal etmiyor), T284 (rol ve pasifleştirme ≤15 dk gecikme), T285 (kuyruktaki Excel işi,
+  yetkili çalışan geliştirmesinde öncelikli), T168 (UPC-A korumasının sunucu tarafı), T286, T288.
+- Kabul ortamı: geçici HTTPS tüneli ve parola kapısı 2026-12-14'te kapatıldı (cloudflared süreci
+  yok, 3102 ve 20241 kapalı, dış adres 530). `http://127.0.0.1:3101` açık bırakıldı (kullanıcı
+  kararı): yalnız yerel, `next start` derleme `Uc7DSHVIL3V3OgbKkEJwH`, veritabanı `stok_test_t257`.
+  Bu derlemeden sonra değişen kaynak dosya yok. İzole test veritabanları silinmedi (T151).
+- Kalan: push (ayrı kullanıcı onayı bekliyor) ve CI, Android kabulü (T290).
+  TEKNIK_SARTNAME kaydı yok: ticari yayın öncesinde yeni şartname hazırlanacak (kullanıcı kararı
+  2026-12-14).
 **Güvenlik (2026-12-08):** T268 kapandı: `unzipper` Zip Slip açığı (GHSA-2756-j7rr-9464, high;
 `exceljs` üzerinden) `exceljs>unzipper` 0.12.5 override ve derleme için `@aws-sdk/client-s3` yer
 tutucusuyla giderildi (`20c502e`; gerekçe ve kaldırma koşulu `SEC-15`). CI #193'te güvenlik kapısı
@@ -531,8 +570,7 @@ bekleyen yok. Çok depo ve Envanteri Güncelle (F-15) manuel kabul testinde kabu
 - **Mobil ve `/api/v1` REST**: yok (Faz 5, en sona bırakıldı).
 - **Telefonla okutma pilotu**: oturum süreç belleğinde (yeniden başlatmada düşer,
   yalnız tek süreçli `next start`, `ARC-14`); tünel açıkken bütün uygulama dışarıda
-  (T167); UPC-A 12/13 hane ölçülmedi (T168).
-- **Ağ açıklığı**: geliştirme compose'unda veritabanı portu yalnız `127.0.0.1` (WS-1.1, S19), ama
+  (T167); UPC-A 12/13 hane ölçülmedi (T168).- **Ağ açıklığı**: geliştirme compose'unda veritabanı portu yalnız `127.0.0.1` (WS-1.1, S19), ama
   parolalar repodaki varsayılanlar; uygulama sunucusu (`next start`) yerel ağda HTTP ile açık
   (T183). Production compose port yayınlamıyor ve geliştirme parolasını reddediyor (S1).
 - **Excel dışa aktarma**: rapor istek içinde üretiliyor; sürerken diğer istekler 1,5–5 sn
@@ -559,6 +597,7 @@ bekleyen yok. Çok depo ve Envanteri Güncelle (F-15) manuel kabul testinde kabu
 | T271 | Transfer ve depoya atamanın geri alınması (`51c3140`, CI #201 yeşil); migration 0023 yerel demoda var, canlıda yok; manuel kabul bekliyor |
 | T129 | Harici izleme (geri yükleme tatbikatı 2026-11-25'te geçti, kullanıcı doğrulaması) |
 | T167 | Telefon pilotunun tüneli bütün uygulamayı internete açıyor |
+| T290 | Barkod Oku ve Menü (T289) Android gerçek cihaz kabulü: ticari yayından önce |
 
 Kullanıcı kararı bekleyen `Open` kararlar: `DECISIONS.md`'de `Open` olarak
 işaretli (öne çıkanlar `DAT-15`, `DAT-16`, `SEC-14`, `OPS-01`, `OPS-02`, `UX-04`, `UX-08`).
@@ -634,8 +673,9 @@ yayın kapsamı (MK-006 → T257 kapandı, 2026-12-13). Canlıya dağıtım yap�
 **Yayın öncesi geliştirme sırası** (kullanıcı kararı 2026-12-12; ilk ticari sürümün kapsamı
 genişletilmez, sonrası müşteri geri bildirimine göre):
 1. T257 iyileştirmeleri, yeniden manuel kabul ve CI. **Tamamlandı** (`b79dab2`, CI #204, 2026-12-13).
-2. Telefon kamerasıyla basit barkod okuma, ürün bulma ve ürün detayına yönlendirme. **Sıradaki**
-   (plan yok, BUILD onayı yok).
+2. Telefon kamerasıyla basit barkod okuma, ürün bulma ve ürün detayına yönlendirme. **Geliştirildi,
+   commit edilmedi** (T289, dar ekran Menü paneliyle birlikte; laptop ve iPhone kabulü geçti;
+   Android kabulü T290, ticari yayından önce).
 3. Excel aktarım ve önizleme iyileştirmeleri (T278, T279, T280).
 4. Arayüz ve ifade düzenlemeleri.
 5. Kalan manuel kabul ve nihai regresyon testleri.
