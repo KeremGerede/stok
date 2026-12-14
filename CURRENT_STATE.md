@@ -7,9 +7,12 @@ kararlar → `DECISIONS.md`, model → `PROJECT_BRAIN.md`.
 **Tarih:** 2026-12-14 · **Depo:** `KeremGerede/stok` (eski adres `asadexa/stok` GitHub'da
 yönlendiriliyor) · **Çalışma branch'i:** `development` · **Kararlı dal:** `main` (varsayılan dal).
 `origin/main` = `94e0f3d` (PR #25 merge commit'i, 2026-11-28 23:46 UTC). `origin/development` =
-`b79dab2`; `b79dab2` itibarıyla `main`'in 35 commit önünde, 0 geride (T259, T260, T262 Aşama 1–2,
+`a781286` (2026-12-14; `main`'in 39 commit önünde, 0 geride). Son doğrulanmış CI #209 (çalışma
+`49243643569`, `a781286`; T289 kodu `4b59f47` dahil) yeşil: 1.860/1.860 test, tam E2E 126/126.
+Yetkili çalışan geliştirmesi (T292, aşağıda) yerel `development`'ta commit edildi (kod `3e6c788`
+ve onu izleyen belge commit'i); push yapılmadı, CI sonucu yok. Önceki kayıt: `b79dab2` itibarıyla 35 commit önde (T259, T260, T262 Aşama 1–2,
 T258, T263, T211, T266, T255, T229, T226, T268, T127 Dilim 1–3, T245 Dilim 1–3, T271, T257
-MK-006 ve belge commit'leri; bu sayıya sonraki belge commit'leri dahil değil). CI #204 (çalışma
+MK-006 ve belge commit'leri). CI #204 (çalışma
 `49038552866`, `b79dab2`, kod içeren son commit) ilk denemede yeşil, üç iş: 1.843/1.843 test, tam
 E2E 107/107, lint 332 dosya 0 hata, üretim denetimi 2 orta, genel denetim 3 orta, yüksek/kritik 0. `main` PR'ı açılmadı (2026-12-09 `git fetch` ile doğrulandı). PR CI #163 (`83d566f`) ve `main` CI #164 (`94e0f3d`) yeşil, üç iş.
 PR #25'in kapsamı: T249 Dilim 1–4, T204, T224 (fiyat geçmişi altyapısı ve kontrollü fiyat
@@ -250,11 +253,10 @@ kararı bekliyor; MK-009 (T280) yaklaşımı onaylı, teknik plan ve BUILD onay�
 2026-12-13; kullanıcı bildirimi; ortam `127.0.0.1:3101`, `stok_test_t257`). Hesap kilidi `SEC-16`
 (5 hata → 15 dk, kilit sonrası yeniden 5 hak) girişi de etkiliyor. **Canlıya dağıtılmadı.**
 Bilinen sınırlar: T283, `SEC-16` tam bitiş anı. Ayrıntı TODOS T257 (Kapananlar).
-**Aktif iş (2026-12-14):** T289 Barkod Oku (Aşama 1) ve dar ekran Menü paneli ("Yayın öncesi
-geliştirme sırası" 2. madde). Kod commit'i `4b59f47` (yerel `development`, `6d43351`'in
-üstünde). **Push yapılmadı; bu commit için CI sonucu yok.** Son doğrulanmış CI #207 (çalışma
-`49131081530`) yeşil, ama `6d43351`'e aittir (T289 öncesi, yalnız talimat ve `.gitignore`
-değişikliği); T289'un CI sonucu değildir. Yukarıdaki CI #204 `b79dab2`'nindir. Canlı ve `main`
+**T289 kapandı (2026-12-14, geliştirme düzeyinde; Android kabulü ayrı açık görev T290, ilk ticari
+yayından önce):** Barkod Oku (Aşama 1) ve dar ekran Menü paneli (2026-12-12 tarihli
+"Yayın öncesi geliştirme sırası"nın 2. maddesi; yeni sırada tamamlananlar arasında). Kod `4b59f47`, belge `a781286`; ikisi de push edildi. CI #209
+(çalışma `49243643569`, `a781286`) yeşil: 1.860/1.860 test, tam E2E 126/126. Canlı ve `main`
 değişmedi; migration ve yeni bağımlılık yok. Laptop ve iPhone kabulü geçti; Android kabulü T290'da
 açık.
 - Kapsam: girişli `/barkod` ekranı (okuma → ürün kartı → ürün detayı; bilinmeyen barkodda yetkiliye
@@ -281,15 +283,34 @@ açık.
 - REVIEW (2026-12-14): yayını engelleyen kod hatası yok. Bulgular T287 (profil hatası loglanmıyor)
   ve panel başına paralel tek satırlık ek sorgu (kabul). Sınır: tek ana geçiş; uzman alt ajanlar,
   adversarial inceleme ve dış ses (Codex) çalışmadı. İlgili açık riskler: T134 (çıkış refresh
-  token'ı iptal etmiyor), T284 (rol ve pasifleştirme ≤15 dk gecikme), T285 (kuyruktaki Excel işi,
-  yetkili çalışan geliştirmesinde öncelikli), T168 (UPC-A korumasının sunucu tarafı), T286, T288.
+  token'ı iptal etmiyor), T284 (rol ve pasifleştirme ≤15 dk gecikme), T285 (kapandı, T292),
+  T168 (UPC-A korumasının sunucu tarafı), T286, T288.
+- Kalan: Android kabulü (T290). TEKNIK_SARTNAME kaydı yok: ticari yayın öncesinde yeni şartname
+  hazırlanacak (kullanıcı kararı 2026-12-14).
+**Aktif iş (2026-12-14):** T292 Yetkili çalışan (C mimarisi, Dilim A+B; `SEC-17` U1–U6, `SEC-18`,
+ADR-011). **Kod `3e6c788` (yerel `development`); push ve yeni CI yok; canlı ve `main` değişmedi.**
+- Kapsam: migration 0024 (`users.authorized_staff`, CHECK `users_authorized_staff_ck`; yalnız ekleme,
+  varsayılan false); rol STAFF kalır, sabit izin grubu bayrakla seçilir; bayrak her istekte
+  veritabanından; menü, sayfa ve fiyat kararları aktörden; T285 düzeltmesi (kuyruktaki Excel işi
+  güncel yetkiyle). Yeni bağımlılık yok. Migration yalnız izole test veritabanlarında
+  (`stok_test_e2e_yetkili`, `stok_test_yetkili_kabul`); yerel demo `stok` 24/24'te kaldı,
+  `stok_test_t257` ve `stok_test_manual` değişmedi.
+- Yerel kapılar (2026-12-14): biome lint proje klasörleri temiz (standart `pnpm lint` yalnız `~/`
+  yüzünden kırmızı, T206); typecheck temiz; drift "No schema changes"; test shared 115/115, web
+  246/246, core yetki alt kümesi 89/89; son tam core koşusu 1.207/1.208, tek kırmızı bilinen yerel
+  zaman aşımı T207 (T273 bu koşuda görülmedi, yerelde ara sıra kırmızı). Web build geçti. Tam E2E
+  izole `stok_test_e2e_yetkili`'de 132/132, 0 atlanan (`yetkili-calisan.spec.ts` 6/6). Tarayıcı
+  (`/browse`): üç rol, 375 px Menü, doğrudan URL reddi, yetki kaldırma; konsol hatası 0. `dogrula`
+  13/13 kırmızı (Dilim A 10, web 3); geri kondu.
+- Manuel kabul (kullanıcı bildirimi): yetkili çalışan 7/7, yönetici 3/3, çalışan 3/3; parola kapılı
+  geçici HTTPS tüneliyle gerçek telefon dahil.
+- REVIEW (2026-12-14, `/review` tek çekirdek geçiş, kod okuması): commit'i engelleyen kod hatası yok.
+  N2 (eski yorum) düzeltildi; N3 → T291. Uzman alt ajanlar, ayrı adversarial geçiş ve gate taraması
+  çalışmadı; CSO ya da bağımsız dış denetim yapılmadı.
 - Kabul ortamı: geçici HTTPS tüneli ve parola kapısı 2026-12-14'te kapatıldı (cloudflared süreci
-  yok, 3102 ve 20241 kapalı, dış adres 530). `http://127.0.0.1:3101` açık bırakıldı (kullanıcı
-  kararı): yalnız yerel, `next start` derleme `Uc7DSHVIL3V3OgbKkEJwH`, veritabanı `stok_test_t257`.
-  Bu derlemeden sonra değişen kaynak dosya yok. İzole test veritabanları silinmedi (T151).
-- Kalan: push (ayrı kullanıcı onayı bekliyor) ve CI, Android kabulü (T290).
-  TEKNIK_SARTNAME kaydı yok: ticari yayın öncesinde yeni şartname hazırlanacak (kullanıcı kararı
-  2026-12-14).
+  yok, 3102 ve 20241 kapalı, dış adres 530). `http://127.0.0.1:3101` açık (kullanıcı kararı): yalnız
+  yerel, veritabanı `stok_test_yetkili_kabul`. İzole test veritabanları silinmedi (T151).
+- Kalan: push (ayrı onay) ve CI. Açık güvenlik işleri değişmedi: T284, T134, T216.
 **Güvenlik (2026-12-08):** T268 kapandı: `unzipper` Zip Slip açığı (GHSA-2756-j7rr-9464, high;
 `exceljs` üzerinden) `exceljs>unzipper` 0.12.5 override ve derleme için `@aws-sdk/client-s3` yer
 tutucusuyla giderildi (`20c502e`; gerekçe ve kaldırma koşulu `SEC-15`). CI #193'te güvenlik kapısı
@@ -597,7 +618,8 @@ bekleyen yok. Çok depo ve Envanteri Güncelle (F-15) manuel kabul testinde kabu
 | T271 | Transfer ve depoya atamanın geri alınması (`51c3140`, CI #201 yeşil); migration 0023 yerel demoda var, canlıda yok; manuel kabul bekliyor |
 | T129 | Harici izleme (geri yükleme tatbikatı 2026-11-25'te geçti, kullanıcı doğrulaması) |
 | T167 | Telefon pilotunun tüneli bütün uygulamayı internete açıyor |
-| T290 | Barkod Oku ve Menü (T289) Android gerçek cihaz kabulü: ticari yayından önce |
+| T290 | Barkod Oku ve Menü (T289, kapandı) Android gerçek cihaz kabulü: ayrı açık kabul görevi, ilk ticari yayından önce |
+| T292 | Yetkili çalışan: kabul edildi, yerel commit `3e6c788`, push ve CI yok; migration 0024 yalnız izole test veritabanlarında |
 
 Kullanıcı kararı bekleyen `Open` kararlar: `DECISIONS.md`'de `Open` olarak
 işaretli (öne çıkanlar `DAT-15`, `DAT-16`, `SEC-14`, `OPS-01`, `OPS-02`, `UX-04`, `UX-08`).
@@ -670,17 +692,19 @@ edilen görevlerin kapanış kararı; T259, T260, T262'nin ayrıntılı kabul ek
 "Manuel kabul eksikleri" satırı; manuel kabul bulgularının (T274–T282, T270) önceliği ve
 yayın kapsamı (MK-006 → T257 kapandı, 2026-12-13). Canlıya dağıtım yapılmadı.
 
-**Yayın öncesi geliştirme sırası** (kullanıcı kararı 2026-12-12; ilk ticari sürümün kapsamı
-genişletilmez, sonrası müşteri geri bildirimine göre):
-1. T257 iyileştirmeleri, yeniden manuel kabul ve CI. **Tamamlandı** (`b79dab2`, CI #204, 2026-12-13).
-2. Telefon kamerasıyla basit barkod okuma, ürün bulma ve ürün detayına yönlendirme. **Geliştirildi,
-   commit edilmedi** (T289, dar ekran Menü paneliyle birlikte; laptop ve iPhone kabulü geçti;
-   Android kabulü T290, ticari yayından önce).
-3. Excel aktarım ve önizleme iyileştirmeleri (T278, T279, T280).
-4. Arayüz ve ifade düzenlemeleri.
-5. Kalan manuel kabul ve nihai regresyon testleri.
-6. Teknik şartname ve yayın hazırlığı.
-7. PR, merge ve kontrollü Lightsail dağıtımı.
+**Yayın öncesi geliştirme sırası** (kullanıcı kararı 2026-12-14; 2026-12-12 sırasının yerine).
+Tamamlananlar: T257 iyileştirmeleri (`b79dab2`, CI #204); T289 Barkod Oku ve Menü paneli
+(`4b59f47`, CI #209; Android kabulü T290 ticari yayından önce). Kalan sıra:
+1. Yetkili Çalışan geliştirmesinin kapanışı (T292: push, CI). **Geliştirildi, kabul edildi, yerel
+   commit `3e6c788`; push ve CI bekliyor.**
+2. Raf yönetimi ve raf bazlı stok.
+3. Raf barkodu entegrasyonu.
+4. Excel iyileştirmeleri (T278, T279, T280).
+5. Yeni tasarım entegrasyonu.
+6. Kalan güvenlik ve arayüz iyileştirmeleri (ör. T284, T134, T291).
+7. Nihai kabul ve regresyon (T290 Android kabulü dahil).
+8. Yeni teknik şartname.
+9. Ticari yayın (PR, merge ve kontrollü dağıtım).
 
 **Faz 0.3 `master` → `main` geçişi (`OPS-13`)**: kapanış PR'ı #17 birleşti (2026-11-03); sonraki
 sürümler PR #18–#20, #22 ve #25 ile `main`'e geçti (`main` = `94e0f3d`; `development` önde, üstteki

@@ -44,8 +44,9 @@ güncellenir. Yeni tehdit yeni ID alır; ID yeniden kullanılmaz.
 - **Test:** `rls.test.ts` (T5: uygulama rolü ve sahip rolü UPDATE/DELETE edemez).
 - **Açık:** TRUNCATE trigger kapsamında değil; sahip rolü defteri TRUNCATE
   edebilir. Bunu yapan tek kod `seed` ve hedef korumasına bağlı (S12).
-- **Ters hareket (T127, `DAT-33`):** yalnız `reverseMovement`, `movement:reverse` istiyor (yalnız
-  yönetici; çalışan FORBIDDEN, düğme de çizilmiyor). Özgün hareket kapıda kiracı içinde aranıyor,
+- **Ters hareket (T127, `DAT-33`):** yalnız `reverseMovement`, `movement:reverse` istiyor (yönetici
+  ve yetkili çalışan, `SEC-17` U5; düz çalışan FORBIDDEN, düğme de çizilmiyor). Geri alan kişi ters
+  satırın `user_id`'sinde, özgün satır yerinde (`authorized-staff.test.ts` U5). Özgün hareket kapıda kiracı içinde aranıyor,
   yoksa NOT_FOUND. `REVERSAL_*` normal hareket şemasından seçilemiyor. Kapı atlansa da veritabanı
   reddediyor: aynı hareketin ikinci ters satırı (kısmi tekil indeks), bağsız `REVERSAL_*` ya da
   fiyat taşıyan ters satır (CHECK), başka kiracının, başka ürünün ya da başka deponun hareketine
@@ -90,7 +91,9 @@ güncellenir. Yeni tehdit yeni ID alır; ID yeniden kullanılmaz.
 - **Katman:** `packages/core/src/auth.ts`, httpOnly çerezler, `apps/web/src/server/config.ts`.
 - **Test:** `packages/core/src/auth.test.ts`, `apps/web/src/server/config.test.ts`
   (örnek değerleri o iki dosyadan okur).
-- **Açık:** pasifleştirmenin etkisi ≤15 dk gecikir (bilinçli takas). Çıkış refresh
+- **Yetkili çalışan bayrağı (ADR-011):** belirteçte yok; her istekte veritabanından okunur, kaldırma
+  bir sonraki istekte etkili. Bayrağın gecikmesi yok; rol ve aktiflik gecikmesi aşağıda (T284).
+- **Açık:** pasifleştirmenin ve rol değişikliğinin etkisi ≤15 dk gecikir (bilinçli takas, T284). Çıkış refresh
   token'ı iptal etmiyor, rotasyon yok (T134). Kendi parolasını değiştirenin
   çerezleri silinmiyor; o tarayıcı ≤15 dk açık kalıyor (T165). Örnek dışındaki
   zayıf ama uzun anahtarlar ayırt edilmiyor.
@@ -105,23 +108,59 @@ güncellenir. Yeni tehdit yeni ID alır; ID yeniden kullanılmaz.
   reddeder (`strict`); `product:update` çalışana kapalı. Eşik değişikliği
   kullanıcı ve zamanla kaydediliyor (T245, `DAT-35`): `product_changes`
   append-only, FORCE RLS ve `tenant_isolation`, `stok_app` satırı güncelleyemez
-  ve silemez, ürün ve kullanıcıya kiracıyla birleşik FK. Geçmişi yalnız yönetici
-  okur (`listProductChanges` → `product:readHistory`); çalışanda sorgu çalışmaz,
+  ve silemez, ürün ve kullanıcıya kiracıyla birleşik FK. Geçmişi yönetici ve yetkili çalışan
+  okur (`listProductChanges` → `product:readHistory`, `SEC-17` U1); düz çalışanda sorgu çalışmaz,
   sekme ve veri HTML ve RSC yüküne girmez. Fiyat ve görsel adresi bu tabloya
   yazılmaz (INV-10; alan ve biçim CHECK'leri).
-- **Katman:** `packages/core/src/authz.ts`, `users.ts`, `apps/web` sayfaları.
+- **Yetkili çalışan (`SEC-17`, ADR-011, migration 0024):** rol `STAFF` kalır; `users.authorized_staff`
+  sabit izin grubunu (`AUTHORIZED_STAFF_PERMISSIONS`) seçer. Matris U1–U6: ürün açma/düzenleme/arşiv,
+  barkod, fiyat, Excel, tedarikçi, depo, sayım onayı ve transfer, bütün hareketler ve geri alma,
+  ürün geçmişi açık; `user:manage`, `data:reset`, `movement:allowNegative` kapalı. Grup her izni
+  açıkça yazan tam kayıt: yeni izin typecheck'te karar ister, kendiliğinden açılmaz.
+  - **Yükseltme yolu yok:** bayrağı yalnız `user:manage` (yönetici) verir ve kaldırır
+    (`createUser`, `updateUser`); istemcinin gönderdiği değer yetki sayılmaz (bayrak hep
+    veritabanından okunur). Yöneticiye yükseltmede servis bayrağı false yazar; DB CHECK
+    `users_authorized_staff_ck` ADMIN satırında true'yu reddeder.
+  - **Yönetici sayılmaz:** son yönetici sorgusu (`role = 'ADMIN'`), veri temizleme kapısı
+    (`tenant-reset.ts`, DB'deki rol) ve `cron_tenants()` bayrağa bakmıyor.
+  - **Tazelik:** bayrak belirteçte yok; `resolveSession` istek başına bir kez okur (FORCE RLS,
+    `withTenant`); başka kiracının kullanıcısı `null`. Yalnız aktif `STAFF` satırında açılır.
+    Okuma başarısızsa ek yetki yok ve hata loglanır. Menü ve sayfa kapıları aynı aktörden
+    (`actorCan`), yetki listesi sunucuda süzülür.
+  - **Kullanıcı bilgisi yönetim değildir:** `movement:read:all` hareket süzgeci için kullanıcı adı,
+    rol ve aktifliği açar (U3); kullanıcı ekleme, düzenleme, parola ve `/kullanicilar` `user:manage`
+    ister.
+- **Katman:** `packages/core/src/authz.ts`, `users.ts`, `apps/web` sayfaları, `apps/web/src/server/session.ts`.
 - **Test:** `role-matrix.test.ts`, `route-authz.test.ts`, `users.test.ts`,
   `stock-levels.test.ts` (eşik izni: genel güncelleme reddi, fazla alan, kiracı),
-  `e2e/t38-kritik-akislar.spec.ts` (çalışan yönetim ekranlarına giremiyor).
+  `e2e/t38-kritik-akislar.spec.ts` (çalışan yönetim ekranlarına giremiyor),
+  `authorized-staff.test.ts` (gerçek PostgreSQL: açık liste, CHECK, verme ve kaldırma, pasif,
+  başka kiracı, istemci bayrağı, yükseltme, son yönetici, U3–U5, veri temizleme reddi),
+  `authorized-staff-session.test.ts`, `nav-items.test.ts`, `e2e/yetkili-calisan.spec.ts` (form
+  açıkken yetki kaldırma: bir sonraki istek reddediliyor). `dogrula` (2026-12-14): 13/13 kırmızı,
+  aralarında web'de istek başına okuma, okuma hatasında false dönüşü ve menü süzgeci; geri kondu.
+- **Açık:** rol ve aktiflik değişikliği 15 dk gecikmeyle (T284, S5). Yetkili çalışan rapor ekranında
+  kendisine kapalı Sistem Sağlığı'na yönlendiriliyor (yalnız arayüz, T291).
 
 ### S7 — Alış fiyatının çalışana görünmesi
 - **Koruma:** fiyat alanı cevaptan SİLİNİR (`null` değil). Hareketlerde kural satır
   bazında: satış dayanaklı fiyat açık, alış/devir kapalı. Sapma hatasının metni alış
-  fiyatını içermez. Log fiyat yazmaz. Excel fiyat sütununu role göre çıkarır.
-  Ekran rolü yeniden yorumlamaz, cevabın şeklinden türetir.
+  fiyatını içermez. Log fiyat yazmaz. Excel fiyat sütununu yetkiye göre çıkarır.
+  Ekran rolü yeniden yorumlamaz, cevabın şeklinden türetir. Karar aktörden: `canSeePrices(actor)`
+  rol ve yetkili çalışan bayrağını birlikte okur (`SEC-17`); yetkili çalışan fiyatı görür, düz
+  çalışan görmez. API cevabı, stok ve hareket listeleri, ürün araması ve Excel aynı fonksiyonu
+  kullanır.
+- **Kuyruktaki Excel işi (T285, `SEC-18`):** iş, isteyenin çalışma anındaki rolü, aktifliği ve
+  bayrağıyla üretilir (`currentRequester` → `readUserAuthorization`). İş kaydındaki rol saklanmıyor
+  ve okunmuyor; ADMIN varsayılanı kaldırıldı. İsteyen yoksa, bulunamıyorsa (başka kiracı dahil),
+  pasifse ya da `export:excel` kalmadıysa iş FORBIDDEN, dosya gönderilmez. "Fiyatı eksik" süzgeçli
+  iş `price:read`'i yeniden ister; hareket kapsamı (`movementUserScope`) çalışma anında. Test
+  `authorized-staff.test.ts` "T285" bölümü (6 senaryo), `exports.test.ts`. Kuyruk yolu hâlâ
+  çalışmıyor (T216); koruma T216 açıldığında hazır.
 - **Tedarikçi fiyatı (T200):** alış fiyatı niteliğinde. `supplier:read` ve `supplier:manage`
-  yalnız yönetici; çalışana alan gizlenmiş bir okuma da yok, her tedarikçi fonksiyonu 403 döner.
-  Ekranda menü bağlantısı ve `/tedarikciler` sayfaları yalnız yöneticiye; çalışan panele döner.
+  yönetici ve yetkili çalışanda (`SEC-17`); düz çalışana alan gizlenmiş bir okuma da yok, her
+  tedarikçi fonksiyonu 403 döner. Ekranda menü bağlantısı ve `/tedarikciler` sayfaları yalnız bu
+  yetkiye sahip olana; düz çalışan panele döner.
   Ürün sayfası tedarikçi fiyatını yalnız `supplier:read` varsa sorgular, yoksa sayfanın HTML ve
   RSC verisine hiç girmez. Ekran kapısı akışı düzenler; asıl koruma core'da.
 - **Hata logu (T204):** web'in beklenmeyen hata logu fiyat ve barkod taşımaz: form eylemleri
@@ -130,7 +169,7 @@ güncellenir. Yeni tehdit yeni ID alır; ID yeniden kullanılmaz.
   ucunun yanıtındaki kiracı hatası da aynı özet. `MAIL_DELIVERY_FAILED` alıcı adresi taşımaz
   (yalnız SMTP kodu ve sayı). Yeni ham `console.error` çağrısını kaynak taraması yakalar.
 - **Ürün fiyat geçmişi (T224, `DAT-29`):** `product_price_changes` alış fiyatı taşıyor. Okuma
-  `listProductPriceChanges` → `price:read` (yalnız yönetici); FORCE RLS ve `tenant_isolation`;
+  `listProductPriceChanges` → `price:read` (yönetici ve yetkili çalışan); FORCE RLS ve `tenant_isolation`;
   `stok_app` satırı güncelleyemez ve silemez (append-only); ürün ve kullanıcıya kiracıyla birleşik
   FK, başka kiracının kimliği `23503`.
 - **"Fiyatı eksik" süzgeci (T260):** sonuç fiyatın kendisini değil VARLIĞINI söylüyor; yine de
@@ -418,7 +457,7 @@ güncellenir. Yeni tehdit yeni ID alır; ID yeniden kullanılmaz.
     değil). Önizleme ve satır kararları sunucuda hesaplanıyor; istemcinin gönderdiği yalnız
     hücre metni.
   - `import_runs`, `import_run_rows`: FORCE RLS + `tenant_isolation` (migration 0013); her
-    işlev `product:create` + `barcode:create` istiyor (yalnız yönetici). Rapor kayıttan
+    işlev `product:create` + `barcode:create` istiyor (yönetici ve yetkili çalışan, `SEC-17`). Rapor kayıttan
     okunuyor (`GET /api/rapor/aktarim?kayit=`); başka kiracının kaydı NOT_FOUND.
   - Kayıtlar 30 gün, yarıda kalmış yüklemeler 24 saat sonra siliniyor (cron bakımı ve yeni
     aktarım başı). Silme gerçek veriye ulaşamıyor: kayıtlardan gerçek tablolara yabancı anahtar
@@ -486,7 +525,7 @@ güncellenir. Yeni tehdit yeni ID alır; ID yeniden kullanılmaz.
     kiracının kaydına bağlanan hareket veritabanında reddediliyor. `depot_id` tek sütunlu FK;
     kiracı kontrolü kapıda ve RLS'te (ADR-008).
   - Envanter düzeltmesi yalnız `createMovement`'ın sunucuya özel seçeneğiyle; seçenek
-    `count:approve` istiyor (yalnız yönetici, `roles.ts`). `COUNT_ADJUST` normal hareket şemasından
+    `count:approve` istiyor (yönetici ve yetkili çalışan, `roles.ts`, `SEC-17` U2). `COUNT_ADJUST` normal hareket şemasından
     seçilemiyor. Sebep ve işaret sunucuda hedef ile beklenen miktarın farkından türüyor. Kilit
     altında depo miktarı beklenenden farklıysa ya da üründe atanmamış stok varsa `STOCK_CHANGED`,
     hareket yazılmıyor.
@@ -514,7 +553,7 @@ güncellenir. Yeni tehdit yeni ID alır; ID yeniden kullanılmaz.
     `transfers.test.ts`; `dogrula` (2026-11-05): kaynak depo kiracı araması kaldırılınca başka
     kiracının deposu NOT_FOUND yerine INSUFFICIENT_STOCK aldı (kırmızı).
   - Depo yönetimi (T226, `PRD-29`): açma, yeniden adlandırma, arşivleme ve etkinleştirme yalnız
-    `depot:manage` ile (yalnız yönetici, `roles.ts`); kontrol core'da (`depot-management.ts`),
+    `depot:manage` ile (yönetici ve yetkili çalışan, `roles.ts`, `SEC-17`); kontrol core'da (`depot-management.ts`),
     `/depolar` sayfasındaki yönlendirme ek katman. Depo kiracı içinde aranıyor; başka kiracının
     depo kimliği `NOT_FOUND`. Arşivli depoya hareket tek yazma kapısında reddediliyor
     (`resolveDepot`, `DEPOT_ARCHIVED`): hareket depo satırını `FOR KEY SHARE` okuyor; arşiv önce
