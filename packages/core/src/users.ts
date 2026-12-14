@@ -3,6 +3,7 @@ import {
   hashSecret,
   isUniqueViolation,
   pgConstraint,
+  tenants,
   users,
   verifySecret,
   withTenant,
@@ -309,11 +310,16 @@ export async function setUserPassword(
  * yetki kontrolü kimlik: sorgu `actor.userId` ile sabitlenmiş, başkasının
  * kaydına genişletilemiyor. Ayrı yetki tanımlamak gereksiz olurdu; oturumu
  * olan herkes kendi adını görebilmeli.
+ *
+ * İşletme adı da burada: dar ekran menüsü hesabı "kim, hangi işletme, hangi
+ * rol" diye gösteriyor ve çalışanın işletme adını okuyabileceği başka yol
+ * yok (`getResetContext` `data:reset` istiyor). Join yalnız oturum sahibinin
+ * kiracısına bağlanıyor; RLS de `withTenant` altında başka kiracıyı kesiyor.
  */
 export async function currentProfile(
   actor: Actor,
   options: UserOptions = {},
-): Promise<{ id: string; name: string; email: string; role: Role } | null> {
+): Promise<{ id: string; name: string; email: string; role: Role; tenantName: string } | null> {
   const rows = await withTenant(
     actor.tenantId,
     (tx) =>
@@ -323,8 +329,10 @@ export async function currentProfile(
           name: users.name,
           email: users.email,
           role: users.role,
+          tenantName: tenants.name,
         })
         .from(users)
+        .innerJoin(tenants, eq(tenants.id, users.tenantId))
         // `actor.userId`: parametre YOK, yani çağıran yer hedefi değiştiremiyor.
         .where(and(eq(users.tenantId, actor.tenantId), eq(users.id, actor.userId)))
         .limit(1),

@@ -340,6 +340,19 @@ describe('T75 - kendi profili ve parolası', () => {
     expect(staffProfile?.id).toBe(tenant.staffUserId)
   })
 
+  it('profil yalnız oturum sahibinin İŞLETME adını taşıyor', async () => {
+    // Dar ekran menüsü bu adı gösteriyor. Join kiracıya değil kullanıcıya
+    // bağlansaydı ya da RLS dışında çalışsaydı başka işletmenin adı
+    // sızabilirdi; iki kiracının adı aynı testte karşılaştırılıyor.
+    const outsider: Actor = { tenantId: other.tenantId, userId: other.staffUserId, role: 'STAFF' }
+    expect((await currentProfile(staff, opts))?.tenantName).toBe('Test Tenant users-a')
+    expect((await currentProfile(outsider, opts))?.tenantName).toBe('Test Tenant users-b')
+
+    // Kiracısı ile kullanıcısı uyuşmayan sahte aktör hiçbir şey okuyamıyor.
+    const forged: Actor = { tenantId: other.tenantId, userId: tenant.staffUserId, role: 'STAFF' }
+    expect(await currentProfile(forged, opts)).toBeNull()
+  })
+
   it('yanlış mevcut parola değişikliği REDDEDİYOR', async () => {
     const t = await seedTestTenant(admin.db, 'pw-wrong')
     const who: Actor = { tenantId: t.tenantId, userId: t.staffUserId, role: 'STAFF' }

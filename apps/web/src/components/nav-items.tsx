@@ -26,8 +26,14 @@ export interface NavItem {
   /** Alt çubukta yer darlığı için kısaltılmış etiket. */
   shortLabel?: string
   adminOnly: boolean
-  /** Alt gezinme çubuğunun dört sekmesinden biri mi. */
+  /** Alt gezinme çubuğundaki dört bağlantı sekmesinden biri mi. */
   primary: boolean
+  /**
+   * Dar ekran Menü panelindeki bölümü. Yalnız `primary` OLMAYAN maddeler
+   * panele düşüyor. Grup burada, maddenin yanında: panelde ayrı bir liste
+   * tutulsaydı yeni bir ekran kenar çubuğuna eklenip panelde unutulurdu.
+   */
+  group?: 'operasyon' | 'yonetim'
   /**
    * Bu maddeyi aktif sayan EK yollar. Ürün ekranlarına Stok tablosundan
    * giriliyor; `/urunler/...` altındayken menüde hiçbir şey yanmazsa
@@ -101,6 +107,22 @@ export const NAV: NavItem[] = [
     ),
   },
   {
+    // Telefon kamerasıyla ürüne hızlı erişim. Alt çubukta ORTADA: depoda tek
+    // elle tutulan telefonda başparmağın en kolay eriştiği yer. Okutma stok
+    // hareketi değil, yani çalışana da açık (`stock:read`).
+    href: '/barkod',
+    label: 'Barkod Oku',
+    shortLabel: 'Barkod',
+    adminOnly: false,
+    primary: true,
+    icon: (
+      <Icon>
+        <path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2" />
+        <path d="M7 8v8M10 8v8M13 8v8M17 8v8" />
+      </Icon>
+    ),
+  },
+  {
     href: '/stok',
     label: 'Stok',
     adminOnly: false,
@@ -118,6 +140,7 @@ export const NAV: NavItem[] = [
     label: 'Kategoriler',
     adminOnly: false,
     primary: false,
+    group: 'operasyon',
     icon: (
       <Icon>
         <path d="M3 7h7l2 3h9v9a2 2 0 0 1-2 2H3z" />
@@ -129,7 +152,10 @@ export const NAV: NavItem[] = [
     href: '/hareketler',
     label: 'Hareketler',
     adminOnly: false,
-    primary: true,
+    // Alt çubuktaki yerini Menü'ye bıraktı: geçmişe bakmak, okutup hareket
+    // yazmaktan seyrek. Menünün ilk grubunda, bir dokunuş uzakta.
+    primary: false,
+    group: 'operasyon',
     icon: (
       <Icon>
         <circle cx="12" cy="12" r="9" />
@@ -145,6 +171,7 @@ export const NAV: NavItem[] = [
     label: 'Tedarikçiler',
     adminOnly: true,
     primary: false,
+    group: 'operasyon',
     icon: (
       <Icon>
         <path d="M3 6h11v10H3z" />
@@ -161,6 +188,7 @@ export const NAV: NavItem[] = [
     label: 'Depolar',
     adminOnly: true,
     primary: false,
+    group: 'operasyon',
     icon: (
       <Icon>
         <path d="M3 10l9-6 9 6v10H3z" />
@@ -176,6 +204,7 @@ export const NAV: NavItem[] = [
     label: 'Raporlar',
     adminOnly: true,
     primary: false,
+    group: 'yonetim',
     icon: (
       <Icon>
         <path d="M14 2v6h6" />
@@ -189,6 +218,7 @@ export const NAV: NavItem[] = [
     label: 'Kullanıcılar',
     adminOnly: true,
     primary: false,
+    group: 'yonetim',
     icon: (
       <Icon>
         <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
@@ -204,6 +234,7 @@ export const NAV: NavItem[] = [
     label: 'Ayarlar',
     adminOnly: false,
     primary: false,
+    group: 'yonetim',
     icon: (
       <Icon>
         <path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3" />
@@ -216,6 +247,7 @@ export const NAV: NavItem[] = [
     label: 'Sağlık',
     adminOnly: true,
     primary: false,
+    group: 'yonetim',
     icon: (
       <Icon>
         <path d="M22 12h-4l-3 9L9 3l-3 9H2" />

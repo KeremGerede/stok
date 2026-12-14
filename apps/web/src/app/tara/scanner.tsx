@@ -1,19 +1,10 @@
 'use client'
 
 import { errorText } from '@stok/shared'
-import zxingReaderWasmUrl from 'zxing-wasm/reader/zxing_reader.wasm'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert } from '@/components/field'
-import {
-  type DetectedCode,
-  INITIAL_SCAN_STATE,
-  SCAN_FORMATS,
-  type ScanState,
-  cameraErrorText,
-  formatLabel,
-  nativeCoversFormats,
-  nextScanState,
-} from './scan-logic'
+import { type CameraRead, useBarcodeCamera } from '@/lib/scan/use-barcode-camera'
+import { formatLabel } from './scan-logic'
 
 /**
  * ============================================================================
@@ -35,40 +26,11 @@ import {
  * gönderilmesi yapısal olarak yok. Aynı üründen ikinci adet de bu düğmeyle
  * okutuluyor.
  *
- * ÇÖZÜCÜ. Yerleşik BarcodeDetector beş biçimin hepsini destekliyorsa o
- * (Android Chrome), değilse barcode-detector'ın ZXing WASM'ı. iPhone
- * Safari'de yerleşik API yalnız elle açılan deneysel bir bayrağın arkasında
- * (MDN uyumluluk verisi: Safari 17, "Shape Detection API"), yani iPhone her
- * zaman WASM yolunda.
- *
- * WASM KENDİ ORIGIN'İMİZDEN. Paketin varsayılanı jsDelivr: telefon tünelin
- * arkasındayken çözücünün üçüncü taraf bir CDN'e bağlı kalması, o CDN'e
- * erişilemeyen ağda (ya da ileride CSP ile, T137) okutmanın hiç başlamaması
- * demek. Dosyayı `next.config.ts`'teki Turbopack `asset` kuralı derlemeye
- * kopyalıyor ve içerik özetli bir `/_next/static/media/...` adresi veriyor. Elle
- * kopyalanmış dosya ya da kopyalama betiği yok, paket sürümüyle birlikte
- * değişiyor. Dosyanın çözücünün beklediği ikiliyle aynı olduğunu
- * `scan-logic.test.ts` özetle denetliyor.
+ * KAMERA VE ÇÖZÜCÜ `@/lib/scan/use-barcode-camera`'da: panel içindeki Barkod
+ * Oku ekranı (`/barkod`) da aynı kodu kullanıyor. Çözücü seçimi, WASM'ın kendi
+ * origin'imizden gelmesi ve kamera bırakma kuralları orada anlatılıyor.
  * ============================================================================
  */
-
-interface Detector {
-  detect(source: HTMLVideoElement): Promise<DetectedCode[]>
-}
-
-interface NativeDetectorClass {
-  new (options: { formats: string[] }): Detector
-  getSupportedFormats(): Promise<string[]>
-}
-
-type DecoderKind = 'native' | 'wasm'
-
-type CameraState = { status: 'off' } | { status: 'starting' } | { status: 'on'; size: string }
-
-type DecoderState =
-  | { status: 'loading' }
-  | { status: 'ready'; kind: DecoderKind }
-  | { status: 'failed'; detail: string }
 
 type LinkState =
   | { status: 'none' }
@@ -76,15 +38,9 @@ type LinkState =
   | { status: 'paired'; online: boolean }
   | { status: 'closed'; message: string }
 
-interface Read {
+interface Read extends CameraRead {
   /** Okuma anında üretiliyor: "Tekrar Dene" aynı kimlikle gider, sunucu ikinci kez saymaz. */
   scanId: string
-  barcode: string
-  format: string
-  /** Tarama başlayalı (ya da "Sonraki Ürünü Tara"dan beri) geçen süre. */
-  readMs: number
-  /** Okumayı veren karenin çözümleme süresi. */
-  frameMs: number
 }
 
 type SendState = { status: 'sending' } | { status: 'sent' } | { status: 'failed'; message: string }
@@ -92,33 +48,6 @@ type SendState = { status: 'sending' } | { status: 'sent' } | { status: 'failed'
 const PHONE_TOKEN_KEY = 'stok.tara.telefon'
 /** Laptop 15 sn nabız görmezse "yanıt vermiyor" diyor. */
 const HEARTBEAT_MS = 5000
-
-// TEK nesne, modül seviyesinde: `prepareZXingModule` `overrides`'ı yüzeysel
-// karşılaştırıyor. Her çağrıda yeni bir `locateFile` verilseydi (React'in
-// geliştirmede efekti iki kez koşturması dahil) WASM yeniden indirilirdi.
-const ZXING_OVERRIDES = {
-  locateFile: (path: string, prefix: string) =>
-    path.endsWith('.wasm') ? zxingReaderWasmUrl : prefix + path,
-}
-
-async function createDetector(): Promise<{ kind: DecoderKind; detector: Detector }> {
-  const Native = (globalThis as { BarcodeDetector?: NativeDetectorClass }).BarcodeDetector
-  if (Native && nativeCoversFormats(await Native.getSupportedFormats())) {
-    return { kind: 'native', detector: new Native({ formats: [...SCAN_FORMATS] }) }
-  }
-
-  // Dinamik import: ZXing'in JS'i sunucu render'ında hiç değerlendirilmiyor
-  // ve yerleşik çözücüsü olan telefona hiç inmiyor.
-  const { BarcodeDetector, prepareZXingModule } = await import('barcode-detector/ponyfill')
-  // WASM kamera açılmadan indirilip derleniyor: yanlış adres ya da bozuk dosya
-  // ilk okutmada değil, sayfa açılır açılmaz "Çözücü" satırında görünsün.
-  await prepareZXingModule({ overrides: ZXING_OVERRIDES, fireImmediately: true })
-  return { kind: 'wasm', detector: new BarcodeDetector({ formats: [...SCAN_FORMATS] }) }
-}
-
-function errorDetail(err: unknown): string {
-  return err instanceof Error ? `${err.name}: ${err.message}` : String(err)
-}
 
 const SECONDS = new Intl.NumberFormat('tr-TR', {
   minimumFractionDigits: 1,
@@ -167,62 +96,20 @@ async function post(
 const UNREACHABLE = 'Sunucuya ulaşılamadı. İnternet bağlantısını kontrol edip tekrar deneyin.'
 
 export function Scanner() {
-  const videoRef = useRef<HTMLVideoElement>(null)
-  const streamRef = useRef<MediaStream | null>(null)
-  const detectorRef = useRef<Detector | null>(null)
-  /**
-   * Her başlatma ve durdurma bu sayacı artırıyor. Bekleyen bir `getUserMedia`,
-   * `play()` ya da `detect()` döndüğünde sayaç değişmişse sonucu atılıyor:
-   * izin penceresi açıkken "Durdur"a basılırsa ya da sayfadan çıkılırsa kamera
-   * arkada açık kalmasın.
-   */
-  const sessionRef = useRef(0)
-  const frameRef = useRef(0)
-  const scanRef = useRef<ScanState>(INITIAL_SCAN_STATE)
-  const startedAtRef = useRef(0)
-  /** Okuma kabul edilince `true`: "Sonraki Ürünü Tara"ya kadar yeni kare çözülmüyor. */
-  const pausedRef = useRef(false)
   const tokenRef = useRef<string | null>(null)
 
-  const [camera, setCamera] = useState<CameraState>({ status: 'off' })
-  const [decoder, setDecoder] = useState<DecoderState>({ status: 'loading' })
   const [link, setLink] = useState<LinkState>({ status: 'none' })
   const [read, setRead] = useState<Read | null>(null)
   const [send, setSend] = useState<SendState | null>(null)
-  const [error, setError] = useState<string | null>(null)
 
-  useEffect(() => {
-    let active = true
-    createDetector().then(
-      ({ kind, detector }) => {
-        if (!active) return
-        detectorRef.current = detector
-        setDecoder({ status: 'ready', kind })
-      },
-      (err: unknown) => {
-        if (active) setDecoder({ status: 'failed', detail: errorDetail(err) })
-      },
-    )
-    return () => {
-      active = false
-    }
-  }, [])
-
-  // Durum yazmıyor: sayfadan çıkılırken de çağrılıyor.
-  const release = useCallback(() => {
-    sessionRef.current += 1
-    cancelAnimationFrame(frameRef.current)
-    for (const track of streamRef.current?.getTracks() ?? []) track.stop()
-    streamRef.current = null
-    if (videoRef.current) videoRef.current.srcObject = null
-  }, [])
-
-  useEffect(() => release, [release])
-
-  const stop = useCallback(() => {
-    release()
-    setCamera({ status: 'off' })
-  }, [release])
+  // Okuma kabul edilince tarama DURUYOR, kamera açık kalıyor (yukarıdaki
+  // "her gönderim bilinçli bir adım"). `deliver` aşağıda tanımlı; geri çağrı
+  // render bittikten sonra, okuma anında koşuyor.
+  const { videoRef, camera, decoder, error, start, stop, resume } = useBarcodeCamera((cameraRead) => {
+    const accepted: Read = { ...cameraRead, scanId: crypto.randomUUID() }
+    setRead(accepted)
+    void deliver(accepted)
+  })
 
   /** Laptop tarafı kapandı: gönderilecek yer kalmadı, kamera da kapanıyor. */
   const closeLink = useCallback(
@@ -330,126 +217,20 @@ export function Scanner() {
     [closeLink],
   )
 
-  // Bir kare çözülmeden sonrakine geçilmiyor: çözücü yavaşsa istekler
-  // birikmiyor, sekme arka plandayken requestAnimationFrame zaten duruyor.
-  const scan = useCallback(
-    (session: number) => {
-      const tick = async () => {
-        if (session !== sessionRef.current || pausedRef.current) return
-        const video = videoRef.current
-        const detector = detectorRef.current
-        // Kare gelmeden çağrılırsa çözücü InvalidStateError fırlatıyor; WASM
-        // henüz hazır değilse de beklemek yeterli.
-        if (video && detector && video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
-          const frameStart = performance.now()
-          let codes: DetectedCode[]
-          try {
-            codes = await detector.detect(video)
-          } catch (err) {
-            if (session === sessionRef.current) {
-              stop()
-              setError(`Barkod çözümlenemedi (${errorDetail(err)}).`)
-            }
-            return
-          }
-          if (session !== sessionRef.current || pausedRef.current) return
-
-          const step = nextScanState(scanRef.current, codes)
-          scanRef.current = step.state
-          if (step.read) {
-            // Okuma kabul edildi: tarama DURUYOR, kamera açık kalıyor.
-            pausedRef.current = true
-            const now = performance.now()
-            const accepted: Read = {
-              scanId: crypto.randomUUID(),
-              barcode: step.read.rawValue,
-              format: step.read.format,
-              readMs: now - startedAtRef.current,
-              frameMs: now - frameStart,
-            }
-            setRead(accepted)
-            void deliver(accepted)
-            return
-          }
-        }
-        frameRef.current = requestAnimationFrame(tick)
-      }
-      frameRef.current = requestAnimationFrame(tick)
-    },
-    [deliver, stop],
-  )
-
-  function resetScan() {
+  function clearRead() {
     setRead(null)
     setSend(null)
-    setError(null)
-    scanRef.current = INITIAL_SCAN_STATE
-    pausedRef.current = false
-    startedAtRef.current = performance.now()
   }
 
-  async function start() {
-    resetScan()
-    // Güvenli olmayan bağlamda (düz http, yerel ağ adresi) `mediaDevices`
-    // tanımsız geliyor; "desteklemiyor" demek yanlış teşhis olurdu.
-    if (!window.isSecureContext) {
-      setError('Kamera yalnız güvenli bağlantıda açılır. Sayfayı https:// ile başlayan adresten açın.')
-      return
-    }
-    if (!navigator.mediaDevices?.getUserMedia) {
-      setError('Bu tarayıcı kamera erişimini desteklemiyor.')
-      return
-    }
-
-    sessionRef.current += 1
-    const session = sessionRef.current
-    setCamera({ status: 'starting' })
-
-    let stream: MediaStream
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: 'environment' } },
-        audio: false,
-      })
-    } catch (err) {
-      if (session === sessionRef.current) {
-        setCamera({ status: 'off' })
-        setError(cameraErrorText(err))
-      }
-      return
-    }
-    if (session !== sessionRef.current) {
-      for (const track of stream.getTracks()) track.stop()
-      return
-    }
-
-    const video = videoRef.current!
-    streamRef.current = stream
-    video.srcObject = stream
-    try {
-      await video.play()
-    } catch (err) {
-      if (session === sessionRef.current) {
-        stop()
-        setError(cameraErrorText(err))
-      }
-      return
-    }
-    if (session !== sessionRef.current) return
-
-    startedAtRef.current = performance.now()
-    setCamera({ status: 'on', size: `${video.videoWidth}×${video.videoHeight}` })
-    scan(session)
+  function startCamera() {
+    clearRead()
+    void start()
   }
 
   /** "Sonraki Ürünü Tara": kamera açıksa aynı akışta taramaya döner, kapalıysa açar. */
   function nextProduct() {
-    if (camera.status !== 'on') {
-      void start()
-      return
-    }
-    resetScan()
-    scan(sessionRef.current)
+    clearRead()
+    resume()
   }
 
   const canScan = link.status === 'paired'
@@ -506,7 +287,7 @@ export function Scanner() {
       <div className="flex gap-3">
         <button
           type="button"
-          onClick={start}
+          onClick={startCamera}
           disabled={camera.status !== 'off' || !canScan}
           className="h-14 flex-1 rounded-control bg-accent px-4 text-base font-semibold text-accent-ink hover:brightness-110 disabled:opacity-50"
         >

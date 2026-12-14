@@ -11,6 +11,7 @@ import {
   formatLabel,
   nativeCoversFormats,
   nextScanState,
+  upcAToEan13,
 } from './scan-logic'
 
 const A: DetectedCode = { format: 'ean_13', rawValue: '2000000000015' }
@@ -105,6 +106,28 @@ describe('formatLabel', () => {
   })
 })
 
+describe('upcAToEan13 (T168 eşdeğer kayıt uyarısı)', () => {
+  it('geçerli UPC-A için başına 0 eklenmiş EAN-13 yazımını veriyor', () => {
+    // GS1 örnek UPC-A'sı; kontrol hanesi 2.
+    expect(upcAToEan13('036000291452')).toBe('0036000291452')
+  })
+
+  it('baştaki sıfırları koruyor: değer sayıya çevrilmiyor', () => {
+    expect(upcAToEan13('012345678905')).toBe('0012345678905')
+  })
+
+  it('kontrol hanesi tutmayan 12 haneye öneri yapmıyor', () => {
+    expect(upcAToEan13('036000291453')).toBeNull()
+  })
+
+  it('12 hane olmayanı ve rakam dışını UPC-A saymıyor', () => {
+    expect(upcAToEan13('8690000000019')).toBeNull()
+    expect(upcAToEan13('03600029145')).toBeNull()
+    expect(upcAToEan13('03600029145A')).toBeNull()
+    expect(upcAToEan13('')).toBeNull()
+  })
+})
+
 describe('cameraErrorText', () => {
   it.each([
     ['NotAllowedError', /izni verilmedi/],
@@ -132,7 +155,7 @@ describe('cameraErrorText', () => {
  *
  * Çözücünün JS tarafı barcode-detector'ın sabitlediği zxing-wasm'dan, servis
  * edilen `.wasm` ise uygulamanın kendi zxing-wasm bağımlılığından geliyor
- * (scanner.tsx). İki sürüm ayrışırsa pnpm iki kopya kurar ve tarayıcıya JS
+ * (`lib/scan/use-barcode-camera.ts`). İki sürüm ayrışırsa pnpm iki kopya kurar ve tarayıcıya JS
  * tarafına uymayan bir ikili gider. Bu yalnız WASM yolunda, yani iPhone'da
  * bozulur; yerleşik çözücülü Android ve masaüstü testleri yeşil kalırdı.
  */

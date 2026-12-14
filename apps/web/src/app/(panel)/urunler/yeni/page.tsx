@@ -33,7 +33,7 @@ import { currentActor } from '@/server/session'
 export default async function NewProductPage({
   searchParams,
 }: {
-  searchParams: Promise<FormParams & { ad?: string }>
+  searchParams: Promise<FormParams & { ad?: string; barkod?: string }>
 }) {
   const actor = await currentActor()
   if (!actor) redirect('/giris')
@@ -100,7 +100,12 @@ export default async function NewProductPage({
       )
       productId = product.productId
     } catch (err) {
-      redirect(`/urunler/yeni?${errorQuery(err)}`)
+      // Barkod hatada KORUNUYOR: Barkod Oku'dan gelen kullanıcı telefonu
+      // ürüne yeniden tutmak zorunda kalmasın. Ayrı parametre (`barkod`):
+      // hata ayrıntıları da adrese yazılıyor ve aynı adı taşısaydı biri
+      // diğerini ezerdi. Metin olarak taşınıyor; baştaki sıfırlar kalıyor.
+      const barkod = text(form, 'barkod').trim()
+      redirect(`/urunler/yeni?${errorQuery(err)}${barkod ? `&barkod=${encodeURIComponent(barkod)}` : ''}`)
     }
 
     // Düzenleme ekranına gidiyoruz, stok tablosuna değil: kullanıcının
@@ -121,10 +126,17 @@ export default async function NewProductPage({
       <form action={submit} className="max-w-2xl space-y-5 rounded-card border border-line bg-surface shadow-card p-5">
         {message ? <Alert>{message}</Alert> : null}
 
+        {/*
+          Barkod adres çubuğundan ÖN DOLDURULABİLİYOR: Barkod Oku ekranı kayıtlı
+          olmayan barkodu buraya taşıyor (`?barkod=`). Yalnız ön dolgu: ürün
+          kullanıcı Kaydet'e basınca oluşuyor, doğrulama ve tekillik kontrolü
+          her zamanki gibi `createProduct`'ta.
+        */}
         <TextField
           name="barkod"
           label="Barkod (isteğe bağlı)"
           autoFocus
+          defaultValue={params.barkod}
           placeholder="Okutun veya elle yazın"
           hint="Ürünün kendi barkodu. Barkodu yoksa boş bırakın; hareket stok koduyla girilir. Koli barkodunu ürünü kaydettikten sonra ekleyebilirsiniz."
         />

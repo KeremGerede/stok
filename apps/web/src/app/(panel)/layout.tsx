@@ -1,4 +1,4 @@
-import { alertSummary } from '@stok/core'
+import { alertSummary, currentProfile } from '@stok/core'
 import { appDb } from '@stok/db'
 import { redirect } from 'next/navigation'
 import { SessionKeepAlive } from '@/components/session-keepalive'
@@ -40,10 +40,19 @@ export default async function PanelLayout({ children }: { children: React.ReactN
 
   // Zilin sayısı düzende hesaplanıyor: her sayfada gerekiyor ve kabuk
   // sunucu bileşeni. İki ince sayım sorgusu, satır döndürmüyor.
-  const alerts = await alertSummary(actor, { db: appDb() })
+  // Profil (ad + işletme adı) dar ekran menüsünün başlığı için; zille paralel.
+  // Okunamazsa sayfa düşmüyor: menü yalnız rolü gösteriyor, çıkış yine orada.
+  const [alerts, profile] = await Promise.all([
+    alertSummary(actor, { db: appDb() }),
+    currentProfile(actor, { db: appDb() }).catch(() => null),
+  ])
 
   return (
-    <Shell role={actor.role} alerts={alerts}>
+    <Shell
+      role={actor.role}
+      alerts={alerts}
+      account={profile ? { name: profile.name, tenantName: profile.tenantName } : null}
+    >
       {needsPersist ? <SessionKeepAlive /> : null}
       {children}
     </Shell>

@@ -41,12 +41,15 @@ import { readTheme, writeTheme } from '@/server/theme'
 export async function Shell({
   role,
   alerts,
+  account,
   title,
   children,
 }: {
   role: Role
   /** Bildirim zilinin sayısı. Düzen hesaplıyor, kabuk yalnızca basıyor. */
   alerts: AlertSummary
+  /** Dar ekran menüsünün başlığı. Profil okunamadıysa `null`: yalnız rol görünür. */
+  account: { name: string; tenantName: string } | null
   /** Menüde karşılığı olmayan ekranlar için başlık (ör. "Yeni ürün"). */
   title?: string
   children: React.ReactNode
@@ -262,7 +265,17 @@ export async function Shell({
         </main>
       </div>
 
-      <BottomNav role={role} />
+      {/* Masaüstü kartıyla AYNI `logout` eylemi: çıkışın iki ayrı yolu olsaydı
+          biri güvenlik düzeltmesi alıp diğeri unutulurdu. */}
+      <BottomNav
+        role={role}
+        account={{
+          name: account?.name ?? null,
+          tenantName: account?.tenantName ?? null,
+          roleText: roleLabel(role),
+        }}
+        logoutAction={logout}
+      />
 
       {/* Ctrl+K paleti (T86). Kabuğun içinde çünkü her ekrandan açılmalı;
           görünmez, yalnızca kısayolu dinliyor. */}
