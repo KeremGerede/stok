@@ -161,7 +161,7 @@ describe('yetki', () => {
     resetCookieJar()
     await startSession(tenant.staffEmail, TEST_PASSWORD)
 
-    expect((await previewRefreshAction({}, uploadForm(csv()))).error).toBe('Bu işlem için yetkiniz yok')
-    expect((await saveRefreshAction({}, saveForm('{}'))).error).toBe('Bu işlem için yetkiniz yok')
+    expect((await previewRefreshAction({}, uploadForm(csv()))).error).toBe('Bu işlemi gerçekleştirmek için gerekli yetkiye sahip değilsiniz. Yetkileriniz hakkında yöneticinizle iletişime geçebilirsiniz.')
+    expect((await saveRefreshAction({}, saveForm('{}'))).error).toBe('Bu işlemi gerçekleştirmek için gerekli yetkiye sahip değilsiniz. Yetkileriniz hakkında yöneticinizle iletişime geçebilirsiniz.')
   })
 })

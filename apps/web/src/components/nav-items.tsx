@@ -1,4 +1,4 @@
-import type { Role } from '@stok/shared'
+import type { Permission } from '@stok/shared'
 
 /**
  * ============================================================================
@@ -8,7 +8,7 @@ import type { Role } from '@stok/shared'
  * yerde ayrı yazılsaydı biri güncellenip diğeri unutulurdu ve masaüstünde
  * görünen bir ekran telefonda kaybolurdu.
  *
- * Rol süzmesi bir GÖRGÜ KURALI, yetki kontrolü DEĞİL: asıl kontrol her
+ * Yetki süzmesi bir GÖRGÜ KURALI, yetki kontrolü DEĞİL: asıl kontrol her
  * sayfanın kendi `requirePermission()` çağrısında. Menüden gizlemek,
  * adresi elle yazan kullanıcıyı durdurmaz (tehdit S6).
  *
@@ -25,7 +25,13 @@ export interface NavItem {
   label: string
   /** Alt çubukta yer darlığı için kısaltılmış etiket. */
   shortLabel?: string
-  adminOnly: boolean
+  /**
+   * Maddeyi görmek için gereken yetki; `null` herkese açık. ROL DEĞİL YETKİ
+   * (C mimarisi, Dilim B): yetkili çalışan rol olarak STAFF ama tedarikçi ve
+   * depo ekranlarını açabiliyor. Değer, sayfanın kendi kontrolündeki yetkiyle
+   * aynı; ikisi ayrışırsa menü ya 404'e ya da sessiz yönlendirmeye götürür.
+   */
+  permission: Permission | null
   /** Alt gezinme çubuğundaki dört bağlantı sekmesinden biri mi. */
   primary: boolean
   /**
@@ -81,7 +87,7 @@ export const NAV: NavItem[] = [
   {
     href: '/panel',
     label: 'Panel',
-    adminOnly: false,
+    permission: null,
     primary: true,
     icon: (
       <Icon>
@@ -97,7 +103,7 @@ export const NAV: NavItem[] = [
     href: '/hareket',
     label: 'Giriş / Çıkış',
     shortLabel: 'Giriş/Çıkış',
-    adminOnly: false,
+    permission: null,
     primary: true,
     icon: (
       <Icon>
@@ -113,7 +119,7 @@ export const NAV: NavItem[] = [
     href: '/barkod',
     label: 'Barkod Oku',
     shortLabel: 'Barkod',
-    adminOnly: false,
+    permission: null,
     primary: true,
     icon: (
       <Icon>
@@ -125,7 +131,7 @@ export const NAV: NavItem[] = [
   {
     href: '/stok',
     label: 'Stok',
-    adminOnly: false,
+    permission: null,
     primary: true,
     // Ürün ekle / düzenle / toplu aktar ekranlarına buradan giriliyor.
     alsoMatches: ['/urunler'],
@@ -138,7 +144,7 @@ export const NAV: NavItem[] = [
   {
     href: '/kategoriler',
     label: 'Kategoriler',
-    adminOnly: false,
+    permission: null,
     primary: false,
     group: 'operasyon',
     icon: (
@@ -151,7 +157,7 @@ export const NAV: NavItem[] = [
   {
     href: '/hareketler',
     label: 'Hareketler',
-    adminOnly: false,
+    permission: null,
     // Alt çubuktaki yerini Menü'ye bıraktı: geçmişe bakmak, okutup hareket
     // yazmaktan seyrek. Menünün ilk grubunda, bir dokunuş uzakta.
     primary: false,
@@ -169,7 +175,7 @@ export const NAV: NavItem[] = [
     // ürün kartındaki "Tedarikçi fiyatları" bölümünden gidiliyor.
     href: '/tedarikciler',
     label: 'Tedarikçiler',
-    adminOnly: true,
+    permission: 'supplier:read',
     primary: false,
     group: 'operasyon',
     icon: (
@@ -186,7 +192,7 @@ export const NAV: NavItem[] = [
     // depo açmak ve arşivlemek günlük depo işi değil, kurulum işi.
     href: '/depolar',
     label: 'Depolar',
-    adminOnly: true,
+    permission: 'depot:manage',
     primary: false,
     group: 'operasyon',
     icon: (
@@ -197,12 +203,12 @@ export const NAV: NavItem[] = [
     ),
   },
   {
-    // Raporlar YÖNETİCİ İŞİ: Excel indirme yetkisi (export:excel) çalışanda
-    // yok. Menüde göstermek, tıklayınca "yetkiniz yok" diyen bir satır
-    // koymak olurdu.
+    // Raporlar Excel indirme yetkisine (export:excel) bağlı: çalışanda yok,
+    // yönetici ve yetkili çalışanda var. Yetkisi olmayana göstermek,
+    // tıklayınca "yetkiniz yok" diyen bir satır koymak olurdu.
     href: '/raporlar',
     label: 'Raporlar',
-    adminOnly: true,
+    permission: 'export:excel',
     primary: false,
     group: 'yonetim',
     icon: (
@@ -216,7 +222,7 @@ export const NAV: NavItem[] = [
   {
     href: '/kullanicilar',
     label: 'Kullanıcılar',
-    adminOnly: true,
+    permission: 'user:manage',
     primary: false,
     group: 'yonetim',
     icon: (
@@ -232,7 +238,7 @@ export const NAV: NavItem[] = [
     // Yönetici bölümünde duruyor çünkü günlük iş değil, ayda bir açılıyor.
     href: '/ayarlar',
     label: 'Ayarlar',
-    adminOnly: false,
+    permission: null,
     primary: false,
     group: 'yonetim',
     icon: (
@@ -245,7 +251,8 @@ export const NAV: NavItem[] = [
   {
     href: '/saglik',
     label: 'Sağlık',
-    adminOnly: true,
+    // Sağlık sayfası ve arka plan işleri `user:manage`'e bağlı (U6: kapalı).
+    permission: 'user:manage',
     primary: false,
     group: 'yonetim',
     icon: (
@@ -256,6 +263,11 @@ export const NAV: NavItem[] = [
   },
 ]
 
-export function visibleNav(role: Role): NavItem[] {
-  return NAV.filter((item) => !item.adminOnly || role === 'ADMIN')
+/**
+ * `allowed`: aktörün sahip olduğu yetkiler, sunucuda `actorCan` ile hesaplanıp
+ * düzenden geliyor. İstemcide yeniden hesaplanmıyor: yetkili çalışan bayrağı
+ * yalnız sunucuda, veritabanından okunuyor.
+ */
+export function visibleNav(allowed: readonly Permission[]): NavItem[] {
+  return NAV.filter((item) => item.permission === null || allowed.includes(item.permission))
 }

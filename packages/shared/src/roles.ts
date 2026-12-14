@@ -26,6 +26,15 @@ export function roleLabel(role: Role): string {
 }
 
 /**
+ * Ekranda gösterilen rol adı. Yetkili çalışan bir rol değil (C mimarisi) ama
+ * kişi kendini ve yönetici onu bu adla tanır; "Çalışan" yazmak, açılan
+ * ekranları açıklamadan bırakırdı. Bayrak yalnız STAFF'ta anlamlı.
+ */
+export function roleLabelFor(role: Role, authorizedStaff: boolean): string {
+  return role === 'STAFF' && authorizedStaff ? 'Yetkili çalışan' : roleLabel(role)
+}
+
+/**
  * Yetkiler. İsimlendirme: `<kaynak>:<eylem>`.
  * Yeni bir yetki eklendiğinde PERMISSIONS'a eklenmesi ZORUNLU, çünkü
  * matris `satisfies` ile tam kapsama zorlanıyor: eksik bırakırsan
@@ -131,6 +140,58 @@ const STAFF_PERMISSIONS: PermissionSet = {
   'product:readHistory': false,
 }
 
+/**
+ * YETKİLİ ÇALIŞAN (C mimarisi; U1–U6 kullanıcı kararı 2026-12-14).
+ *
+ * Üçüncü bir ROL DEĞİL: rol STAFF kalır, `users.authorized_staff` bayrağı bu
+ * sabit grubu seçer. Rol eklenseydi son yönetici koruması, `users_role_ck`,
+ * belirteç ve her `role === 'STAFF'` dalı yeniden düşünülmek zorunda kalırdı.
+ *
+ * Her izin AÇIKÇA yazılı (`PermissionSet` tam kayıt): PERMISSIONS'a eklenen
+ * yeni bir izin burada da karar ister, yoksa typecheck patlar. Gelecekteki
+ * işletme güvenlik ayarları bu yolla varsayılan olarak kapalı kalır;
+ * `roles.test.ts` açık listeyi ayrıca sabitliyor.
+ *
+ * Yetkili çalışan ADMIN SAYILMAZ: son yönetici koruması ve cron yalnız
+ * `role = 'ADMIN'` satırına bakıyor.
+ */
+const AUTHORIZED_STAFF_PERMISSIONS: PermissionSet = {
+  // Çalışanın bütün yetkileri (aynı gerekçelerle).
+  'movement:create': true,
+  'product:read': true,
+  'stock:read': true,
+  'movement:read:own': true,
+  'count:start': true,
+  'product:setThreshold': true,
+
+  // Ek operasyon yetkileri.
+  'product:create': true,
+  'product:update': true,
+  'product:archive': true,
+  'barcode:create': true,
+  'price:read': true,
+  'export:excel': true,
+  // U3: hareket geçmişi ve kullanıcı filtresi (ad, rol, aktiflik). Kullanıcı
+  // yönetimi ayrı izin (`user:manage`) ve kapalı.
+  'movement:read:all': true,
+  // U5: görev ayrılığı kaybı kabul edildi. Geri alma ve sayım satırları
+  // yapan kullanıcıyla yazılıyor; defter append-only, iz kalıyor.
+  'movement:reverse': true,
+  // U2: sayım düzeltmesi, Envanteri Güncelle, transfer ve depoya atama.
+  'count:approve': true,
+  'supplier:read': true,
+  'supplier:manage': true,
+  'depot:manage': true,
+  // U1: ürün değişiklik geçmişi (DAT-35 K1'in yetkili çalışan için yerine geçer).
+  'product:readHistory': true,
+  // U4: negatif stok bilinçli bir yönetim kararı olarak kalıyor.
+  'movement:allowNegative': false,
+  // Kesin yasak: kullanıcı/yetki yönetimi (Sistem Sağlığı ve arka plan işleri
+  // de bu izne bağlı, U6) ve geri alınamaz veri temizleme.
+  'user:manage': false,
+  'data:reset': false,
+}
+
 export const ROLE_PERMISSIONS = {
   ADMIN: ADMIN_PERMISSIONS,
   STAFF: STAFF_PERMISSIONS,
@@ -138,6 +199,21 @@ export const ROLE_PERMISSIONS = {
 
 export function can(role: Role, permission: Permission): boolean {
   return ROLE_PERMISSIONS[role][permission]
+}
+
+/**
+ * Rol + yetkili çalışan bayrağıyla karar. Bayrak yalnız STAFF'ta anlamlı;
+ * ADMIN'de yok sayılır (DB CHECK zaten ikisini birlikte izin vermiyor).
+ * `authorizedStaff` yalnız sunucunun veritabanından okuduğu değerdir.
+ */
+export function canWith(role: Role, authorizedStaff: boolean, permission: Permission): boolean {
+  if (role === 'STAFF' && authorizedStaff) return AUTHORIZED_STAFF_PERMISSIONS[permission]
+  return can(role, permission)
+}
+
+/** Yetkili çalışanın sahip olduğu tüm yetkiler. Testler için. */
+export function authorizedStaffPermissions(): Permission[] {
+  return PERMISSIONS.filter((p) => AUTHORIZED_STAFF_PERMISSIONS[p])
 }
 
 /** Bir rolün sahip olduğu tüm yetkiler. Testler ve hata ayıklama için. */

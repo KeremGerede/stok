@@ -239,7 +239,12 @@ export const ERROR_CODES = {
   FORBIDDEN: {
     http: 403,
     retryable: false,
-    tr: () => 'Bu işlem için yetkiniz yok',
+    // Yetkili çalışan yetkisi kaldırılınca bir sonraki istek buraya düşer
+    // (C mimarisi, Dilim B). "Yetkiniz yok" tek başına bir hata gibi okunuyor;
+    // kişi neyin değiştiğini ve kime soracağını bilmeli. Sebep (hangi izin)
+    // bilerek yazılmıyor: yetki matrisini dışarıya anlatmanın gereği yok.
+    tr: () =>
+      'Bu işlemi gerçekleştirmek için gerekli yetkiye sahip değilsiniz. Yetkileriniz hakkında yöneticinizle iletişime geçebilirsiniz.',
   },
   NOT_FOUND: {
     http: 404,

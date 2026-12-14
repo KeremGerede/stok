@@ -1,6 +1,6 @@
 'use client'
 
-import type { Role } from '@stok/shared'
+import type { Permission } from '@stok/shared'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useCallback, useRef, useState } from 'react'
@@ -30,9 +30,9 @@ import { isActive, visibleNav } from './nav-items'
  * ============================================================================
  */
 
-export function SidebarNav({ role }: { role: Role }) {
+export function SidebarNav({ allowed }: { allowed: readonly Permission[] }) {
   const pathname = usePathname()
-  const items = visibleNav(role)
+  const items = visibleNav(allowed)
 
   return (
     <nav aria-label="Ana gezinme" className="flex flex-col gap-0.5">
@@ -42,7 +42,7 @@ export function SidebarNav({ role }: { role: Role }) {
           <div key={item.href} className="contents">
             {/* Yönetici bölümünden önce ayırıcı: günlük işler ile yönetim
                 işleri farklı şeyler, göz bunu ayırt edebilmeli. */}
-            {item.adminOnly && !items[index - 1]?.adminOnly ? (
+            {item.permission !== null && items[index - 1]?.permission === null ? (
               <span aria-hidden className="my-2 h-px bg-line" />
             ) : null}
             <Link
@@ -77,16 +77,16 @@ export function SidebarNav({ role }: { role: Role }) {
  * ekranda hiç ulaşılamıyordu.
  */
 export function BottomNav({
-  role,
+  allowed,
   account,
   logoutAction,
 }: {
-  role: Role
+  allowed: readonly Permission[]
   account: MenuAccount
   logoutAction: () => Promise<void>
 }) {
   const pathname = usePathname()
-  const all = visibleNav(role)
+  const all = visibleNav(allowed)
   const items = all.filter((item) => item.primary)
   const menuItems = all.filter((item) => !item.primary)
   const menuButton = useRef<HTMLButtonElement>(null)
@@ -185,9 +185,9 @@ export function BottomNav({
  *
  * Menüde olmayan yollar (`/urunler/yeni` gibi) kendi başlıklarını veriyor.
  */
-export function PageHeading({ role, fallback }: { role: Role; fallback?: string }) {
+export function PageHeading({ allowed, fallback }: { allowed: readonly Permission[]; fallback?: string }) {
   const pathname = usePathname()
-  const match = visibleNav(role).find((item) => isActive(item, pathname))
+  const match = visibleNav(allowed).find((item) => isActive(item, pathname))
 
   return (
     <h1 className="font-display text-xl font-semibold tracking-tight">

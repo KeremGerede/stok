@@ -1,4 +1,4 @@
-import { type Role, roleLabel } from '@stok/shared'
+import type { Permission } from '@stok/shared'
 import type { AlertSummary } from '@stok/core'
 import Link from 'next/link'
 import { revalidatePath } from 'next/cache'
@@ -39,13 +39,20 @@ import { readTheme, writeTheme } from '@/server/theme'
  */
 
 export async function Shell({
-  role,
+  allowed,
+  roleText,
   alerts,
   account,
   title,
   children,
 }: {
-  role: Role
+  /**
+   * Aktörün yetkileri (`actorCan` ile, düzende). Kabuk rol GÖRMÜYOR: yetkili
+   * çalışan rol olarak STAFF, ekranları yetkiden açılıyor (C mimarisi, Dilim B).
+   */
+  allowed: readonly Permission[]
+  /** Ekrandaki rol adı (`roleLabelFor`): "Yönetici", "Çalışan", "Yetkili çalışan". */
+  roleText: string
   /** Bildirim zilinin sayısı. Düzen hesaplıyor, kabuk yalnızca basıyor. */
   alerts: AlertSummary
   /** Dar ekran menüsünün başlığı. Profil okunamadıysa `null`: yalnız rol görünür. */
@@ -142,7 +149,7 @@ export async function Shell({
           </span>
         </Link>
 
-        <SidebarNav role={role} />
+        <SidebarNav allowed={allowed} />
 
         {/*
           Referans görselde burada kullanıcının baş harfleri ve fotoğrafı var.
@@ -172,7 +179,7 @@ export async function Shell({
             </svg>
           </span>
           <span className="min-w-0 text-[13px] leading-tight">
-            <span className="block font-semibold">{roleLabel(role)}</span>
+            <span className="block font-semibold">{roleText}</span>
             <form action={logout}>
               <button type="submit" className="text-ink-3 underline hover:text-ink">
                 Çıkış yap
@@ -192,7 +199,7 @@ export async function Shell({
           görünmüyor ama sıralama yine de belirli olsun.
         */}
         <header className="sticky top-0 z-30 flex flex-wrap items-center gap-3 border-b border-line bg-surface px-4 py-3 lg:h-17 lg:flex-nowrap lg:py-0">
-          <PageHeading role={role} fallback={title} />
+          <PageHeading allowed={allowed} fallback={title} />
 
           {/*
             ARAMA ÜST ŞERİTTE, HER SAYFADA (Kural 05).
@@ -268,18 +275,18 @@ export async function Shell({
       {/* Masaüstü kartıyla AYNI `logout` eylemi: çıkışın iki ayrı yolu olsaydı
           biri güvenlik düzeltmesi alıp diğeri unutulurdu. */}
       <BottomNav
-        role={role}
+        allowed={allowed}
         account={{
           name: account?.name ?? null,
           tenantName: account?.tenantName ?? null,
-          roleText: roleLabel(role),
+          roleText,
         }}
         logoutAction={logout}
       />
 
       {/* Ctrl+K paleti (T86). Kabuğun içinde çünkü her ekrandan açılmalı;
           görünmez, yalnızca kısayolu dinliyor. */}
-      <CommandPalette canCreate={role === 'ADMIN'} />
+      <CommandPalette canCreate={allowed.includes('product:create')} />
     </div>
   )
 }

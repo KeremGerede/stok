@@ -11,9 +11,10 @@ import { type ReversalDialogData, loadReversal, submitReversal } from '@/server/
  * ============================================================================
  * T127 — HAREKETİ GERİ ALMA PENCERESİ
  *
- * Düğme yalnız geri alınabilir satırda ve yalnız yöneticiye çiziliyor; karar
- * yine de kapıda (`reverseMovement`): düğmeyi göstermemek adresi ya da eylemi
- * elle çağıranı durdurmaz.
+ * Düğme yalnız geri alınabilir satırda ve yalnız `movement:reverse` yetkisi
+ * olana (yönetici ve yetkili çalışan, U5) çiziliyor; karar yine de kapıda
+ * (`reverseMovement`): düğmeyi göstermemek adresi ya da eylemi elle çağıranı
+ * durdurmaz.
  *
  * ÖNİZLEME PENCERE AÇILINCA YÜKLENİYOR, satırla birlikte değil: stok ve
  * "sonraki sayım" bilgisi liste çizildikten sonra değişmiş olabilir. Pencerede

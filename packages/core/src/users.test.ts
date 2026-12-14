@@ -61,7 +61,7 @@ describe('listTenantUsers', () => {
     const rows = await listTenantUsers(boss, opts)
 
     for (const row of rows) {
-      expect(Object.keys(row).sort()).toEqual(['active', 'id', 'name', 'role'])
+      expect(Object.keys(row).sort()).toEqual(['active', 'authorizedStaff', 'id', 'name', 'role'])
     }
   })
 

@@ -3,7 +3,7 @@ import {
   type MovementReason,
   type Permission,
   type Role,
-  can,
+  canWith,
   reasonPriceBasis,
   roleLabel,
 } from '@stok/shared'
@@ -60,6 +60,18 @@ export interface Actor {
    * kalabiliyor, iptal edilmiş oturum da o süre çalışıyor.
    */
   tokenVersion?: number
+  /**
+   * Yetkili çalışan (C mimarisi). YALNIZ sunucunun veritabanından okuduğu değer
+   * (`readUserAuthorization`); belirteçte ve istemcide yok. Belirtece yazılsaydı
+   * kaldırılan yetki 15 dk daha geçerli kalırdı. Alan yoksa false: aktörü
+   * kuran bir yol bayrağı okumayı unutursa ek yetki AÇILMAZ, daralır.
+   */
+  authorizedStaff?: boolean
+}
+
+/** Tek karar noktası: rol ve veritabanından okunmuş bayrak. */
+function actorHas(actor: Actor, permission: Permission): boolean {
+  return canWith(actor.role, actor.authorizedStaff === true, permission)
 }
 
 /**
@@ -67,10 +79,10 @@ export interface Actor {
  *
  * `details.permission` dolu dönüyor ki hata ayıklarken "hangi yetki
  * eksikti" sorusu log'dan cevaplanabilsin; kullanıcıya gösterilen metin
- * sabit ve genel ("Bu işlem için yetkiniz yok").
+ * sabit ve genel (`errors.ts` FORBIDDEN: yöneticiye yönlendiren metin).
  */
 export function requirePermission(actor: Actor, permission: Permission): void {
-  if (!can(actor.role, permission)) {
+  if (!actorHas(actor, permission)) {
     throw new AppError(
       'FORBIDDEN',
       `role ${actor.role} lacks permission ${permission}`,
@@ -81,7 +93,7 @@ export function requirePermission(actor: Actor, permission: Permission): void {
 
 /** Fırlatmayan biçim: arayüze "bu butonu göster" bilgisi vermek için. */
 export function actorCan(actor: Actor, permission: Permission): boolean {
-  return can(actor.role, permission)
+  return actorHas(actor, permission)
 }
 
 // ---------------------------------------------------------------------------
@@ -97,8 +109,8 @@ export const PRICE_FIELDS = ['purchasePrice', 'salePrice', 'unitPrice'] as const
 
 export type PriceField = (typeof PRICE_FIELDS)[number]
 
-export function canSeePrices(role: Role): boolean {
-  return can(role, 'price:read')
+export function canSeePrices(actor: Actor): boolean {
+  return actorHas(actor, 'price:read')
 }
 
 /**
@@ -109,14 +121,14 @@ export function canSeePrices(role: Role): boolean {
  * gösterir. Alan yoksa arayüz sütunu hiç çizmez.
  */
 export function redactPrices<T extends object>(actor: Actor, row: T): Omit<T, PriceField> {
-  if (canSeePrices(actor.role)) return row
+  if (canSeePrices(actor)) return row
   const copy = { ...row } as Record<string, unknown>
   for (const field of PRICE_FIELDS) delete copy[field]
   return copy as Omit<T, PriceField>
 }
 
 export function redactPricesAll<T extends object>(actor: Actor, rows: T[]): Omit<T, PriceField>[] {
-  if (canSeePrices(actor.role)) return rows
+  if (canSeePrices(actor)) return rows
   return rows.map((r) => redactPrices(actor, r))
 }
 
@@ -170,7 +182,7 @@ export function redactMovementPricesAll<T extends { reason: string }>(
   actor: Actor,
   rows: T[],
 ): (T | Omit<T, MovementPriceField>)[] {
-  if (canSeePrices(actor.role)) return rows
+  if (canSeePrices(actor)) return rows
   return rows.map((row) => {
     if (movementPriceIsPublic(row.reason)) return row
     const copy = { ...row } as Record<string, unknown>
@@ -195,7 +207,7 @@ export function redactMovementPricesAll<T extends { reason: string }>(
  * kullanır. Bu fonksiyon o zorlamanın tek yeri.
  */
 export function movementUserScope(actor: Actor, requestedUserId?: string): string | undefined {
-  if (can(actor.role, 'movement:read:all')) return requestedUserId
+  if (actorHas(actor, 'movement:read:all')) return requestedUserId
   requirePermission(actor, 'movement:read:own')
   return actor.userId
 }

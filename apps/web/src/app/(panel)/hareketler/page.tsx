@@ -91,7 +91,9 @@ export default async function MovementsPage({
   const from = dayStartIso(params.baslangic)
   const to = dayEndIso(params.bitis)
 
-  const canFilterByUser = actor.role === 'ADMIN'
+  // Rol değil yetki (U3): yetkili çalışan da bütün hareketleri ve kullanıcı
+  // filtresini görüyor; `listMovements` kapsamı aynı yetkiden daraltıyor.
+  const canFilterByUser = actorCan(actor, 'movement:read:all')
   // Rol değil yetki: `movement:reverse` matrisi değişirse düğme de değişsin (T127).
   const canReverse = actorCan(actor, 'movement:reverse')
 
@@ -202,7 +204,7 @@ export default async function MovementsPage({
         </div>
       ) : null}
 
-      {actor.role !== 'ADMIN' ? (
+      {!canFilterByUser ? (
         <p className="mb-4 rounded-card border border-line bg-surface shadow-card p-3 text-sm text-ink-2">
           Bu listede yalnızca sizin yaptığınız hareketler görünür.
         </p>

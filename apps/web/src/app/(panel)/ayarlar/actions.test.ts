@@ -19,7 +19,7 @@ let tenant: TestTenant
 let other: TestTenant
 
 const INPUT = { confirm: true, password: TEST_PASSWORD, lastResetId: null }
-const FORBIDDEN = { ok: false, error: 'Bu işlem için yetkiniz yok', retryable: false }
+const FORBIDDEN = { ok: false, error: 'Bu işlemi gerçekleştirmek için gerekli yetkiye sahip değilsiniz. Yetkileriniz hakkında yöneticinizle iletişime geçebilirsiniz.', retryable: false }
 
 beforeAll(async () => {
   tenant = await seedTestTenant(admin.db, `temizlik-eylem-${Date.now()}`)

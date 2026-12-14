@@ -168,7 +168,7 @@ describe('envanter eylemleri', () => {
       totalRows: 1,
       columns: ['sku', 'qty', 'depot'],
     })
-    expect(result).toEqual({ ok: false, error: 'Bu işlem için yetkiniz yok', retryable: false })
+    expect(result).toEqual({ ok: false, error: 'Bu işlemi gerçekleştirmek için gerekli yetkiye sahip değilsiniz. Yetkileriniz hakkında yöneticinizle iletişime geçebilirsiniz.', retryable: false })
   })
 
   it('oturumsuz çağrı fırlatmıyor, Türkçe hata dönüyor', async () => {

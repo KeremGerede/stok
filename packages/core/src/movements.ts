@@ -1806,7 +1806,7 @@ async function writeMovement(
   //
   // "Bugün" SUNUCU saatinden: istemciden gelseydi ileri tarihli fiyat
   // kontrolü (T89) istemcinin saatini geri alarak atlanırdı.
-  const price = resolvePrice(input, target, canSeePrices(actor.role), todayIso(), flags.allowUnpricedOpening)
+  const price = resolvePrice(input, target, canSeePrices(actor), todayIso(), flags.allowUnpricedOpening)
 
   const [inserted] = await tx
     .insert(stockMovements)
@@ -2295,7 +2295,7 @@ function lookupOf(
   }
   // Alan YALNIZCA yetkiliye ekleniyor; `null` atayıp geçmek "alış
   // fiyatı girilmemiş" gibi okunur ve ekran ikisini ayıramaz.
-  if (canSeePrices(actor.role)) lookup.purchasePrice = money(row.purchasePrice)
+  if (canSeePrices(actor)) lookup.purchasePrice = money(row.purchasePrice)
   return lookup
 }
 

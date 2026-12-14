@@ -124,7 +124,11 @@ export default async function ProductPage({
   if (!product) notFound()
 
   const unit = product.unit as Unit
-  const canEdit = actor.role === 'ADMIN'
+  // Her form kendi servisinin yetkisinden (C mimarisi, Dilim B): rol kapısı
+  // yetkili çalışandan açık işlemleri gizlerdi.
+  const canEdit = actorCan(actor, 'product:update')
+  const canManageBarcodes = actorCan(actor, 'barcode:create')
+  const canArchive = actorCan(actor, 'product:archive')
   const canSeePrices = actorCan(actor, 'price:read')
   // Çalışanın dar eşik formu (T244, PRD-25). Yönetici eşiği tam ürün
   // formundan yazıyor; ikinci bir form ona aynı alanı iki kez gösterirdi.
@@ -478,7 +482,7 @@ export default async function ProductPage({
                   </span>
                 ) : null}
 
-                {canEdit && !b.archivedAt ? (
+                {canManageBarcodes && !b.archivedAt ? (
                   <form action={detachBarcode} className="ml-auto">
                     <input type="hidden" name="barkodId" value={b.id} />
                     <button
@@ -498,7 +502,7 @@ export default async function ProductPage({
             ))}
           </ul>
 
-          {canEdit ? (
+          {canManageBarcodes ? (
             <form action={attachBarcode} className="space-y-4 p-4">
               <div className="grid gap-4 sm:grid-cols-3">
                 <TextField name="barkod" label="Yeni barkod" required placeholder="Okutun" />
@@ -526,7 +530,7 @@ export default async function ProductPage({
 
       {offers ? <SupplierOffers offers={offers} unit={unit} /> : null}
 
-      {canEdit ? (
+      {canArchive ? (
         <form action={toggleArchive} className="max-w-2xl">
           <input type="hidden" name="islem" value={product.archivedAt ? 'geri' : 'al'} />
           <SubmitButton tone={product.archivedAt ? 'secondary' : 'danger'}>

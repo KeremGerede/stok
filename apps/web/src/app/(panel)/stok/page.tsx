@@ -125,6 +125,10 @@ export default async function StockPage({
   // arayıp 12 satır görüyorsa dosya da 12 satır olmalı. Sayım yetkisiz
   // role hiç yapılmıyor.
   const canExport = actorCan(actor, 'export:excel')
+  const canCreateProduct = actorCan(actor, 'product:create')
+  // `/urunler/aktar` ile aynı kural: Mal Kabul ya da Envanteri Güncelle'den biri.
+  const canImport =
+    (canCreateProduct && actorCan(actor, 'barcode:create')) || actorCan(actor, 'count:approve')
   const exportParams = {
     search,
     category,
@@ -191,27 +195,36 @@ export default async function StockPage({
         </p>
       ) : null}
 
-      {actor.role === 'ADMIN' ? (
+      {/* Her düğme kendi yetkisinden (C mimarisi, Dilim B): hedef sayfanın
+          kontrolüyle aynı yetki. Tek bir rol kapısı, yetkili çalışana açık
+          ekranları gizler ya da bir gün kapalı bir ekranı gösterirdi. */}
+      {canExport || canImport || canCreateProduct ? (
         <div className="mb-4 flex flex-wrap items-center justify-end gap-3">
-          <ExportControl
-            href={exportHref('/api/rapor/stok', filters)}
-            plan={exportPlan}
-            error={exportError}
-            queueAction={queueExport}
-          />
+          {canExport ? (
+            <ExportControl
+              href={exportHref('/api/rapor/stok', filters)}
+              plan={exportPlan}
+              error={exportError}
+              queueAction={queueExport}
+            />
+          ) : null}
           {/* PRD-26: Mal Kabul ve Envanteri Güncelle tek ekranda; tür orada seçiliyor. */}
-          <Link
-            href="/urunler/aktar"
-            className="h-14 rounded-control border border-line-control bg-surface px-5 text-base font-medium leading-[3.5rem] hover:bg-surface-2"
-          >
-            Dosyadan Aktar
-          </Link>
-          <Link
-            href="/urunler/yeni"
-            className="h-14 rounded-control bg-accent px-6 text-base font-medium leading-[3.5rem] text-accent-ink hover:brightness-110"
-          >
-            + Yeni ürün
-          </Link>
+          {canImport ? (
+            <Link
+              href="/urunler/aktar"
+              className="h-14 rounded-control border border-line-control bg-surface px-5 text-base font-medium leading-[3.5rem] hover:bg-surface-2"
+            >
+              Dosyadan Aktar
+            </Link>
+          ) : null}
+          {canCreateProduct ? (
+            <Link
+              href="/urunler/yeni"
+              className="h-14 rounded-control bg-accent px-6 text-base font-medium leading-[3.5rem] text-accent-ink hover:brightness-110"
+            >
+              + Yeni ürün
+            </Link>
+          ) : null}
         </div>
       ) : null}
 

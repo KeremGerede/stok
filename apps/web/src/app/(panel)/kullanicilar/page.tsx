@@ -1,4 +1,4 @@
-import { ROLES, ROLE_VALUES, type Role, roleLabel } from '@stok/shared'
+import { ROLES, ROLE_VALUES, type Role, roleLabelFor } from '@stok/shared'
 import { actorCan, createUser, listTenantUsers, setUserPassword, updateUser } from '@stok/core'
 import { appDb } from '@stok/db'
 import Link from 'next/link'
@@ -6,6 +6,13 @@ import { redirect } from 'next/navigation'
 import { Alert, Notice, SelectField, SubmitButton, TextField } from '@/components/field'
 import { type FormParams, errorQuery, messageFrom, optionalText, text } from '@/server/form'
 import { currentActor } from '@/server/session'
+
+/**
+ * Yetkili çalışan kutucuğunun açıklaması. Kullanıcı kararı (C mimarisi, U1–U6):
+ * ek yetkiler sabit; kutucuk bir rol değil, çalışana eklenen grup.
+ */
+const AUTHORIZED_STAFF_HINT =
+  'Yetkili çalışanlar ürün, stok, fiyat, depo ve diğer operasyonel işlemleri yönetebilir. Kullanıcı yönetimi ve veri temizleme yetkileri bulunmaz.'
 
 /**
  * ============================================================================
@@ -62,6 +69,7 @@ export default async function UsersPage({
           name: text(form, 'ad'),
           role: text(form, 'rol'),
           password: text(form, 'parola'),
+          authorizedStaff: form.get('yetkili') === '1',
           ...(optionalText(form, 'pin') ? { pin: optionalText(form, 'pin') } : {}),
         },
         { db: appDb() },
@@ -83,6 +91,10 @@ export default async function UsersPage({
     if (form.get('rol')) patch.role = text(form, 'rol')
     if (form.get('islem') === 'pasif') patch.active = false
     if (form.get('islem') === 'aktif') patch.active = true
+    // İşaretsiz kutucuk formda HİÇ gönderilmez; "kaldır" ile "bu form o alanı
+    // taşımıyor" ayırt edilemezdi. Gizli `yetkiliAlan` alanın bu formda
+    // olduğunu söyler: varsa işaretsizlik açık bir `false`, yoksa dokunulmaz.
+    if (form.get('yetkiliAlan') === '1') patch.authorizedStaff = form.get('yetkili') === '1'
 
     let target: string
     try {
@@ -136,6 +148,9 @@ export default async function UsersPage({
         <h2 className="border-b border-line px-4 py-3 font-semibold">
           {people.length} kullanıcı
         </h2>
+        <p className="border-b border-line px-4 py-2 text-sm text-ink-2">
+          Yetkili çalışan: {AUTHORIZED_STAFF_HINT}
+        </p>
         <ul>
           {people.map((person) => (
             <li key={person.id} className="border-t border-line px-4 py-3 first:border-t-0">
@@ -144,7 +159,7 @@ export default async function UsersPage({
                   {person.name}
                 </span>
                 <span className="rounded-md bg-surface-2 px-2 py-1 text-xs">
-                  {roleLabel(person.role)}
+                  {roleLabelFor(person.role, person.authorizedStaff)}
                 </span>
                 {person.active ? null : (
                   <span className="rounded-md bg-line px-2 py-1 text-xs">Pasif</span>
@@ -172,6 +187,22 @@ export default async function UsersPage({
                       ))}
                     </select>
                   </label>
+                  {/* Yalnız çalışanda: yöneticide bayrak anlamsız, servis false yazar. */}
+                  {person.role === 'STAFF' ? (
+                    <>
+                      <input type="hidden" name="yetkiliAlan" value="1" />
+                      <label className="flex h-11 items-center gap-2 text-sm" title={AUTHORIZED_STAFF_HINT}>
+                        <input
+                          type="checkbox"
+                          name="yetkili"
+                          value="1"
+                          defaultChecked={person.authorizedStaff}
+                          className="h-5 w-5"
+                        />
+                        Yetkili çalışan
+                      </label>
+                    </>
+                  ) : null}
                   <button
                     type="submit"
                     className="h-11 rounded-control border border-line-control px-4 text-sm hover:bg-surface-2"
@@ -259,6 +290,16 @@ export default async function UsersPage({
           />
           <TextField name="pin" label="PIN (isteğe bağlı)" hint="Paylaşılan telefonda hızlı geçiş için 4-8 rakam." />
         </div>
+
+        <label className="flex items-start gap-3 text-sm">
+          <input type="checkbox" name="yetkili" value="1" className="mt-0.5 h-5 w-5" />
+          <span>
+            <span className="block font-medium">Yetkili çalışan</span>
+            <span className="block text-ink-2">
+              {AUTHORIZED_STAFF_HINT} Yalnız Çalışan rolünde geçerlidir.
+            </span>
+          </span>
+        </label>
 
         <SubmitButton>Kullanıcıyı ekle</SubmitButton>
       </form>

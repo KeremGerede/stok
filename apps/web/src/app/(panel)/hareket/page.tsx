@@ -8,7 +8,14 @@ import {
   reasonLabel,
   selectableReasons,
 } from '@stok/shared'
-import { createMovement, getProductDepotStock, listDepots, lookupMovementCode, lookupProduct } from '@stok/core'
+import {
+  actorCan,
+  createMovement,
+  getProductDepotStock,
+  listDepots,
+  lookupMovementCode,
+  lookupProduct,
+} from '@stok/core'
 import { appDb } from '@stok/db'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
@@ -346,7 +353,7 @@ export default async function MovementEntryPage({
               <span className="tabular font-medium">{barcode}</span> barkodu ya da stok kodu tanımlı değil.
             </span>
           </p>
-          {actor.role === 'ADMIN' ? (
+          {actorCan(actor, 'product:create') ? (
             <Link href="/urunler/yeni" className="mt-2 inline-block text-sm underline">
               Bu barkodla yeni ürün ekleyin
             </Link>

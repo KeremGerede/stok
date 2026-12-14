@@ -1,4 +1,4 @@
-import { roleLabel } from '@stok/shared'
+import { roleLabelFor } from '@stok/shared'
 import { actorCan, changeOwnPassword, currentProfile, getResetContext } from '@stok/core'
 import { appDb } from '@stok/db'
 import { revalidatePath } from 'next/cache'
@@ -133,7 +133,7 @@ export default async function SettingsPage({
         <dl className="mt-4 grid gap-3 sm:grid-cols-3">
           <Field label="Ad" value={profile?.name ?? '—'} />
           <Field label="E-posta" value={profile?.email ?? '—'} mono />
-          <Field label="Rol" value={roleLabel(actor.role)} />
+          <Field label="Rol" value={roleLabelFor(actor.role, actor.authorizedStaff === true)} />
         </dl>
       </section>
 

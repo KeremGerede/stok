@@ -1,6 +1,6 @@
 import { type Unit, UNITS, formatQty, reasonLabel } from '@stok/shared'
 import type { MovementReason } from '@stok/shared'
-import { type StockPage, dashboardSummary, listMovements, listStock } from '@stok/core'
+import { type StockPage, actorCan, dashboardSummary, listMovements, listStock } from '@stok/core'
 import { appDb } from '@stok/db'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
@@ -143,7 +143,11 @@ export default async function DashboardPage() {
     listStock(actor, { onlyOutOfStock: true, limit: 5 }, { db }),
   ])
 
-  const isAdmin = actor.role === 'ADMIN'
+  // Rol değil yetki (C mimarisi, Dilim B). Sağlık kapısı `user:manage`'e bağlı
+  // (U6: yetkili çalışana kapalı). Sayıların kapsamı `dashboardSummary`'de
+  // `movement:read:all`'dan daralıyor; etiket aynı yetkiden okunmalı.
+  const seesHealth = actorCan(actor, 'user:manage')
+  const seesAllMovements = actorCan(actor, 'movement:read:all')
   const totals = stockTotalParts(summary.stockTotals)
 
   return (
@@ -187,7 +191,7 @@ export default async function DashboardPage() {
               {summary.failedJobCount} arka plan işi başarısız oldu
             </span>
           </Link>
-        ) : isAdmin ? (
+        ) : seesHealth ? (
           // Sağlık AYRINTISI kendi sayfasında (invariant taraması pahalı);
           // panelde sadece kapı duruyor.
           <Link
@@ -258,7 +262,7 @@ export default async function DashboardPage() {
             daraltıyor). Etiket bunu söylemezse çalışan deponun tamamına
             bakıyor sanır ve yanlış rakamla konuşur. */}
         <KpiCard
-          label={isAdmin ? 'Bugün giriş' : 'Bugün girişleriniz'}
+          label={seesAllMovements ? 'Bugün giriş' : 'Bugün girişleriniz'}
           value={numFmt.format(summary.today.inCount)}
           unit="hareket"
           tone="ok"

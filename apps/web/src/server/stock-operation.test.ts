@@ -208,7 +208,7 @@ describe('sayım', () => {
     await login(plain.staffEmail)
     const before = await ledger(plainId)
     const r = await count({ expectedQty: Number(before.qty), targetQty: '1' })
-    expect(r).toEqual({ ok: false, error: 'Bu işlem için yetkiniz yok', retryable: false })
+    expect(r).toEqual({ ok: false, error: 'Bu işlemi gerçekleştirmek için gerekli yetkiye sahip değilsiniz. Yetkileriniz hakkında yöneticinizle iletişime geçebilirsiniz.', retryable: false })
     expect(await ledger(plainId)).toEqual(before)
   })
 

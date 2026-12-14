@@ -1,4 +1,5 @@
-import { alertSummary, currentProfile } from '@stok/core'
+import { actorCan, alertSummary, currentProfile } from '@stok/core'
+import { PERMISSIONS, roleLabelFor } from '@stok/shared'
 import { appDb } from '@stok/db'
 import { redirect } from 'next/navigation'
 import { SessionKeepAlive } from '@/components/session-keepalive'
@@ -26,7 +27,7 @@ import { currentActor, sessionNeedsPersist } from '@/server/session'
  * `currentActor()` çağrısını ve `requirePermission()`'ını yapmaya devam
  * ediyor. Buradaki kontrol bir kolaylık (kabuğa rol lazım), güvenlik sınırı
  * değil. `currentActor()` `cache()` ile sarmalı, yani çift çağrı tek
- * sorguya iniyor.
+ * sorguya iniyor (yetkili çalışan bayrağının okunması dahil).
  * ============================================================================
  */
 export default async function PanelLayout({ children }: { children: React.ReactNode }) {
@@ -49,7 +50,10 @@ export default async function PanelLayout({ children }: { children: React.ReactN
 
   return (
     <Shell
-      role={actor.role}
+      // Yetki listesi sunucuda, `actorCan` ile: yetkili çalışan bayrağı yalnız
+      // burada (veritabanından) biliniyor. İstemciye yalnız sonuç gidiyor.
+      allowed={PERMISSIONS.filter((p) => actorCan(actor, p))}
+      roleText={roleLabelFor(actor.role, actor.authorizedStaff === true)}
       alerts={alerts}
       account={profile ? { name: profile.name, tenantName: profile.tenantName } : null}
     >
