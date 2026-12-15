@@ -7,7 +7,7 @@ Gerçek iş listesi. **Güncel durum burada değil** (→ `CURRENT_STATE.md`),
 **Kurallar**
 
 - ID `T<n>`. Arşivdeki görevler numaralarını korur. Yeni görev en büyük
-  numaradan devam eder — **sıradaki boş numara: T293**. Numara yeniden
+  numaradan devam eder — **sıradaki boş numara: T297**. Numara yeniden
   kullanılmaz.
 - Biçim: `- [ ] **T<n> (P0–P3)** - <alan> - **Başlık**`. Altında kısa
   **Neden / Kanıt / Bağlı / Doğrula / Kaynak** satırları.
@@ -51,40 +51,6 @@ Gerçek iş listesi. **Güncel durum burada değil** (→ `CURRENT_STATE.md`),
     Yalnız sentetik veri, erişimi parolayla sınırlı geçici ortam; tünel ayrı kullanıcı onayıyla.
   - Bağlı: T289, T169 (kamera yolu CI'da yok), T167.
   - Kaynak: T289 manuel kabul, 2026-12-14.
-
-- [ ] **T292 (P1)** - güvenlik - **Yetkili çalışan (C mimarisi, Dilim A+B)**
-  - Durum (2026-12-14): geliştirildi, doğrulandı, kabul edildi; kod commit'i `3e6c788` (yerel
-    `development`). **Push ve CI yok**, canlıda yok. Açık tutma gerekçesi push ve CI.
-  - Neden: yayın öncesi geliştirme sırasının 1. maddesi. Ürün, fiyat, sayım, tedarikçi ve depo işini
-    yapan ama kullanıcı ve veri yönetmeyen ara kişi. Karar `SEC-17` (U1–U6), `SEC-18`, ADR-011.
-  - Kapsam: migration 0024 (`users.authorized_staff`, CHECK `users_authorized_staff_ck`; yalnız
-    ekleme, varsayılan false); `AUTHORIZED_STAFF_PERMISSIONS` ve `canWith`; bayrağın istek başına
-    okunması (`readUserAuthorization`, `withCurrentAuthorization`, `session.ts`); kullanıcı
-    ekranında kutucuk ve "Yetkili çalışan" etiketi; menü ve sayfa kapıları `actorCan` ile; ürün
-    sayfası, stok, hareket ve hareketler ekranları yetkiden; paylaşılan FORBIDDEN metni yöneticiye
-    yönlendiriyor; T285 düzeltmesi (`SEC-18`). Yeni bağımlılık yok.
-  - Kanıt (yerel, 2026-12-14): biome lint proje klasörleri temiz; typecheck 4 paket temiz; drift "No
-    schema changes"; `check-pnpm-filter` temiz; test shared 115/115, web 246/246, core yetki alt kümesi
-    (`authorized-staff`, `users`, `exports`) 89/89; son tam core koşusu 1.207/1.208 (tek kırmızı bilinen
-    yerel zaman aşımı T207; T273 bu koşuda kırmızı değil). Web build geçti. Tam E2E izole
-    `stok_test_e2e_yetkili`'de 132/132, 0 atlanan (`yetkili-calisan.spec.ts` 6/6); sunucu logunda
-    `error` 0. Tarayıcı (`/browse`, 4100): üç rolde menü, rol etiketi, fiyat sütunları, doğrudan URL
-    reddi, 375 px Menü, form açıkken yetki kaldırma; konsol hatası 0. `dogrula` 13/13 kırmızı (web
-    W1–W3: istek başına okuma, okuma hatasında false, menü süzgeci dahil); dosyalar geri kondu.
-    Migration yalnız izole test veritabanlarında (`stok_test_e2e_yetkili`, `stok_test_yetkili_kabul`);
-    demo `stok`, `stok_test_t257` ve `stok_test_manual` değişmedi.
-  - Manuel kabul (kullanıcı bildirimi, 2026-12-14; `127.0.0.1:3101`, `stok_test_yetkili_kabul`,
-    parola kapılı geçici HTTPS tüneli): yetkili çalışan 7/7, yönetici 3/3, çalışan 3/3. Tünel aynı
-    gün kapatıldı (dış adres 530).
-  - REVIEW (2026-12-14, gstack `/review`, tek çekirdek geçiş, kod okuması): commit'i engelleyen kod
-    hatası yok. N2 (geri alma bileşeninde eski "yalnız yönetici" yorumu) düzeltildi; N3 → T291.
-    Sınır: uzman alt ajanlar, ayrı adversarial geçiş ve gate taraması çalışmadı; CSO ya da bağımsız
-    dış denetim yapılmadı.
-  - Bilerek yapılmayan: rol ve pasifleştirme gecikmesi (T284); TEKNIK_SARTNAME kaydı (ticari yayın
-    öncesi yeni şartname, kullanıcı kararı 2026-12-14).
-  - Bağlı: T284, T285 (kapandı), T291, T216, T134, `SEC-17`, `SEC-18`, ADR-011, INV-10, S6, S7.
-  - Kaynak: Yayın öncesi geliştirme sırası (2026-12-14 sürümü) madde 1; PLAN, BUILD ve REVIEW
-    2026-12-14.
 
 - [ ] **T248 (P1)** - güvenlik - **Next.js 16.3.4'teki kritik ve yüksek açıklar: `next@16.4.5`'e yükselt**
   - Neden: `next@16.3.4` 11 advisory'nin etkilenen sürüm aralığında; uygulamaya etkileri farklı
@@ -2050,6 +2016,26 @@ yaklaşımı onaylı; teknik plan ve BUILD onayı yok.
 - [ ] **T278 (P3)** - import - **Excel aktarımında zorunlu alanlar Mal Kabul ve Envanteri Güncelle'ye göre değerlendirilmeli (MK-007)**
   - Neden: iki senaryonun ihtiyacı farklı; aynı zorunlu alanlar her ikisine uymayabilir. Mevcut
     ürünlerin stok kodu ya da barkod üzerinden güncellenebilmesi tartışılacak.
+  - Durum (2026-12-16): geliştirildi, manuel kabulden ve REVIEW'dan geçti. Kod commit'i `52b5025`
+    (yerel `development`). **Push ve CI yok.** T279, T280 ve aynı işte yapılan B1, B2, B4 ile tek
+    değişiklik; ortak kanıt bu kayıtta. Kapanış push ve CI'dan sonra.
+  - Uygulanan: Mal Kabul'de zorunlu sütun yalnız Stok Kodu (`PRODUCT_REQUIRED_FIELDS`; sunucu
+    `startSchema` aynı listeyi kullanıyor). Ürün Adı yalnız yeni üründe gerekli; ad sütunu yoksa
+    önizleme notu. Karar `PRD-30`. Aynı işin diğer kararları: `PRC-17` (KK1), `PRD-31` (KK3),
+    `PRD-32` (B4, KK2), `DAT-36` (B1), `DAT-37` (B2), `DAT-38` (mükerrer aktarım uyarısı).
+  - Kanıt (yerel, izole `stok_test_*`): core 1.227/1.227, web 246/246, shared 115/115; biome lint,
+    typecheck, `git diff --check`, `check-pnpm-filter` temiz; drift "No schema changes", migration
+    yok. `dogrula`: B1, B2 (Dilim 1), B4 4/4, KK1 2/2, KK2 2/2 ve önizleme planı düzeltmesi
+    kaldırılınca kırmızı; hepsi geri kondu. Tam E2E izole `stok_test_e2e_excel_v3`'te 133/133
+    (2026-12-15, diff parmak izi `faca68a8a312df3b`). Manuel kabul K1–K7 (kullanıcı bildirimi,
+    2026-12-15, `127.0.0.1:3101`, `stok_test_excel_kabul`; sonuçlar salt okunur sorgularla
+    doğrulandı). REVIEW (2026-12-16, `/review`, kod okuması): engelleyen kod hatası yok; tek orta
+    bulgu (kısmi Mal Kabul'ün yeniden aktarımında yanıltıcı "güvenlidir" metni) düzeltildi
+    (`DAT-38`). Düzeltmeden sonra lint ve typecheck temiz; tam E2E aynı veritabanında 133/134:
+    yeni senaryo geçti, tek kırmızı t223 (veri bağımlılığı, T293; ürün hatası değil).
+  - Sınır: onaylı ikinci K4 aktarımı elle çalıştırılmadı; istemcide kalan eşleştirme kuralları
+    doğrudan sunucu isteğiyle sınanmadı (T296). TEKNIK_SARTNAME kaydı güncellenmedi (kullanıcı
+    kararı, 2026-12-16).
   - Bağlı: T229, `DAT-28` (aktarımda boş hücre ve okunmayan sütun kuralları).
   - Doğrula: karar sonrası her senaryonun zorunlu alanları belgelenmiş ve testli.
   - Kaynak: MK-007, manuel kabul 2026-12-11.
@@ -2058,6 +2044,10 @@ yaklaşımı onaylı; teknik plan ve BUILD onayı yok.
   - Neden: sütun eşleştirmede ürün adını ifade eden açık bir seçenek yok; "Malzeme İsmi" ile
     "Malzeme Açıklaması" karışıyor.
   - Sınır: veri modeli incelenmeden yeni alan ya da migration kararı verilmez.
+  - Durum (2026-12-16): geliştirildi; kod `52b5025`, push ve CI yok. Kanıt ve kapanış T278'de. Ad eş
+    adları "Malzeme İsmi", "Ürün İsmi" vb.; "Malzeme Açıklaması" otomatik okunmuyor, elle
+    eşlenebilir; Envanteri Güncelle alan etiketi "Ürün Adı" (`PRD-30`). Açıklama alanı ve
+    migration yok.
   - Bağlı: T229 (elle sütun eşleştirme).
   - Doğrula: eşleştirmede ürün adı seçeneği açık; mevcut alanlarla çakışma yok.
   - Kaynak: MK-008, manuel kabul 2026-12-11.
@@ -2069,10 +2059,54 @@ yaklaşımı onaylı; teknik plan ve BUILD onayı yok.
     Mevcut ürünlerin fiyat güncellemesi varsayılan olarak kapalı kalır. Son fiyat güncelleme onay
     penceresi kesinlikle korunur. İlk ekrandaki onayın ikinci ekranı otomatik işaretlemesi
     tercih edilmiyor.
-  - Durum: teknik plan ve BUILD onayı yok.
+  - Durum (2026-12-16): geliştirildi; kod `52b5025`, push ve CI yok. Kanıt ve kapanış T278'de. İlk
+    ekrandaki fiyat onay kutusu kalktı; belirsiz fiyat başlığı fiyata eşlenemiyor (`PRC-17`).
+    Eşlenmemiş fiyatın seçeneği önizlemede gösterilmiyor; seçenekler varsayılan kapalı. Son onay
+    penceresi her aktarımda (`PRD-31`).
   - Bağlı: T229, `PRC-15`, `PRC-16`, T241.
   - Doğrula: önizlemede tek onay bölümü; korumalar ve son onay penceresi testlerde aynı.
   - Kaynak: MK-009, manuel kabul 2026-12-11.
+
+- [ ] **T293 (P3)** - ci - **t223 E2E senaryosu seed verisini tüketiyor; aynı veritabanında ikinci koşu kırmızı**
+  - Neden: `t223-depoya-atama.spec.ts` seed'deki DEM-0005 ürününün atanmamış stoğunu iki depoya
+    atıyor. İkinci koşuda atanacak stok kalmıyor; "Depoya atama bekliyor" satırı gelmiyor ve test
+    60 sn zaman aşımıyla düşüyor. Ürün hatası değil, test verisi bağımlılığı. Temiz seed'le geçiyor;
+    CI her koşuda temiz veritabanı kurduğu için CI'da görünmez.
+  - Kanıt: izole `stok_test_e2e_excel` (2026-12-15): 1. tam koşu geçti, 2. koşu zaman aşımı.
+    `stok_test_e2e_excel_v3` (2026-12-16): 133/134, tek kırmızı t223
+    (`t223-depoya-atama.spec.ts:64`, `miktar` yardımcı fonksiyonu).
+  - Çözüm önerisi (uygulanmadı): test kendi atanmamış stoğunu sentetik ürünle üretsin (t224 deseni).
+  - Doğrula: aynı veritabanında tam E2E'yi arka arkaya iki kez koş; t223 ikisinde de geçmeli.
+  - Kaynak: Excel aktarımı bütünleşik doğrulaması, 2026-12-15.
+
+- [ ] **T294 (P3)** - web - **375 px'te fiyat bölümü yatay taşıyor (alış ve satış seçenekleri birlikte açık)**
+  - Neden: Mal Kabul önizlemesinde iki fiyat seçeneği açıkken fiyat bölümü 394 px'e genişliyor;
+    375 px telefonda sayfa yana kayıyor. "Değişecek fiyatlar" tablosu bir `fieldset` içinde;
+    `fieldset`'in varsayılan `min-inline-size: min-content` değeri tablo genişliğini bölüme
+    taşıyor. Tablonun kendi `overflow-x-auto` sarmalının bu yüzden etkisiz kaldığı çıkarımdır;
+    ayrıca ölçülmedi.
+  - Kanıt: gerçek tarayıcı ölçümü (gstack `$B`, 375 px, 2026-12-15). Taşma HEAD `cb2ddcd` kodunda
+    da var; Excel işinin getirdiği bir regresyon değil. Kod: `wizard.tsx` `PriceOptionsPanel`,
+    `PriceSampleTable`.
+  - Doğrula: 375 px'te iki seçenek açıkken `document.documentElement.scrollWidth <= innerWidth`;
+    tablo kendi içinde kayıyor.
+  - Kaynak: Excel aktarımı manuel kabul hazırlığı, 2026-12-15.
+
+- [ ] **T296 (P3)** - güvenlik - **Sütun eşleştirme kuralları sunucuda yeniden doğrulanmıyor**
+  - Neden: eşleştirme denetimi (`reviewProductMapping`, `reviewInventoryMapping`) yalnız tarayıcı
+    işçisinde çalışıyor (`parse.worker.ts`). Sunucu eşlenmiş `columns` listesini alıyor, başlık ile
+    alan eşleşmesini yeniden denetlemiyor. Doğrudan istek gönderen biri "Ortalama Değer" gibi
+    belirsiz bir sütunu fiyata ya da tanınmayan bir sütunu miktara onaysız eşleyebilir (`PRC-17`,
+    `PRD-28`). Etki düşük: yalnız aktarım yetkisi olan kullanıcı (yönetici, yetkili çalışan),
+    kendi işletmesinde; fiyat güncellemesi yine sunucudaki önizleme onayını istiyor (`PRC-16`) ve
+    bu kişi fiyatı ürün formundan da değiştirebiliyor. Eski fiyat onay kutusu da yalnız istemcideydi;
+    yeni açık değil, bilinçli kabul edilen sınır (Excel BUILD planı R3).
+  - Çözüm önerisi (uygulanmadı): başlık satırını ve eşleştirmeyi sunucuya göndermek ve aynı core
+    denetimini başlatma şemasında çalıştırmak.
+  - Doğrula: belirsiz başlığı fiyata eşleyen doğrudan `startImportRun` çağrısı reddediliyor; koruma
+    kaldırılınca test kırmızı (`dogrula`).
+  - Bağlı: S21, `PRC-17`, `PRD-28`, T278.
+  - Kaynak: Excel aktarımı REVIEW, 2026-12-16.
 
 - [ ] **T281 (P3)** - web - **Alış ve satış fiyatı geçmişi ayrı gösterilmeli (MK-010)**
   - Neden: fiyat geçmişinde alış ve satış değişiklikleri aynı listede. Ayrı tablolar ya da süzgeç
@@ -2885,6 +2919,15 @@ değil. Kayıtlarda "Ürün kararı" onaylı kapsamdır; "Teknik not" henüz ona
 - [ ] **T159** - Mobilde tam katalog senkronu (P2). Tetikleyici: sahada "ürün adını göremiyorum" şikâyeti.
 - [ ] **T160** - Mobil cihaz test otomasyonu, Maestro (P3). Tetikleyici: elle kontrol listesinin atlanması.
 - [ ] **T161** - Çok katmanlı paketleme hiyerarşisi (P3). Tetikleyici: ikiden fazla paket seviyesi isteyen müşteri.
+- [ ] **T295** - import - **Mal Kabul'de otomatik mükerrer satır koruması** (yayın sonrası geliştirme
+  adayı, 2026-12-16). Bugün aynı dosya yeni bir aktarım olarak yüklenirse önceki kayıtta işlenmiş
+  satırlar tanınmıyor: hareket anahtarı aktarım kaydına bağlı (`receiptKey(runId, rowNumber)`,
+  `import.ts`). Koruma yalnız açık uyarı ve varsayılan kapalı tekrar onayı (`DAT-38`); kullanıcı
+  onaylarsa önceki satırların stoğu ikinci kez eklenir. En olası yol: onaysız yeni depo yüzünden
+  kısmen işlenen dosyanın (`PRD-32`) yeniden yüklenmesi. Aday çözüm: aynı içerikte önceki kayıtta
+  `DONE` olan satırları önizlemede ayrı göstermek ve atlamak. Defter ve idempotency mantığına
+  dokunur (INV-5/6): önce ayrı PLAN. Envanteri Güncelle etkilenmiyor (stoğu eşitliyor, eklemiyor).
+  Bağlı: `DAT-38`, `PRD-26`, T278.
 
 **Ürünleştirme**
 
@@ -2900,6 +2943,42 @@ FIFO maliyet.
 
 _(Bu dosyada açılıp kapanan görevler buraya iner. T1–T119'un kapanış kayıtları arşivde.)_
 
+- [x] **T292 (P1)** - güvenlik - **Yetkili çalışan (C mimarisi, Dilim A+B)**
+  - Kapanış (2026-12-16, kullanıcı kararı): kod `3e6c788`, belge `cb2ddcd`; ikisi de
+    `origin/development`'ta. CI #210 (çalışma `49341437478`, `cb2ddcd`) yeşil, üç iş: 1.896/1.896
+    test (shared 115, db 327, core 1.208, web 246), E2E 132/132. Canlıda ve `main`'de yok;
+    migration 0024 yerel demoda ve canlıda uygulanmadı.
+  - Neden: yayın öncesi geliştirme sırasının 1. maddesi. Ürün, fiyat, sayım, tedarikçi ve depo işini
+    yapan ama kullanıcı ve veri yönetmeyen ara kişi. Karar `SEC-17` (U1–U6), `SEC-18`, ADR-011.
+  - Kapsam: migration 0024 (`users.authorized_staff`, CHECK `users_authorized_staff_ck`; yalnız
+    ekleme, varsayılan false); `AUTHORIZED_STAFF_PERMISSIONS` ve `canWith`; bayrağın istek başına
+    okunması (`readUserAuthorization`, `withCurrentAuthorization`, `session.ts`); kullanıcı
+    ekranında kutucuk ve "Yetkili çalışan" etiketi; menü ve sayfa kapıları `actorCan` ile; ürün
+    sayfası, stok, hareket ve hareketler ekranları yetkiden; paylaşılan FORBIDDEN metni yöneticiye
+    yönlendiriyor; T285 düzeltmesi (`SEC-18`). Yeni bağımlılık yok.
+  - Kanıt (yerel, 2026-12-14): biome lint proje klasörleri temiz; typecheck 4 paket temiz; drift "No
+    schema changes"; `check-pnpm-filter` temiz; test shared 115/115, web 246/246, core yetki alt kümesi
+    (`authorized-staff`, `users`, `exports`) 89/89; son tam core koşusu 1.207/1.208 (tek kırmızı bilinen
+    yerel zaman aşımı T207; T273 bu koşuda kırmızı değil). Web build geçti. Tam E2E izole
+    `stok_test_e2e_yetkili`'de 132/132, 0 atlanan (`yetkili-calisan.spec.ts` 6/6); sunucu logunda
+    `error` 0. Tarayıcı (`/browse`, 4100): üç rolde menü, rol etiketi, fiyat sütunları, doğrudan URL
+    reddi, 375 px Menü, form açıkken yetki kaldırma; konsol hatası 0. `dogrula` 13/13 kırmızı (web
+    W1–W3: istek başına okuma, okuma hatasında false, menü süzgeci dahil); dosyalar geri kondu.
+    Migration yalnız izole test veritabanlarında (`stok_test_e2e_yetkili`, `stok_test_yetkili_kabul`);
+    demo `stok`, `stok_test_t257` ve `stok_test_manual` değişmedi.
+  - Manuel kabul (kullanıcı bildirimi, 2026-12-14; `127.0.0.1:3101`, `stok_test_yetkili_kabul`,
+    parola kapılı geçici HTTPS tüneli): yetkili çalışan 7/7, yönetici 3/3, çalışan 3/3. Tünel aynı
+    gün kapatıldı (dış adres 530).
+  - REVIEW (2026-12-14, gstack `/review`, tek çekirdek geçiş, kod okuması): commit'i engelleyen kod
+    hatası yok. N2 (geri alma bileşeninde eski "yalnız yönetici" yorumu) düzeltildi; N3 → T291.
+    Sınır: uzman alt ajanlar, ayrı adversarial geçiş ve gate taraması çalışmadı; CSO ya da bağımsız
+    dış denetim yapılmadı.
+  - Bilerek yapılmayan: rol ve pasifleştirme gecikmesi (T284); TEKNIK_SARTNAME kaydı (ticari yayın
+    öncesi yeni şartname, kullanıcı kararı 2026-12-14).
+  - Bağlı: T284, T285 (kapandı), T291, T216, T134, `SEC-17`, `SEC-18`, ADR-011, INV-10, S6, S7.
+  - Kaynak: Yayın öncesi geliştirme sırası (2026-12-14 sürümü) madde 1; PLAN, BUILD ve REVIEW
+    2026-12-14.
+
 - [x] **T285 (P2)** - güvenlik - **Kuyruktaki Excel işi aktörü iş kaydındaki rolden kuruyor; rol yoksa ADMIN varsayılıyor**
   - Kapanış (2026-12-14, kullanıcı kararı): T292 kapsamında düzeltildi; karar `SEC-18`. İşleyici
     isteyeni çalışma anında veritabanından okuyor (`currentRequester` → `readUserAuthorization`,
@@ -2908,8 +2987,9 @@ _(Bu dosyada açılıp kapanan görevler buraya iner. T1–T119'un kapanış kay
     kalmadıysa FORBIDDEN, dosya gönderilmez; "Fiyatı eksik" süzgeci `price:read`'i yeniden istiyor.
     Test `authorized-staff.test.ts` "T285" bölümü 6/6 ve `exports.test.ts` (core yetki alt kümesi
     89/89, gerçek PostgreSQL); Dilim A `dogrula` 10/10 (`exports.ts` mutasyon kapsamındaydı; tek
-    tek hangi satırların kaldırıldığı bu kayıtta yazılı değil). Kod commit'i `3e6c788` (T292 ile); push
-    ve CI T292 ile. Kuyruk yolu hâlâ çalışmıyor (T216); koruma o zaman etkin olur.
+    tek hangi satırların kaldırıldığı bu kayıtta yazılı değil). Kod commit'i `3e6c788` (T292 ile);
+    push edildi, CI #210 (`cb2ddcd`) yeşil, core 1.208/1.208. Kuyruk yolu hâlâ çalışmıyor (T216);
+    koruma o zaman etkin olur.
   - Neden (özgün): `createExportJobHandler` aktörü `params.role ?? 'ADMIN'` ile kuruyordu; çalışma
     anındaki rol, aktiflik ve izin okunmuyordu; `role` alanı olmayan iş kaydı yönetici yetkisiyle
     (fiyatlarla) üretilirdi (INV-10). Kanıt `packages/core/src/exports.ts:463` (eski satır).

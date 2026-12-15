@@ -480,9 +480,24 @@ güncellenir. Yeni tehdit yeni ID alır; ID yeniden kullanılmaz.
     yalnız açık seçimle okunuyor; mevcut stok ve envanter miktarı seçilemiyor. Test
     `receipt-import.test.ts`; `dogrula`: Dilim 1'de aynı içerik onayı, hareket kira kontrolü ve
     hareket kanıtı; Dilim 2'de (2026-11-28) çok depo kuralı kaldırılınca kırmızı.
+  - Yeni depo onayı (`PRD-32`, B4; kodda `52b5025`, push ve CI yok): dosyanın açacağı depo yalnız
+    başlatma isteğinde `createNewDepots: true` ve `depotConfirmation` = o önizlemenin
+    `previewToken`'ı ile açılıyor (`depotsConfirmed`, `import-runs.ts`). Her önizleme yeni bir
+    kimlik üretiyor; başka sekmedeki ya da eski önizlemenin onayı geçmiyor. Alan gönderilmezse
+    varsayılan `false`. Kontrol depoyu açan tek yolda: `resolveRunDepots(..., allowNew)`
+    (`inventory-import.ts`) onay yokken açılacak depoya yazan bekleyen satır varsa hiçbir depo
+    açmıyor ve `IMPORT_DEPOT_UNCONFIRMED` (409) dönüyor. Böylece ekrandaki kutu ve önizleme
+    doğrudan istekle atlanamıyor. Onaysız önizlemede o depoya atıf yapan satır (miktarı boş ya da
+    0 olan dahil) tamamen atlanıyor; ürün ve fiyat da yazılmıyor. Önizleme şeması `.strict()`;
+    depo araması kiracı içinde (`withTenant`, `tenant_id`). Test `receipt-import.test.ts`,
+    `inventory-update.test.ts`, `inventory-runs.test.ts`; `dogrula` (2026-12-15, yalnız `stok_test_*`)
+    4/4 ve KK2 2/2 kırmızı, geri kondu.
+  - Mal Kabul'de belirsiz stok kodu (`DAT-37`) ve farklı birim (`DAT-36`) satırı sunucuda
+    reddediliyor; `dogrula` ile kaldırılınca kırmızı (2026-12-15).
   - Beklenmeyen hata yalnız sınıf, SQLSTATE ve constraint adıyla loglanıyor (`messageOf`,
     `logUnexpected`).
-- **Katman:** `packages/core/src/sheet.ts`, `product-file.ts`, `import.ts`, `import-runs.ts`;
+- **Katman:** `packages/core/src/sheet.ts`, `product-file.ts`, `import.ts`, `import-runs.ts`,
+  `depot-keys.ts`, `sku-keys.ts`, `inventory-import.ts` (`resolveRunDepots`);
   `packages/db/migrations/0013_import_runs.sql`; `apps/web/src/app/(panel)/urunler/aktar/`,
   `apps/web/src/app/api/rapor/aktarim/route.ts`.
 - **Test:** `import.test.ts` (değerler-yalnız okuma, 70 MB görsel açılmıyor, sıkıştırma bombası,
@@ -496,6 +511,18 @@ güncellenir. Yeni tehdit yeni ID alır; ID yeniden kullanılmaz.
     sınırlı değil (rapor bağlantısı paylaşılabilir, yalnız aynı işletmenin yöneticisi açar).
   - Fiyat geçmişine bağlı ama `RUNNING` kalmış (terk edilmiş) kaydın ham satırları, yani alış
     fiyatları, süresiz kalıyor (T253).
+  - Mükerrer Mal Kabul (`DAT-38`): aynı içerik yeni bir aktarım kaydı olarak yeniden
+    uygulanırsa önceki kayıtta işlenen satırlar tanınmıyor; hareket anahtarı kayda bağlı
+    (`receiptKey(runId, rowNumber)`). Sunucu yalnız açık tekrar onayı (`confirmRepeat`) istiyor;
+    ekran riski açıkça söylüyor ve kutu varsayılan kapalı. Onaylanırsa önceki satırların stoğu
+    ikinci kez eklenir; geri alma yalnız düzeltme hareketiyle (`DAT-33`). Otomatik satır atlama
+    yok (T295, yayın sonrası aday). Aynı kaydın sürdürülmesi satırı yeniden yazmıyor.
+  - Sütun eşleştirme kuralları (belirsiz fiyat başlığı engeli `PRC-17`, miktar onayı `PRD-28`)
+    yalnız tarayıcı işçisinde; sunucu başlık ile alan eşleşmesini yeniden denetlemiyor (T296).
+    Doğrudan istek gönderen aktarım yetkilisi kendi işletmesinde maliyet sütununu fiyata
+    eşleyebilir; fiyat yine sunucudaki önizleme onayıyla yazılıyor (`PRC-16`).
+  - Depo açma ayrı `depot:manage` kontrolü istemiyor; aktarım yetkisi olan roller bugün
+    `depot:manage`'a da sahip (`roles.ts`, `SEC-17`). Uyum yalnız rol tablosundan geliyor.
   - Tarayıcıda 100 MB'lık dosya belleğe okunuyor; çok düşük bellekli cihazda işçi düşerse
     kullanıcı "dosya bu tarayıcıda okunamadı" görür (veri yazılmaz).
   - Arşiv açma kütüphanesi `unzipper` (`exceljs` üzerinden): GHSA-2756-j7rr-9464 /
