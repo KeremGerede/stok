@@ -79,11 +79,15 @@ export type MappingIssue<F extends string> =
   | { code: 'MISSING_REQUIRED'; field: F }
   | { code: 'OPENING_AS_QTY'; field: F; index: number }
   | { code: 'TOTAL_AS_PRICE'; field: F; index: number }
+  | { code: 'AMBIGUOUS_AS_PRICE'; field: F; index: number }
 
-/** Kullanıcının açıkça işaretlemesi gereken onay. `key` onayı eşleştirmeye bağlıyor. */
+/**
+ * Kullanıcının açıkça işaretlemesi gereken onay. `key` onayı eşleştirmeye bağlıyor.
+ * Yalnız miktar için (PRD-26): fiyat için onay yolu yok (KK1).
+ */
 export interface MappingConsent<F extends string> {
   key: string
-  kind: 'QTY' | 'PRICE'
+  kind: 'QTY'
   field: F
   index: number
 }
@@ -103,9 +107,11 @@ export interface MappingReview<F extends string> {
 const TOTAL_WORDS: ReadonlySet<string> = new Set(['toplam', 'tutar', 'tutari', 'total', 'amount'])
 /**
  * Birim değer OLABİLECEK ama alış ya da satış fiyatı olduğu belli olmayan
- * sözcükler ("Ortalama Değer" ortalama maliyettir, PRC-12). Yasak değil: bazı
- * işletmelerde maliyet sütunu gerçekten alış fiyatıdır. Karar kullanıcının,
- * ama açık onayla.
+ * sözcükler ("Ortalama Değer" ortalama maliyettir, PRC-12). Bu başlıklı sütun
+ * fiyata HİÇ eşlenemiyor (KK1, T280). Eskiden bir onay kutusuyla eşlenebiliyordu;
+ * kutu ERP dosyasının her aktarımında alışkanlıkla işaretleniyor ve maliyet
+ * sessizce alış fiyatına yazılıyordu. Maliyet sütunu gerçekten alış fiyatı olan
+ * işletme, Excel'de başlığı "Alış Fiyatı" yapıyor.
  */
 const AMBIGUOUS_PRICE_WORDS: ReadonlySet<string> = new Set([
   'ortalama',
@@ -233,10 +239,11 @@ export function reviewMapping<F extends string>(
         issues.push({ code: 'TOTAL_AS_PRICE', field, index })
         continue
       }
-      manualPriceColumns.push(index)
       if (words.some((w) => AMBIGUOUS_PRICE_WORDS.has(w))) {
-        consents.push({ key: `PRICE:${field}:${index}`, kind: 'PRICE', field, index })
+        issues.push({ code: 'AMBIGUOUS_AS_PRICE', field, index })
+        continue
       }
+      manualPriceColumns.push(index)
     }
   }
   for (const field of spec.required) {

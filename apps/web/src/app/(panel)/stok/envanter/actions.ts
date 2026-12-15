@@ -51,7 +51,7 @@ export async function previewInventoryAction(
   priceOptions?: unknown,
 ): Promise<ActionResult<InventoryRunPreview>> {
   return guarded('inventory preview', (actor, db) =>
-    finalizeInventoryPreview(actor, runId, { db, priceUpdates: priceOptions ?? {} }),
+    finalizeInventoryPreview(actor, runId, { db, previewOptions: priceOptions ?? {} }),
   )
 }
 

@@ -100,9 +100,10 @@ export default async function TransferPage({ searchParams }: { searchParams: Pro
           <section className="rounded-card border border-line bg-surface p-5 text-sm text-ink-2 shadow-card">
             <ul className="mb-3 list-inside list-disc space-y-1">
               <li>
-                <span className="font-medium">Stok Kodu</span> ve <span className="font-medium">Ürün Adı</span>{' '}
-                zorunlu. Stok kodu sistemde varsa ürün <span className="font-medium">güncellenir</span>, yoksa açılır.
-                Barkod isteğe bağlı; barkodsuz ürün stok koduyla tanınır.
+                <span className="font-medium">Stok Kodu</span> zorunlu. Stok kodu sistemde varsa ürün{' '}
+                <span className="font-medium">güncellenir</span>, yoksa açılır; yeni ürün için{' '}
+                <span className="font-medium">Ürün Adı</span> gerekli. Barkod isteğe bağlı; barkodsuz ürün stok koduyla
+                tanınır. Malzeme Açıklaması ürün adına otomatik yazılmaz; ad bu sütundaysa eşleştirmede Ürün Adı seçin.
               </li>
               <li>
                 <span className="font-medium">Gelen Miktar</span> (ya da Kabul Miktarı, Giriş Miktarı) mevcut stoğa{' '}
@@ -132,8 +133,9 @@ export default async function TransferPage({ searchParams }: { searchParams: Pro
               <ul className="list-inside list-disc space-y-1">
                 <li>
                   <span className="font-medium">Malzeme Kodu</span> zorunlu. Sistemde olmayan kod için ayrıca{' '}
-                  <span className="font-medium">Malzeme Açıklaması</span> ve <span className="font-medium">Birim</span>{' '}
-                  (Adet/AD, Kilogram/KG, Metre/MT, Litre/LT) gerekli; yeni ürün barkodsuz açılır.
+                  <span className="font-medium">Ürün Adı</span> ve <span className="font-medium">Birim</span>{' '}
+                  (Adet/AD, Kilogram/KG, Metre/MT, Litre/LT) gerekli; yeni ürün barkodsuz açılır. Malzeme
+                  Açıklaması ürün adına otomatik yazılmaz; ad bu sütundaysa eşleştirmede Ürün Adı seçin.
                 </li>
                 <li>
                   <span className="font-medium">Envanter Miktarı</span> boşsa stok değişmez. Depo{' '}

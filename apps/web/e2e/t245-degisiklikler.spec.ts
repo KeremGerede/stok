@@ -1,5 +1,5 @@
 import { type Browser, type Locator, type Page, expect, test } from '@playwright/test'
-import { okuVeOnizle } from './aktarim-adimlari'
+import { aktarVeOnayla, okuVeOnizle } from './aktarim-adimlari'
 
 /**
  * ============================================================================
@@ -42,7 +42,7 @@ async function dosyaAktar(page: Page, satirlar: string[], ad: string) {
   })
   await okuVeOnizle(page)
   await expect(page.locator('section[aria-label="Önizleme"]'), 'önizleme gelmedi').toBeVisible({ timeout: 30_000 })
-  await page.getByRole('button', { name: /satırı aktar/i }).click()
+  await aktarVeOnayla(page, page.getByRole('button', { name: /satırı aktar/i }))
   await expect(page.locator('section[aria-label="Sonuç"]')).toContainText('Aktarım tamamlandı.', { timeout: 60_000 })
 }
 

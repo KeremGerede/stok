@@ -1,5 +1,5 @@
 import { type Page, expect, test } from '@playwright/test'
-import { okuVeOnizle } from './aktarim-adimlari'
+import { aktarVeOnayla, okuVeOnizle } from './aktarim-adimlari'
 
 /**
  * ============================================================================
@@ -54,7 +54,7 @@ async function onizle(page: Page, satirlar: string[]) {
 }
 
 async function aktar(page: Page) {
-  await page.getByRole('button', { name: /satırı aktar/i }).click()
+  await aktarVeOnayla(page, page.getByRole('button', { name: /satırı aktar/i }))
   const sonuc = page.locator('section[aria-label="Sonuç"]')
   await expect(sonuc, 'aktarım sonuç paneli gelmedi').toBeVisible()
   return sonuc

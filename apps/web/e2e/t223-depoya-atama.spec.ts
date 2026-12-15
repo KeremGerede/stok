@@ -1,5 +1,5 @@
 import { type Locator, type Page, expect, test } from '@playwright/test'
-import { okuVeOnizle } from './aktarim-adimlari'
+import { aktarVeOnayla, okuVeOnizle } from './aktarim-adimlari'
 
 /**
  * ============================================================================
@@ -83,7 +83,7 @@ test('kısmi, sonra tam atama: toplam değişmiyor, sayım düzeltmesi açılıy
     mimeType: 'text/csv',
     buffer: Buffer.from(
       [
-        'Malzeme Kodu;Malzeme Açıklaması;Ambar;Envanter Miktarı;Birim',
+        'Malzeme Kodu;Malzeme Adı;Ambar;Envanter Miktarı;Birim',
         `ATD-${n};Atama Deposu Ürünü;${depoA};1;AD`,
         `ATD-${n};Atama Deposu Ürünü;${depoB};1;AD`,
       ].join('\n'),
@@ -92,7 +92,7 @@ test('kısmi, sonra tam atama: toplam değişmiyor, sayım düzeltmesi açılıy
   })
   await okuVeOnizle(page)
   await expect(page.locator('section[aria-label="Önizleme"]')).toBeVisible({ timeout: 30_000 })
-  await page.getByRole('button', { name: /satırı uygula/i }).click()
+  await aktarVeOnayla(page, page.getByRole('button', { name: /satırı uygula/i }), { yeniDepolar: true })
   await expect(page.locator('section[aria-label="Sonuç"]')).toBeVisible({ timeout: 60_000 })
 
   const urun = await urunSayfasi(page, ESKI_STOKLU)

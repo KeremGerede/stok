@@ -1,5 +1,5 @@
 import { type Browser, type Locator, type Page, type Route, expect, test } from '@playwright/test'
-import { okuVeOnizle } from './aktarim-adimlari'
+import { aktarVeOnayla, okuVeOnizle } from './aktarim-adimlari'
 
 /**
  * ============================================================================
@@ -61,7 +61,7 @@ async function envanter(page: Page, kod: string, ad: string, satirlar: [depo: st
     mimeType: 'text/csv',
     buffer: Buffer.from(
       [
-        'Malzeme Kodu;Malzeme Açıklaması;Ambar;Envanter Miktarı;Birim',
+        'Malzeme Kodu;Malzeme Adı;Ambar;Envanter Miktarı;Birim',
         ...satirlar.map(([depo, miktar]) => `${kod};${ad};${depo};${miktar};AD`),
       ].join('\n'),
       'utf-8',
@@ -69,7 +69,7 @@ async function envanter(page: Page, kod: string, ad: string, satirlar: [depo: st
   })
   await okuVeOnizle(page)
   await expect(page.locator('section[aria-label="Önizleme"]')).toBeVisible({ timeout: 30_000 })
-  await page.getByRole('button', { name: /satırı uygula/i }).click()
+  await aktarVeOnayla(page, page.getByRole('button', { name: /satırı uygula/i }), { yeniDepolar: true })
   await expect(page.locator('section[aria-label="Sonuç"]')).toBeVisible({ timeout: 60_000 })
 }
 

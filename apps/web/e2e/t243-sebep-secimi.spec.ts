@@ -1,5 +1,5 @@
 import { type Page, expect, test } from '@playwright/test'
-import { okuVeOnizle } from './aktarim-adimlari'
+import { aktarVeOnayla, okuVeOnizle } from './aktarim-adimlari'
 
 /**
  * ============================================================================
@@ -75,7 +75,7 @@ test('sebep seçilmeden hareket yazılmıyor; hata dönüşü seçimi koruyor; y
   })
   await okuVeOnizle(page)
   await expect(page.locator('section[aria-label="Önizleme"]')).toBeVisible()
-  await page.getByRole('button', { name: /satırı aktar/i }).click()
+  await aktarVeOnayla(page, page.getByRole('button', { name: /satırı aktar/i }))
   await expect(page.locator('section[aria-label="Sonuç"]')).toBeVisible()
 
   // 1. Hiçbir sebep seçili değil.

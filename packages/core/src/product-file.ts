@@ -98,10 +98,13 @@ export type ImportField = keyof ParsedRow
  * kullanıcı raporu indirip düzeltip geri yükleyebilmeli.
  */
 const COLUMN_ALIASES: Record<ImportField, string[]> = {
-  // "Malzeme Kodu" / "Malzeme Açıklaması": ERP çıktısının adları; envanter
-  // dosyası (`inventory-file.ts`) aynılarını tanıyor ve kod eşitliği PRD-19'da.
+  // "Malzeme Kodu": ERP çıktısının adı; envanter dosyası (`inventory-file.ts`)
+  // aynısını tanıyor ve kod eşitliği PRD-19'da.
   sku: ['stok kodu', 'stokkodu', 'kod', 'sku', 'urun kodu', 'malzeme kodu'],
-  name: ['urun adi', 'ad', 'urun', 'isim', 'name', 'malzeme aciklamasi', 'malzeme adi'],
+  // "Malzeme Açıklaması" BİLEREK yok (T279, MK-008): bazı dosyalarda ad değil
+  // açıklama taşıyor ve ada yazılınca ürün adlarını sessizce değiştiriyordu.
+  // Adı o sütunda olan eski dosyada kullanıcı sütunu elle Ürün Adı'na eşliyor.
+  name: ['urun adi', 'urun ismi', 'malzeme ismi', 'malzeme adi', 'ad', 'urun', 'isim', 'name'],
   unit: ['birim', 'unit'],
   category: ['kategori', 'category'],
   brand: ['marka', 'brand'],
@@ -261,8 +264,13 @@ export interface ProductFileOptions {
   rowLimit?: number
 }
 
-/** Mal Kabul'de eşleştirilmeden devam edilemeyen alanlar. */
-export const PRODUCT_REQUIRED_FIELDS: readonly ImportField[] = ['sku', 'name']
+/**
+ * Mal Kabul'de eşleştirilmeden devam edilemeyen alan: yalnız Stok Kodu (T278,
+ * MK-007). Mevcut ürün koduyla bulunuyor; adı olmayan dosya (ör. yalnız kod ve
+ * gelen miktar) eskiden bütünüyle reddediliyordu. Ad YENİ ürün satırında
+ * gerekiyor; o kural satır bazında (`import.ts`).
+ */
+export const PRODUCT_REQUIRED_FIELDS: readonly ImportField[] = ['sku']
 
 /**
  * Mal Kabul'ün eşleştirme kuralları (T229). Gelen Miktar'a ELLE eşleme açık onay
@@ -302,9 +310,13 @@ export async function readImportMatrix(data: Uint8Array, fileName: string): Prom
 }
 
 function findProductHeader(matrix: string[][]) {
+  // Tek zorunlu sütun varken kodsuz her satır "1 eksik"le eşitlenir ve ilk satır
+  // (rapor başlığı) en yakın başlık sayılırdı; envanterle aynı skor: eşitlikte
+  // tanınan sütunu çok olan satır kazanıyor, eksik varken skor hep > 0.
   return findHeaderRow(matrix, (row, strict) => {
     const found = mapColumns(row, strict)
-    return Number(found.sku === undefined) + Number(found.name === undefined)
+    const missing = PRODUCT_REQUIRED_FIELDS.filter((f) => found[f] === undefined).length
+    return missing === 0 ? 0 : missing * 1000 - Object.keys(found).length
   })
 }
 
@@ -389,10 +401,10 @@ export async function parseProductFile(
     throw new AppError('IMPORT_NO_HEADER', 'file has no header row', { scanned: HEADER_SCAN_ROWS })
   }
   if (header.index === undefined) {
-    // Stok kodu ve ad olmadan hiçbir satır anlamlandırılamaz; satır bazlı hata
+    // Stok kodu olmadan hiçbir satır anlamlandırılamaz; satır bazlı hata
     // vermek 800 kere aynı şeyi yazmak olurdu.
     const shortNames = header.closestIndex ? shortHeaderNames(header.row) : undefined
-    throw new AppError('IMPORT_MISSING_COLUMN', 'sku and name columns are required', {
+    throw new AppError('IMPORT_MISSING_COLUMN', 'sku column is required', {
       found: header.row.join(', '),
       scanned: HEADER_SCAN_ROWS,
       ...(shortNames ? { shortNames } : {}),

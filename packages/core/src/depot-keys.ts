@@ -107,5 +107,36 @@ export function implicitRowDepot(found: DepotKeys, newDepots: ReadonlyMap<string
   return { kind: 'single', key: newKey, name: newName }
 }
 
+/**
+ * YENİ DEPO ONAYI (B4, KK2). Dosyanın açacağı depo yalnız kullanıcı önizlemede
+ * açıkça onayladıysa açılıyor (`createNewDepots`, varsayılan kapalı). Onay
+ * yoksa o depoyu Ambar'da yazan satırın TAMAMI atlanıyor: ürün açılmıyor, ürün
+ * bilgisi ve fiyatı yazılmıyor, stok hareketi yok. Yalnız stoğu atlamak,
+ * kullanıcının "bu depoyu istemiyorum" dediği satırın yarısını uygulamak olurdu.
+ *
+ * Onay yoksa açılmayacak depolar "sonuçta olacak depolar"a da girmiyor: Ambar
+ * boş satırların deposu (`implicitRowDepot`) yalnız var olan depolarla kuruluyor.
+ *
+ * Plan onaydan sonra da dönüyor: onayın konusu (`names`) ile onayla gerçekten
+ * açılacak depolar (`opens`) ayrı. Yalnız açılacak depolar dönseydi, yeni depoya
+ * yalnız miktarı boş satırlar atıf yapan dosyada onaylı önizleme planı hiç
+ * göstermezdi; ekran onayı plandan okuduğu için fiyat seçeneği değişince onay
+ * sessizce düşerdi. Stok yazılmayacak depo ise açılmıyor (`opens`'ta yok).
+ */
+export interface NewDepotsPlan {
+  /** Dosyanın Ambar'da açıkça yazdığı, sistemde olmayan depolar: onay bunlar için isteniyor. */
+  names: string[]
+  /** Onaylıysa açılacak depolar (stok yazılanlar); onay yoksa boş. */
+  opens: string[]
+  /** Onay yok diye atlanacak satır sayısı; onaylıysa 0. */
+  skippedRows: number
+  confirmed: boolean
+}
+
+/** Onaylanmamış yeni depoyu yazan satırın hatası (Mal Kabul ve Envanteri Güncelle ortak). */
+export function newDepotUnconfirmedMessage(name: string): string {
+  return `"${name}" deposu sistemde yok ve yeni depo oluşturulması onaylanmadı; satır işlenmedi.`
+}
+
 export const NO_DEPOT_MESSAGE =
   'Depo belirlenemedi: işletmede birden fazla depo var ve Ambar hücresi boş. Bu satırın stoğu değişmez; ürün bilgisi ve fiyatı yine güncellenir.'

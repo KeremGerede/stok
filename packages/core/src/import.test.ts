@@ -553,7 +553,7 @@ describe('uygulama', () => {
 
   it('okunmayan ve tekrar eden başlıklar önizlemede söyleniyor; hepsi okunduysa okunan liste yok (T247)', async () => {
     const file = await parse([
-      'Malzeme Kodu,Malzeme Açıklaması,Birim Fiyat,Barkod,Barkod,Ortalama Değer',
+      'Malzeme Kodu,Malzeme Adı,Birim Fiyat,Barkod,Barkod,Ortalama Değer',
       `${uniq('UN-')},Ürün,12,${uniq('bc')},${uniq('bc')},9`,
     ])
     expect(file.unreadColumns).toEqual(['Birim Fiyat', 'Ortalama Değer'])

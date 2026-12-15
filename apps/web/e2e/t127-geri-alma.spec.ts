@@ -1,5 +1,5 @@
 import { type Locator, type Page, type Route, expect, test } from '@playwright/test'
-import { okuVeOnizle } from './aktarim-adimlari'
+import { aktarVeOnayla, okuVeOnizle } from './aktarim-adimlari'
 
 /**
  * ============================================================================
@@ -367,7 +367,7 @@ test('depolu işletmede pencere depoyu ve o deponun stoğunu gösterir; geri alm
     mimeType: 'text/csv',
     buffer: Buffer.from(
       [
-        'Malzeme Kodu;Malzeme Açıklaması;Ambar;Envanter Miktarı;Birim',
+        'Malzeme Kodu;Malzeme Adı;Ambar;Envanter Miktarı;Birim',
         `${kod};Depolu Geri Alma;${depoA};10;AD`,
         `${kod};Depolu Geri Alma;${depoB};4;AD`,
       ].join('\n'),
@@ -376,7 +376,7 @@ test('depolu işletmede pencere depoyu ve o deponun stoğunu gösterir; geri alm
   })
   await okuVeOnizle(page)
   await expect(page.locator('section[aria-label="Önizleme"]')).toBeVisible({ timeout: 30_000 })
-  await page.getByRole('button', { name: /satırı uygula/i }).click()
+  await aktarVeOnayla(page, page.getByRole('button', { name: /satırı uygula/i }), { yeniDepolar: true })
   await expect(page.locator('section[aria-label="Sonuç"]')).toBeVisible({ timeout: 60_000 })
 
   // Depo A'dan 3 adet çıkış: A 7, B 4, toplam 11.

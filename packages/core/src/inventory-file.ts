@@ -60,7 +60,8 @@ export type InventoryField =
  */
 const INVENTORY_ALIASES: Record<InventoryField, string[]> = {
   sku: ['malzeme kodu', 'stok kodu', 'urun kodu'],
-  name: ['malzeme aciklamasi', 'malzeme adi', 'urun adi'],
+  // "Malzeme Açıklaması" otomatik okunmuyor (T279): `product-file.ts`'teki gerekçe.
+  name: ['urun adi', 'urun ismi', 'malzeme ismi', 'malzeme adi'],
   depot: ['ambar', 'ambar adi', 'depo', 'depo adi'],
   qty: ['envanter miktari'],
   unit: ['birim'],
@@ -97,7 +98,7 @@ export const INVENTORY_REQUIRED_FIELDS: readonly InventoryField[] = ['sku']
 /** Kullanıcının dosyada arayacağı sütun adları. */
 export const INVENTORY_COLUMN_LABELS: Record<InventoryField, string> = {
   sku: 'Malzeme Kodu',
-  name: 'Malzeme Açıklaması',
+  name: 'Ürün Adı',
   depot: 'Ambar (Depo)',
   qty: 'Envanter Miktarı',
   unit: 'Birim',

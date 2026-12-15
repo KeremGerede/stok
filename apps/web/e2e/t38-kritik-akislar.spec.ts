@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { okuVeOnizle } from './aktarim-adimlari'
+import { aktarVeOnayla, okuVeOnizle } from './aktarim-adimlari'
 
 /**
  * ============================================================================
@@ -390,7 +390,7 @@ test.describe('toplu ürün yükleme', () => {
       'Atlanacak (hatalı)0',
     )
 
-    await kaydet(page, /satırı aktar/i)
+    await aktarVeOnayla(page, page.getByRole('button', { name: /satırı aktar/i }))
 
     /**
      * SONUÇ PANELİNİ BEKLE, sonra listeye git.

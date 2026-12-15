@@ -57,9 +57,16 @@ afterAll(async () => {
   await admin.client.end()
 })
 
-const HEADER = 'Malzeme Kodu;Malzeme Açıklaması;Ambar;Envanter Miktarı;Birim'
+const HEADER = 'Malzeme Kodu;Malzeme Adı;Ambar;Envanter Miktarı;Birim'
 const uniq = (p: string) => `${p}${randomUUID().slice(0, 8)}`
 const csv = (lines: string[]) => new Uint8Array(Buffer.from([HEADER, ...lines].join('\n'), 'utf8'))
+
+/**
+ * Yeni depo açan dosyalar ONAYLI yükleniyor (B4): sınanan şey kira ve iptal.
+ * Onay önizleme kimliğiyle; onaysız yol `inventory-update.test.ts`'te.
+ */
+const depotConsent = new Map<string, { createNewDepots: true; depotConfirmation: string }>()
+const consent = (runId: string) => depotConsent.get(runId) ?? {}
 
 /** Tarayıcının yaptığını yapar: dosyayı ayrıştırır, satırları gönderir, önizler. */
 async function upload(lines: string[]) {
@@ -70,7 +77,8 @@ async function upload(lines: string[]) {
     opts,
   )
   await appendInventoryRows(boss, runId, { rows: file.rows }, opts)
-  await finalizeInventoryPreview(boss, runId, opts)
+  const preview = await finalizeInventoryPreview(boss, runId, { ...opts, previewOptions: { createNewDepots: true } })
+  depotConsent.set(runId, { createNewDepots: true, depotConfirmation: preview.previewToken })
   return runId
 }
 
@@ -86,7 +94,7 @@ async function drain(runId: string) {
 async function stocked() {
   const sku = uniq('KIRA-')
   const runId = await upload([`${sku};Kiralı Ürün;Merkez;10;AD`])
-  await beginInventoryRun(boss, runId, {}, opts)
+  await beginInventoryRun(boss, runId, consent(runId), opts)
   expect((await drain(runId)).status).toBe('DONE')
   return sku
 }
@@ -98,7 +106,7 @@ async function stocked() {
  */
 async function leased(line: string) {
   const runId = await upload([line])
-  await beginInventoryRun(boss, runId, { confirmNewCount: true }, opts)
+  await beginInventoryRun(boss, runId, { confirmNewCount: true, ...consent(runId) }, opts)
   const token = randomUUID()
   await admin.client`UPDATE import_runs SET lease_token = ${token}, lease_until = now() + interval '5 minutes' WHERE id = ${runId}`
   const [row] = await withTenant(
@@ -236,7 +244,7 @@ describe('parça işleyicide yarış: veri ile rapor aynı şeyi söylüyor', ()
   it('claim sırasında iptal: satır işlenmedi, hareket yok, aktarım CANCELLED', async () => {
     const sku = await stocked()
     const runId = await upload([`${sku};Kiralı Ürün;Merkez;4;AD`])
-    await beginInventoryRun(boss, runId, { confirmNewCount: true }, opts)
+    await beginInventoryRun(boss, runId, { confirmNewCount: true, ...consent(runId) }, opts)
 
     await withTrigger(
       'AFTER UPDATE',
@@ -259,7 +267,7 @@ describe('parça işleyicide yarış: veri ile rapor aynı şeyi söylüyor', ()
   it('ürün açıldıktan sonra iptal: ürün kalıyor, stok yazılmıyor, satır ve rapor "ürün eklendi, stok yazılmadı"', async () => {
     const sku = uniq('KIRA-YARIM-')
     const runId = await upload([`${sku};Yarım Ürün;Merkez;5;AD`])
-    await beginInventoryRun(boss, runId, { confirmNewCount: true }, opts)
+    await beginInventoryRun(boss, runId, { confirmNewCount: true, ...consent(runId) }, opts)
 
     // Ürün açılışının transaction'ı içinde kayıt kapanıyor: commit olunca ürün
     // var, hareketin kira kontrolü kaydı CANCELLED buluyor.
@@ -362,7 +370,7 @@ describe('önizlemeyi bırakma (T229)', () => {
   it('başlamış envanter aktarımı reddediliyor: iptal isteği yazılmıyor, sayım uygulanıyor', async () => {
     const sku = await stocked()
     const runId = await upload([`${sku};Kiralı Ürün;Merkez;4;AD`])
-    await beginInventoryRun(boss, runId, { confirmNewCount: true }, opts)
+    await beginInventoryRun(boss, runId, { confirmNewCount: true, ...consent(runId) }, opts)
 
     expect(await code(discardInventoryPreview(boss, runId, opts))).toBe('IMPORT_PREVIEW_NOT_DISCARDABLE')
     expect(await getInventoryRunProgress(boss, runId, opts)).toMatchObject({ status: 'RUNNING', cancelRequested: false })

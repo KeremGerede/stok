@@ -16,7 +16,9 @@ import type { Assignment, MappingField, ParseKind } from './parse.worker'
  * BU BİLEŞEN KURAL KOYMUYOR. Engeller ve gereken onaylar core'dan geliyor
  * (`review`; `column-mapping.ts`), burada yalnız gösteriliyor ve "Devam"
  * kapatılıyor. Ayrıştırıcı aynı kuralı yeniden uyguluyor: bu ekran atlansa da
- * onaysız miktar ya da toplam tutar eşleştirmesi satır üretmiyor.
+ * onaysız miktar, toplam tutar ya da belirsiz fiyat başlığı (KK1) eşleştirmesi
+ * satır üretmiyor. Ayrıştırıcı da TARAYICIDA çalışıyor: sunucuya doğrudan gönderilen
+ * satırda başlık kuralı yok; fiyatın sunucu koruması önizlemedeki seçenek ve onay.
  *
  * FİYAT SÜTUNU EŞLEMEK FİYATI GÜNCELLEMEZ. Güncelleme önizlemedeki seçeneklerle
  * ve ikinci onayla açılıyor (PRC-16); eşleştirme yalnız sütunu "dosyada var" yapıyor.
@@ -66,13 +68,27 @@ const QTY_CONSENT: Record<ParseKind, string> = {
   INVENTORY:
     'Bu sütun sayım sonrası toplam stok miktarını gösterir. Mevcut stok, belirtilen miktara eşitlenecektir.',
 }
-const PRICE_CONSENT =
-  'Bu sütun ürünün birim fiyatını gösterir; ortalama maliyet ya da toplam değer değildir.'
+// İki türün miktarı ters yönde çalışıyor (ekle / eşitle). Not her zaman görünüyor:
+// yalnız miktar seçilince çıksaydı, sütunu yanlış alana veren kullanıcı farkı görmezdi.
+const QTY_HELP: Record<ParseKind, { title: string; text: string }> = {
+  PRODUCT: {
+    title: 'Gelen Miktar (Stoğa eklenir)',
+    text: 'Mevcut stoğa eklenir. Örneğin 10 adet stok varsa ve gelen miktar 5 ise yeni stok 15 olur.',
+  },
+  INVENTORY: {
+    title: 'Envanter Miktarı (Yeni stok miktarı)',
+    text: 'Seçilen deponun stok miktarını belirler. Örneğin mevcut stok 10, envanter miktarı 5 ise yeni stok 5 olur.',
+  },
+}
 const PRICE_WARNING =
   'Bu sütun BİRİM fiyat olmalıdır, toplam tutar değil. Fiyatlar yalnız önizlemede güncelleme seçilirse değişir.'
 const OPENING_BLOCKED =
   'Açılış ve devir stoğu sütunu Gelen Miktar alanına eşleştirilemez. Stoğu dosyadaki sayıya eşitlemek için Envanteri Güncelle işlemini kullanın.'
 const TOTAL_BLOCKED = 'Toplam tutar, maliyet ya da stok değeri sütunu birim fiyata eşleştirilemez.'
+// KK1: onay kutusu yok. Kutu her aktarımda alışkanlıkla işaretlenip maliyeti alış
+// fiyatına yazdırıyordu; çıkış yolu başlığın kendisini düzeltmek.
+const AMBIGUOUS_BLOCKED =
+  'Ortalama değer ya da maliyet sütunu alış veya satış fiyatına eşleştirilemez. Bu sütun gerçekten alış fiyatıysa Excel’de başlığını "Alış Fiyatı" yapın.'
 
 const SELECT =
   'h-12 w-full rounded-control border border-line-control bg-surface px-3 text-base text-ink disabled:opacity-60'
@@ -124,6 +140,11 @@ export function ColumnMapping({
         </p>
       </div>
 
+      <p className="rounded-control border border-line bg-surface-2 p-3 text-sm">
+        <span className="font-medium">{QTY_HELP[kind].title}:</span>{' '}
+        <span className="text-ink-2">{QTY_HELP[kind].text}</span>
+      </p>
+
       {!inspection.detected ? (
         <p role="status" className="rounded-control border border-warn bg-warn-soft p-3 text-sm text-warn-soft-ink">
           Sütun başlıkları otomatik tanınamadı. Başlık satırını kontrol edin ve sütunları elle eşleştirin.
@@ -167,7 +188,9 @@ export function ColumnMapping({
           {inspection.columns.map((column) => {
             const pick = picks[column.index] ?? null
             const issue = review?.issues.find(
-              (i) => (i.code === 'OPENING_AS_QTY' || i.code === 'TOTAL_AS_PRICE') && i.index === column.index,
+              (i) =>
+                (i.code === 'OPENING_AS_QTY' || i.code === 'TOTAL_AS_PRICE' || i.code === 'AMBIGUOUS_AS_PRICE') &&
+                i.index === column.index,
             )
             const consent = review?.consents.find((c) => c.index === column.index)
             const priceWarning = review?.manualPriceColumns.includes(column.index) ?? false
@@ -214,7 +237,12 @@ export function ColumnMapping({
                 ) : null}
                 {issue ? (
                   <p role="alert" className="text-sm text-kritik md:col-span-4">
-                    ⚠ {issue.code === 'OPENING_AS_QTY' ? OPENING_BLOCKED : TOTAL_BLOCKED}
+                    ⚠{' '}
+                    {issue.code === 'OPENING_AS_QTY'
+                      ? OPENING_BLOCKED
+                      : issue.code === 'AMBIGUOUS_AS_PRICE'
+                        ? AMBIGUOUS_BLOCKED
+                        : TOTAL_BLOCKED}
                   </p>
                 ) : null}
                 {priceWarning ? (
@@ -229,7 +257,7 @@ export function ColumnMapping({
                       onChange={(event) => onConsent(consent.key, event.target.checked)}
                       className={CHECK}
                     />
-                    <span>{consent.kind === 'QTY' ? QTY_CONSENT[kind] : PRICE_CONSENT}</span>
+                    <span>{QTY_CONSENT[kind]}</span>
                   </label>
                 ) : null}
               </li>

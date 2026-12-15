@@ -1,4 +1,5 @@
 import { type Locator, type Page, expect, test } from '@playwright/test'
+import { aktarVeOnayla, sonOnay } from './aktarim-adimlari'
 
 /**
  * ============================================================================
@@ -8,7 +9,8 @@ import { type Locator, type Page, expect, test } from '@playwright/test'
  * aktarımda geliyor mu, engel ve onay "Devam"ı gerçekten kapatıyor mu, başlık
  * satırı değişince seçim ve onaylar siliniyor mu, "Eşleştirmeyi değiştir" eski
  * önizlemeyi iptal etmeden yeni kayıt açıyor mu ve stoğu bir kez mi yazıyor.
- * Kuralın kendisi core'da (`column-mapping.test.ts`).
+ * Kuralın kendisi core'da (`column-mapping.test.ts`). Fiyat başlığı kuralı
+ * (T280, KK1) tarayıcıda çalışıyor; sunucuya doğrudan gönderilen satırda yok.
  *
  * Her test kendi sentetik ürünlerini yaratıyor (demo ürünlerine dokunmuyor).
  * ============================================================================
@@ -22,7 +24,6 @@ const ek = () => `${Date.now().toString().slice(-6)}${Math.floor(Math.random() *
 const MIKTAR_ONAYI = 'Bu sütun teslim alınan miktarı gösterir. Belirtilen miktar mevcut stoğa eklenecektir.'
 const SAYIM_ONAYI =
   'Bu sütun sayım sonrası toplam stok miktarını gösterir. Mevcut stok, belirtilen miktara eşitlenecektir.'
-const FIYAT_ONAYI = 'Bu sütun ürünün birim fiyatını gösterir; ortalama maliyet ya da toplam değer değildir.'
 
 async function girisYap(page: Page, hesap = YONETICI) {
   await page.goto('/giris')
@@ -61,7 +62,7 @@ async function onizlemeBekle(page: Page): Promise<Locator> {
 }
 
 async function aktar(page: Page): Promise<Locator> {
-  await page.getByRole('button', { name: /satırı aktar/i }).click()
+  await aktarVeOnayla(page, page.getByRole('button', { name: /satırı aktar/i }))
   const sonuc = page.locator('section[aria-label="Sonuç"]')
   await expect(sonuc, 'sonuç paneli gelmedi').toContainText('Aktarım tamamlandı.', { timeout: 60_000 })
   return sonuc
@@ -91,15 +92,16 @@ test('Mal Kabul: tanınmayan başlıklar elle eşleştiriliyor; onaysız miktar 
 
   // Otomatik tanıma başarısız: dosya artık reddedilmiyor, kullanıcı eşleştiriyor.
   await expect(adim).toContainText('Sütun başlıkları otomatik tanınamadı')
-  await expect(adim.getByRole('alert')).toContainText('Zorunlu alan eşleştirilmedi: Stok Kodu, Ürün Adı.')
+  // T278: Mal Kabul'de yalnız Stok Kodu zorunlu.
+  await expect(adim.getByRole('alert')).toContainText('Zorunlu alan eşleştirilmedi: Stok Kodu.')
   await expect(devam(adim)).toBeDisabled()
   await expect(sutun(adim, 'Kod No')).toContainText(`ESL-${n}`)
   await expect(sutun(adim, 'Kod No')).toContainText('Aktarılmayacak')
   await expect(sutun(adim, 'Barkod')).toContainText('Otomatik')
 
   await esle(adim, 'Kod No', 'Stok Kodu (zorunlu)')
-  await expect(adim.getByRole('alert')).toContainText('Zorunlu alan eşleştirilmedi: Ürün Adı.')
-  await esle(adim, 'Tanım', 'Ürün Adı (zorunlu)')
+  await expect(devam(adim)).toBeEnabled()
+  await esle(adim, 'Tanım', 'Ürün Adı')
   await expect(sutun(adim, 'Tanım')).toContainText('Manuel')
   await expect(devam(adim)).toBeEnabled()
 
@@ -107,6 +109,11 @@ test('Mal Kabul: tanınmayan başlıklar elle eşleştiriliyor; onaysız miktar 
   await esle(adim, 'Liste Fiyatı', 'Satış Fiyatı')
   await expect(sutun(adim, 'Liste Fiyatı')).toContainText('BİRİM fiyat olmalıdır')
   await expect(devam(adim)).toBeEnabled()
+
+  // Miktar notu: Mal Kabul'de miktar stoğa EKLENİR (Envanter'le karıştırılmasın).
+  await expect(adim).toContainText(
+    'Gelen Miktar (Stoğa eklenir): Mevcut stoğa eklenir. Örneğin 10 adet stok varsa ve gelen miktar 5 ise yeni stok 15 olur.',
+  )
 
   // Elle miktar: açık onay olmadan "Devam" kapalı.
   await esle(adim, 'Sevk Adedi', 'Gelen Miktar')
@@ -135,7 +142,7 @@ test('Mal Kabul: tanınmayan başlıklar elle eşleştiriliyor; onaysız miktar 
   await stokBekle(page, barkod, 6)
 })
 
-test('standart dosya otomatik eşleşiyor; çift eşleme, toplam tutar ve açılış stoğu engelleniyor; belirsiz fiyat onay istiyor', async ({
+test('standart dosya otomatik eşleşiyor; çift eşleme, toplam tutar, açılış stoğu ve belirsiz fiyat başlığı engelleniyor', async ({
   page,
 }) => {
   const n = ek()
@@ -174,18 +181,19 @@ test('standart dosya otomatik eşleşiyor; çift eşleme, toplam tutar ve açıl
   await expect(devam(adim)).toBeDisabled()
   await esle(adim, 'Açılış Stoğu', 'Aktarım dışında bırak')
 
-  // Anlamı belirsiz fiyat başlığı: açık onay.
-  await esle(adim, 'Ortalama Değer', 'Alış Fiyatı')
-  const onay = sutun(adim, 'Ortalama Değer').getByRole('checkbox', { name: FIYAT_ONAYI })
-  await expect(devam(adim)).toBeDisabled()
-  await onay.check()
-  await expect(devam(adim)).toBeEnabled()
-
-  // Sütun başka alana alınıp geri getirilince onay yeniden isteniyor.
+  // Anlamı belirsiz fiyat başlığı (T280, KK1): onay yolu yok, engel; iki fiyat
+  // alanında da. Eski "birim fiyat" onay kutusu hiç çıkmıyor.
+  for (const alan of ['Alış Fiyatı', 'Satış Fiyatı']) {
+    await esle(adim, 'Ortalama Değer', alan)
+    await expect(sutun(adim, 'Ortalama Değer').getByRole('alert')).toContainText(
+      'Ortalama değer ya da maliyet sütunu alış veya satış fiyatına eşleştirilemez.',
+    )
+    await expect(sutun(adim, 'Ortalama Değer').getByRole('alert')).toContainText('"Alış Fiyatı" yapın')
+    await expect(sutun(adim, 'Ortalama Değer').getByRole('checkbox')).toHaveCount(0)
+    await expect(devam(adim)).toBeDisabled()
+  }
   await esle(adim, 'Ortalama Değer', 'Aktarım dışında bırak')
-  await esle(adim, 'Ortalama Değer', 'Alış Fiyatı')
-  await expect(onay).not.toBeChecked()
-  await expect(devam(adim)).toBeDisabled()
+  await expect(devam(adim)).toBeEnabled()
 })
 
 test('başlık satırı değişince başlıklar yenileniyor; önceki seçimler ve onaylar siliniyor', async ({ page }) => {
@@ -287,8 +295,10 @@ test('Eşleştirmeyi değiştir başlamış aktarımı iptal etmiyor: reddediliy
       bitti()
     })
   })
-  await page.getByRole('button', { name: /satırı aktar/i }).click()
+  // Kayıt son onay penceresinden başlıyor (KK3); pencere hata yanıtında kapanıyor.
+  await aktarVeOnayla(page, page.getByRole('button', { name: /satırı aktar/i }))
   await yanitKesildi
+  await expect(sonOnay(page)).toHaveCount(0)
   await page.unroute('**/urunler/aktar**')
   await expect(onizleme).toBeVisible()
   await expect(page.locator('section[aria-label="Sonuç"]')).toHaveCount(0)
@@ -316,9 +326,13 @@ test('Envanteri Güncelle: elle eşlenen sayım sütunu kendi onayını istiyor;
   )
   await expect(adim).toContainText('Sütun başlıkları otomatik tanınamadı')
   await expect(adim.getByRole('alert')).toContainText('Zorunlu alan eşleştirilmedi: Malzeme Kodu.')
+  // Miktar notu: Envanter'de miktar stoğu EŞİTLER (Mal Kabul'le karıştırılmasın).
+  await expect(adim).toContainText(
+    'Envanter Miktarı (Yeni stok miktarı): Seçilen deponun stok miktarını belirler. Örneğin mevcut stok 10, envanter miktarı 5 ise yeni stok 5 olur.',
+  )
 
   await esle(adim, 'Malzeme No', 'Malzeme Kodu (zorunlu)')
-  await esle(adim, 'Tanım', 'Malzeme Açıklaması')
+  await esle(adim, 'Tanım', 'Ürün Adı')
   await expect(devam(adim)).toBeEnabled()
 
   await esle(adim, 'Sayım Sonucu', 'Envanter Miktarı')

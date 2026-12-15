@@ -194,7 +194,7 @@ describe('yükleme ve önizleme', () => {
 
   it('okunmayan ve tekrar eden başlıklar kayıt yolunda önizleme notu oluyor (T247)', async () => {
     const { preview } = await upload([
-      'Malzeme Kodu;Malzeme Açıklaması;Birim;Barkod;Ortalama Değer;Barkod;Envanter Tutarı',
+      'Malzeme Kodu;Malzeme Adı;Birim;Barkod;Ortalama Değer;Barkod;Envanter Tutarı',
       `${uniq('OK-')};Okunmayan Sütunlu;AD;${uniq('bc')};9,5;${uniq('bc')};95`,
     ])
     expect(preview.notices).toContain('Okunan sütunlar: Stok Kodu, Ürün Adı, Birim, Barkod.')
@@ -255,10 +255,13 @@ describe('yükleme ve önizleme', () => {
     }
   })
 
-  it('başlık satırında Stok Kodu ya da Ürün Adı yoksa kayıt açılmıyor', async () => {
+  // T278: Mal Kabul'de yalnız Stok Kodu zorunlu; sunucu şeması core listesini kullanıyor.
+  it('başlık satırında Stok Kodu yoksa kayıt açılmıyor; Ürün Adı olmadan açılıyor', async () => {
     expect(
-      await code(startImportRun(boss, { fileName: 'a.csv', fileBytes: 1, totalRows: 1, columns: ['sku'] }, opts)),
+      await code(startImportRun(boss, { fileName: 'a.csv', fileBytes: 1, totalRows: 1, columns: ['name'] }, opts)),
     ).toBe('VALIDATION_FAILED')
+    const { runId } = await startImportRun(boss, { fileName: 'a.csv', fileBytes: 1, totalRows: 1, columns: ['sku'] }, opts)
+    expect(runId).toMatch(/^[0-9a-f-]{36}$/)
   })
 })
 

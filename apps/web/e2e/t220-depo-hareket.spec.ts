@@ -1,5 +1,5 @@
 import { type Locator, type Page, expect, test } from '@playwright/test'
-import { okuVeOnizle } from './aktarim-adimlari'
+import { aktarVeOnayla, okuVeOnizle } from './aktarim-adimlari'
 
 /**
  * ============================================================================
@@ -29,7 +29,7 @@ const CALISAN = { email: 'fatma@demirhirdavat.example', parola: 'calisan123' }
 /** Seed'in Demir ürünü: depo kavramından önce girilmiş stok, deposu yok. */
 const ESKI_STOKLU = 'DEM-0001'
 const ek = () => Date.now().toString().slice(-7)
-const BASLIK = 'Malzeme Kodu;Malzeme Açıklaması;Ambar;Envanter Miktarı;Birim'
+const BASLIK = 'Malzeme Kodu;Malzeme Adı;Ambar;Envanter Miktarı;Birim'
 
 async function girisYap(page: Page, hesap: { email: string; parola: string }) {
   await page.goto('/giris')
@@ -52,7 +52,7 @@ async function kurulum(page: Page, kod: string, depoA: string, depoB: string) {
   })
   await okuVeOnizle(page)
   await expect(page.locator('section[aria-label="Önizleme"]')).toBeVisible({ timeout: 30_000 })
-  await page.getByRole('button', { name: /satırı uygula/i }).click()
+  await aktarVeOnayla(page, page.getByRole('button', { name: /satırı uygula/i }), { yeniDepolar: true })
   await expect(page.locator('section[aria-label="Sonuç"]')).toBeVisible({ timeout: 60_000 })
 }
 
