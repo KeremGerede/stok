@@ -7,12 +7,12 @@ kararlar → `DECISIONS.md`, model → `PROJECT_BRAIN.md`.
 **Tarih:** 2026-12-16 · **Depo:** `KeremGerede/stok` (eski adres `asadexa/stok` GitHub'da
 yönlendiriliyor) · **Çalışma branch'i:** `development` · **Kararlı dal:** `main` (varsayılan dal).
 `origin/main` = `94e0f3d` (PR #25 merge commit'i, 2026-11-28 23:46 UTC). `origin/development` =
-`cb2ddcd` (2026-12-14; `main`'in 41 commit önünde, 0 geride; 2026-12-16 `git fetch` ile
-doğrulandı). Son doğrulanmış CI #210 (çalışma `49341437478`, `cb2ddcd`; T292 kodu `3e6c788`
-dahil) yeşil, üç iş: 1.896/1.896 test (shared 115, db 327, core 1.208, web 246), tam E2E 132/132.
-Önceki: CI #209 (`a781286`, T289) yeşil, 1.860/1.860 test, E2E 126/126. Excel iyileştirmeleri
-(aşağıda) yerel `development`'ta commit edildi (kod `52b5025` ve onu izleyen belge
-commit'i); **push ve CI yok**. Önceki kayıt: `b79dab2` itibarıyla 35 commit önde (T259, T260, T262 Aşama 1–2,
+`1732807` (2026-12-16; `main`'in 43 commit önünde, 0 geride; yerel `development` eşit). Son
+doğrulanmış CI #211 (çalışma `49670246421`, `1732807`; Excel kodu `52b5025` dahil) yeşil, üç iş:
+1.915/1.915 test (shared 115, db 327, core 1.227, web 246), tam E2E 134/134; lint, typecheck,
+Linux ve Windows web derlemesi, drift "No schema changes" geçti; bağımlılık denetiminin
+`--audit-level=high` kapısı geçti, **orta seviye açıklar çözülmedi** (üretimde 2, tümünde 3;
+incelenmedi). Önceki: CI #210 (`cb2ddcd`, T292) yeşil, 1.896/1.896 test, E2E 132/132. Önceki kayıt: `b79dab2` itibarıyla 35 commit önde (T259, T260, T262 Aşama 1–2,
 T258, T263, T211, T266, T255, T229, T226, T268, T127 Dilim 1–3, T245 Dilim 1–3, T271, T257
 MK-006 ve belge commit'leri). CI #204 (çalışma
 `49038552866`, `b79dab2`, kod içeren son commit) ilk denemede yeşil, üç iş: 1.843/1.843 test, tam
@@ -315,10 +315,14 @@ değişmedi.**
   yerel, veritabanı `stok_test_yetkili_kabul`. İzole test veritabanları silinmedi (T151).
 - Kapandı (2026-12-16, kullanıcı kararı): push ve CI #210 tamam. Migration 0024 yerel demoda ve
   canlıda yok. Açık güvenlik işleri değişmedi: T284, T134, T216.
-**Aktif iş (2026-12-16):** Excel iyileştirmeleri T278, T279, T280 ve aynı işte B1, B2, B4
-(Mal Kabul ve Envanteri Güncelle). Kararlar `PRD-30`–`PRD-32`, `PRC-17`, `DAT-36`–`DAT-38`;
-görev ve ayrıntılı kanıt TODOS T278. **Kod `52b5025` (yerel `development`); push ve CI yok. Canlı ve `main`
-değişmedi.** Migration yok.
+**Aktif iş (2026-12-16):** `feature/tasarim-v2` dalının analizi (yeni tasarım entegrasyonu;
+dal `origin`'de `68f7245`, içeriği henüz incelenmedi). Başlanmadı.
+
+**Excel iyileştirmeleri — kapandı (2026-12-16, kullanıcı kararı):** T278, T279, T280 ve aynı işte
+B1, B2, B4 (Mal Kabul ve Envanteri Güncelle). Kararlar `PRD-30`–`PRD-32`, `PRC-17`,
+`DAT-36`–`DAT-38`; görev ve ayrıntılı kanıt TODOS T278 (Kapananlar). **Kod `52b5025`, belge
+`1732807`; push edildi, CI #211 yeşil. Canlı ve `main` değişmedi.** Migration yok. Açık kalan:
+T293, T294, T295, T296.
 - Davranış: Mal Kabul'de zorunlu sütun yalnız Stok Kodu; "Malzeme Açıklaması" otomatik ad değil;
   belirsiz fiyat başlığı fiyata eşlenemiyor; son onay penceresi her aktarımda; yeni depo yalnız
   önizlemeye bağlı açık onayla açılıyor, onay yoksa o depoya atıf yapan satır tamamen atlanıyor;
@@ -331,8 +335,8 @@ değişmedi.** Migration yok.
   - 2026-12-15, REVIEW öncesi kod: **133/133**, atlanan ve yeniden denenen yok.
   - 2026-12-16, mükerrer aktarım uyarısı düzeltmesinden sonra aynı veritabanında: **133/134**.
     Yeni kısmi yeniden aktarım senaryosu geçti. Tek kırmızı t223: seed verisini tüketen test,
-    aynı veritabanında ikinci koşuda düşüyor (T293); ürün hatası değil, temiz veritabanında
-    doğrulanmadı.
+    aynı veritabanında ikinci koşuda düşüyor (T293); ürün hatası değil.
+  - CI #211 (temiz kurulum): **134/134**, t223 dahil.
 - Manuel kabul (kullanıcı bildirimi, 2026-12-15): K1–K7, `127.0.0.1:3101`,
   `stok_test_excel_kabul`; sonuçlar salt okunur sorgularla doğrulandı. Onaylı ikinci K4 aktarımı
   elle çalıştırılmadı.
@@ -341,8 +345,7 @@ değişmedi.** Migration yok.
   kullanıcı tekrar onayı verirse önceki satırlar ikinci kez eklenir; otomatik koruma yayın sonrası
   aday (T295). Diğer bulgular: istemcide kalan eşleştirme kuralları (T296), 375 px fiyat bölümü
   taşması (T294, HEAD'de de var).
-- Kalan: push (ayrı onay) ve CI. TEKNIK_SARTNAME kaydı güncellenmedi (kullanıcı
-  kararı 2026-12-16).
+- TEKNIK_SARTNAME kaydı güncellenmedi (kullanıcı kararı 2026-12-16).
 **Güvenlik (2026-12-08):** T268 kapandı: `unzipper` Zip Slip açığı (GHSA-2756-j7rr-9464, high;
 `exceljs` üzerinden) `exceljs>unzipper` 0.12.5 override ve derleme için `@aws-sdk/client-s3` yer
 tutucusuyla giderildi (`20c502e`; gerekçe ve kaldırma koşulu `SEC-15`). CI #193'te güvenlik kapısı
@@ -729,10 +732,9 @@ Tamamlananlar: T257 iyileştirmeleri (`b79dab2`, CI #204); T289 Barkod Oku ve Me
 1. Yetkili Çalışan geliştirmesinin kapanışı (T292). **Kapandı (2026-12-16): CI #210 yeşil.**
 2. Raf yönetimi ve raf bazlı stok.
 3. Raf barkodu entegrasyonu.
-4. Excel iyileştirmeleri (T278, T279, T280). **Geliştirildi, kabul edildi, REVIEW'dan geçti;
-   push ve CI bekliyor** (üstteki "Aktif iş").
-5. Yeni tasarım entegrasyonu. **Sıradaki geliştirme (2026-12-16):** `feature/tasarim-v2` dalının
-   analizi (dal `origin`'de `68f7245`; içeriği bu kayıtta incelenmedi).
+4. Excel iyileştirmeleri (T278, T279, T280). **Kapandı (2026-12-16): `52b5025`, CI #211 yeşil.**
+5. Yeni tasarım entegrasyonu. **Sıradaki aktif geliştirme (2026-12-16):** `feature/tasarim-v2`
+   dalının analizi (dal `origin`'de `68f7245`; içeriği bu kayıtta incelenmedi).
 6. Kalan güvenlik ve arayüz iyileştirmeleri (ör. T284, T134, T291).
 7. Nihai kabul ve regresyon (T290 Android kabulü dahil).
 8. Yeni teknik şartname.

@@ -2013,60 +2013,6 @@ yaklaşımı onaylı; teknik plan ve BUILD onayı yok.
   - Doğrula: karar sonrası sayım kuralı ve ekrandaki metin uyumlu.
   - Kaynak: MK-005, manuel kabul 2026-12-11.
 
-- [ ] **T278 (P3)** - import - **Excel aktarımında zorunlu alanlar Mal Kabul ve Envanteri Güncelle'ye göre değerlendirilmeli (MK-007)**
-  - Neden: iki senaryonun ihtiyacı farklı; aynı zorunlu alanlar her ikisine uymayabilir. Mevcut
-    ürünlerin stok kodu ya da barkod üzerinden güncellenebilmesi tartışılacak.
-  - Durum (2026-12-16): geliştirildi, manuel kabulden ve REVIEW'dan geçti. Kod commit'i `52b5025`
-    (yerel `development`). **Push ve CI yok.** T279, T280 ve aynı işte yapılan B1, B2, B4 ile tek
-    değişiklik; ortak kanıt bu kayıtta. Kapanış push ve CI'dan sonra.
-  - Uygulanan: Mal Kabul'de zorunlu sütun yalnız Stok Kodu (`PRODUCT_REQUIRED_FIELDS`; sunucu
-    `startSchema` aynı listeyi kullanıyor). Ürün Adı yalnız yeni üründe gerekli; ad sütunu yoksa
-    önizleme notu. Karar `PRD-30`. Aynı işin diğer kararları: `PRC-17` (KK1), `PRD-31` (KK3),
-    `PRD-32` (B4, KK2), `DAT-36` (B1), `DAT-37` (B2), `DAT-38` (mükerrer aktarım uyarısı).
-  - Kanıt (yerel, izole `stok_test_*`): core 1.227/1.227, web 246/246, shared 115/115; biome lint,
-    typecheck, `git diff --check`, `check-pnpm-filter` temiz; drift "No schema changes", migration
-    yok. `dogrula`: B1, B2 (Dilim 1), B4 4/4, KK1 2/2, KK2 2/2 ve önizleme planı düzeltmesi
-    kaldırılınca kırmızı; hepsi geri kondu. Tam E2E izole `stok_test_e2e_excel_v3`'te 133/133
-    (2026-12-15, diff parmak izi `faca68a8a312df3b`). Manuel kabul K1–K7 (kullanıcı bildirimi,
-    2026-12-15, `127.0.0.1:3101`, `stok_test_excel_kabul`; sonuçlar salt okunur sorgularla
-    doğrulandı). REVIEW (2026-12-16, `/review`, kod okuması): engelleyen kod hatası yok; tek orta
-    bulgu (kısmi Mal Kabul'ün yeniden aktarımında yanıltıcı "güvenlidir" metni) düzeltildi
-    (`DAT-38`). Düzeltmeden sonra lint ve typecheck temiz; tam E2E aynı veritabanında 133/134:
-    yeni senaryo geçti, tek kırmızı t223 (veri bağımlılığı, T293; ürün hatası değil).
-  - Sınır: onaylı ikinci K4 aktarımı elle çalıştırılmadı; istemcide kalan eşleştirme kuralları
-    doğrudan sunucu isteğiyle sınanmadı (T296). TEKNIK_SARTNAME kaydı güncellenmedi (kullanıcı
-    kararı, 2026-12-16).
-  - Bağlı: T229, `DAT-28` (aktarımda boş hücre ve okunmayan sütun kuralları).
-  - Doğrula: karar sonrası her senaryonun zorunlu alanları belgelenmiş ve testli.
-  - Kaynak: MK-007, manuel kabul 2026-12-11.
-
-- [ ] **T279 (P3)** - import - **Malzeme İsmi ile Malzeme Açıklaması ayrımı; ürün adı için açık eşleştirme (MK-008)**
-  - Neden: sütun eşleştirmede ürün adını ifade eden açık bir seçenek yok; "Malzeme İsmi" ile
-    "Malzeme Açıklaması" karışıyor.
-  - Sınır: veri modeli incelenmeden yeni alan ya da migration kararı verilmez.
-  - Durum (2026-12-16): geliştirildi; kod `52b5025`, push ve CI yok. Kanıt ve kapanış T278'de. Ad eş
-    adları "Malzeme İsmi", "Ürün İsmi" vb.; "Malzeme Açıklaması" otomatik okunmuyor, elle
-    eşlenebilir; Envanteri Güncelle alan etiketi "Ürün Adı" (`PRD-30`). Açıklama alanı ve
-    migration yok.
-  - Bağlı: T229 (elle sütun eşleştirme).
-  - Doğrula: eşleştirmede ürün adı seçeneği açık; mevcut alanlarla çakışma yok.
-  - Kaynak: MK-008, manuel kabul 2026-12-11.
-
-- [ ] **T280 (P3)** - import - **Fiyat onayları önizleme ekranında toplanmalı (MK-009)**
-  - Neden: fiyatla ilgili onaylar ilk ekranla önizleme arasında dağınık.
-  - Onaylı yaklaşım (kullanıcı, 2026-12-11): ilk ekran yalnız sütun eşleştirmeye ayrılır; fiyat
-    onayları önizlemede toplanır. Birim fiyat doğrulaması ve yanlış aktarım korumaları korunur.
-    Mevcut ürünlerin fiyat güncellemesi varsayılan olarak kapalı kalır. Son fiyat güncelleme onay
-    penceresi kesinlikle korunur. İlk ekrandaki onayın ikinci ekranı otomatik işaretlemesi
-    tercih edilmiyor.
-  - Durum (2026-12-16): geliştirildi; kod `52b5025`, push ve CI yok. Kanıt ve kapanış T278'de. İlk
-    ekrandaki fiyat onay kutusu kalktı; belirsiz fiyat başlığı fiyata eşlenemiyor (`PRC-17`).
-    Eşlenmemiş fiyatın seçeneği önizlemede gösterilmiyor; seçenekler varsayılan kapalı. Son onay
-    penceresi her aktarımda (`PRD-31`).
-  - Bağlı: T229, `PRC-15`, `PRC-16`, T241.
-  - Doğrula: önizlemede tek onay bölümü; korumalar ve son onay penceresi testlerde aynı.
-  - Kaynak: MK-009, manuel kabul 2026-12-11.
-
 - [ ] **T293 (P3)** - ci - **t223 E2E senaryosu seed verisini tüketiyor; aynı veritabanında ikinci koşu kırmızı**
   - Neden: `t223-depoya-atama.spec.ts` seed'deki DEM-0005 ürününün atanmamış stoğunu iki depoya
     atıyor. İkinci koşuda atanacak stok kalmıyor; "Depoya atama bekliyor" satırı gelmiyor ve test
@@ -2942,6 +2888,61 @@ FIFO maliyet.
 ## Kapananlar
 
 _(Bu dosyada açılıp kapanan görevler buraya iner. T1–T119'un kapanış kayıtları arşivde.)_
+
+- [x] **T278 (P3)** - import - **Excel aktarımında zorunlu alanlar Mal Kabul ve Envanteri Güncelle'ye göre değerlendirilmeli (MK-007)**
+  - Kapanış (2026-12-16, kullanıcı kararı): kod `52b5025`, belge `1732807`; ikisi de
+    `origin/development`'ta. CI #211 (çalışma `49670246421`, `1732807`) yeşil, üç iş: 1.915/1.915
+    test (shared 115, db 327, core 1.227, web 246), E2E 134/134 (temiz kurulum; t223 dahil); lint,
+    typecheck, Linux ve Windows web derlemesi geçti; drift "No schema changes"; bağımlılık
+    denetimi `--audit-level=high` kapısı geçti (orta seviye açıklar açık, aşağıda). Canlıda ve
+    `main`'de yok. T279, T280 ve aynı işte yapılan B1, B2, B4 ile tek değişiklik; ortak kanıt bu
+    kayıtta.
+  - Neden: iki senaryonun ihtiyacı farklı; aynı zorunlu alanlar her ikisine uymayabilir. Mevcut
+    ürünlerin stok kodu ya da barkod üzerinden güncellenebilmesi tartışılacak.
+  - Uygulanan: Mal Kabul'de zorunlu sütun yalnız Stok Kodu (`PRODUCT_REQUIRED_FIELDS`; sunucu
+    `startSchema` aynı listeyi kullanıyor). Ürün Adı yalnız yeni üründe gerekli; ad sütunu yoksa
+    önizleme notu. Karar `PRD-30`. Aynı işin diğer kararları: `PRC-17` (KK1), `PRD-31` (KK3),
+    `PRD-32` (B4, KK2), `DAT-36` (B1), `DAT-37` (B2), `DAT-38` (mükerrer aktarım uyarısı).
+  - Kanıt (yerel, izole `stok_test_*`): core 1.227/1.227, web 246/246, shared 115/115; biome lint,
+    typecheck, `git diff --check`, `check-pnpm-filter` temiz; drift "No schema changes", migration
+    yok. `dogrula`: B1, B2 (Dilim 1), B4 4/4, KK1 2/2, KK2 2/2 ve önizleme planı düzeltmesi
+    kaldırılınca kırmızı; hepsi geri kondu. Tam E2E izole `stok_test_e2e_excel_v3`'te 133/133
+    (2026-12-15, diff parmak izi `faca68a8a312df3b`). Manuel kabul K1–K7 (kullanıcı bildirimi,
+    2026-12-15, `127.0.0.1:3101`, `stok_test_excel_kabul`; sonuçlar salt okunur sorgularla
+    doğrulandı). REVIEW (2026-12-16, `/review`, kod okuması): engelleyen kod hatası yok; tek orta
+    bulgu (kısmi Mal Kabul'ün yeniden aktarımında yanıltıcı "güvenlidir" metni) düzeltildi
+    (`DAT-38`). Düzeltmeden sonra lint ve typecheck temiz; tam E2E aynı veritabanında 133/134:
+    yeni senaryo geçti, tek kırmızı t223 (veri bağımlılığı, T293; ürün hatası değil).
+  - Sınır: onaylı ikinci K4 aktarımı elle çalıştırılmadı; istemcide kalan eşleştirme kuralları
+    doğrudan sunucu isteğiyle sınanmadı (T296). TEKNIK_SARTNAME kaydı güncellenmedi (kullanıcı
+    kararı, 2026-12-16). CI #211 bağımlılık denetiminde orta seviye açıklar sürüyor (üretim
+    bağımlılıklarında 2, tümünde 3); bu kapanış onları çözmez, incelenmedi.
+  - Açık kalan: T293, T294, T295, T296.
+  - Bağlı: T229, `DAT-28` (aktarımda boş hücre ve okunmayan sütun kuralları).
+  - Kaynak: MK-007, manuel kabul 2026-12-11.
+
+- [x] **T279 (P3)** - import - **Malzeme İsmi ile Malzeme Açıklaması ayrımı; ürün adı için açık eşleştirme (MK-008)**
+  - Kapanış (2026-12-16): kod `52b5025`, CI #211 yeşil; kanıt T278'de. Ad eş adları "Malzeme
+    İsmi", "Ürün İsmi" vb.; "Malzeme Açıklaması" otomatik okunmuyor, elle eşlenebilir; Envanteri
+    Güncelle alan etiketi "Ürün Adı" (`PRD-30`). Açıklama alanı ve migration yok.
+  - Neden: sütun eşleştirmede ürün adını ifade eden açık bir seçenek yok; "Malzeme İsmi" ile
+    "Malzeme Açıklaması" karışıyor.
+  - Bağlı: T229 (elle sütun eşleştirme).
+  - Kaynak: MK-008, manuel kabul 2026-12-11.
+
+- [x] **T280 (P3)** - import - **Fiyat onayları önizleme ekranında toplanmalı (MK-009)**
+  - Kapanış (2026-12-16): kod `52b5025`, CI #211 yeşil; kanıt T278'de. İlk ekrandaki fiyat onay
+    kutusu kalktı; belirsiz fiyat başlığı fiyata eşlenemiyor (`PRC-17`). Eşlenmemiş fiyatın
+    seçeneği önizlemede gösterilmiyor; seçenekler varsayılan kapalı. Son onay penceresi her
+    aktarımda (`PRD-31`).
+  - Neden: fiyatla ilgili onaylar ilk ekranla önizleme arasında dağınık.
+  - Onaylı yaklaşım (kullanıcı, 2026-12-11): ilk ekran yalnız sütun eşleştirmeye ayrılır; fiyat
+    onayları önizlemede toplanır. Birim fiyat doğrulaması ve yanlış aktarım korumaları korunur.
+    Mevcut ürünlerin fiyat güncellemesi varsayılan olarak kapalı kalır. Son fiyat güncelleme onay
+    penceresi kesinlikle korunur. İlk ekrandaki onayın ikinci ekranı otomatik işaretlemesi
+    tercih edilmiyor.
+  - Bağlı: T229, `PRC-15`, `PRC-16`, T241.
+  - Kaynak: MK-009, manuel kabul 2026-12-11.
 
 - [x] **T292 (P1)** - güvenlik - **Yetkili çalışan (C mimarisi, Dilim A+B)**
   - Kapanış (2026-12-16, kullanıcı kararı): kod `3e6c788`, belge `cb2ddcd`; ikisi de
