@@ -50,7 +50,7 @@ export function ChangesList({ groups }: { groups: ProductChangeGroup[] }) {
   )
 }
 
-function Change({ item }: { item: ProductChangeItem }) {
+export function Change({ item }: { item: ProductChangeItem }) {
   const label = PRODUCT_CHANGE_FIELD_LABELS[item.field]
   switch (item.field) {
     case 'CREATED':
@@ -100,7 +100,7 @@ function display(item: ProductChangeItem, value: string | null): string {
  * çevrilseydi kayan nokta devreye girerdi (INV-8) ve geçmiş, yazılan değerden
  * farklı bir sayı gösterebilirdi.
  */
-function quantityText(value: string): string {
+export function quantityText(value: string): string {
   const [whole, fraction = ''] = value.split('.')
   const trimmed = fraction.replace(/0+$/, '')
   return trimmed === '' ? whole! : `${whole},${trimmed}`

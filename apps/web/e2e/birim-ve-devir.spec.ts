@@ -80,7 +80,9 @@ test('Gelen Miktar\'lı CSV: önizleme mal kabulünü, okunmayan "Miktar" ve "A�
   const onizleme = page.locator('section[aria-label="Önizleme"]')
   await expect(onizleme).toContainText('"Miktar" sütunu Gelen Miktar olarak okunmadı')
   await expect(onizleme).toContainText('"Açılış Stoğu" sütunu okunmadı: açılış stoğu artık dosyadan yazılmıyor')
-  await expect(onizleme).toContainText('Mal kabulü: 1 üründe Gelen Miktar mevcut stoğa eklenecek')
+  // S6: sayı kutuda; paragraf kutuyu ve kuralı tekrarlamıyor.
+  await expect(onizleme).toContainText('Stoğa eklenecek1')
+  await expect(onizleme).not.toContainText('Mal kabulü:')
 
   const sonuc = await aktar(page)
   await expect(sonuc).toContainText('Stok eklendi1')

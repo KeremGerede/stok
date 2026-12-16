@@ -163,8 +163,10 @@ describe('seçenekler kapalı (varsayılan, K1)', () => {
     expect(preview.priceOptions).toEqual(NONE)
     expect(preview.priceChanges).toEqual({ purchase: { changed: 0, zeroed: 0 }, sale: { changed: 0, zeroed: 0 }, products: 0 })
     expect(preview.unappliedPriceChanges).toEqual({ purchase: 1, sale: 1 })
-    expect(preview.notices.some((n) => n.includes('alış fiyatı güncellemesi kapalı') && n.includes('1 üründe'))).toBe(true)
-    expect(preview.notices.some((n) => n.includes('satış fiyatı güncellemesi kapalı'))).toBe(true)
+    // İki kapalı seçenek TEK not (S6): aynı kuralı iki kez yazmıyor.
+    expect(preview.notices.filter((n) => n.includes('güncellemesi'))).toEqual([
+      'Alış ve satış fiyatı güncellemesi kapalı: dosyadaki alış ve satış fiyatı mevcut ürünlere yazılmayacak (dosyadaki değeri farklı ürün: alış 1, satış 1).',
+    ])
   })
 
   it('seçilmeyen fiyatın hatalı hücresi mevcut ürünü reddetmiyor; yeni üründe reddediyor', async () => {

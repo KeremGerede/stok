@@ -7,12 +7,14 @@ import { useEffect, useState } from 'react'
 import { CountTile } from '@/components/count-tile'
 import { formatCount, formatDateTime } from '@/lib/format'
 import {
+  ConfirmRequired,
   depotSummaryItems,
   type ImportActions,
   ImportConfirmDialog,
   IssueTable,
   NewDepotsPanel,
   NoteTable,
+  NothingToCheck,
   PriceOptionsPanel,
   PriceResult,
   type PreviewSlot,
@@ -23,6 +25,8 @@ import {
   type SummaryItem,
   usePriceApproval,
 } from '../../urunler/aktar/wizard'
+import { SavedChanges } from '../../urunler/aktar/saved-changes'
+import { inventoryChangesAction } from './actions'
 
 /**
  * ============================================================================
@@ -148,7 +152,7 @@ function InventoryPreviewPanel({
         <p className="text-ink-2">
           Her satırda deponun bugünkü miktarı dosyadaki miktara getirilir; aradaki fark kadar sayım düzeltmesi
           yazılır. Dosyadaki ürün bilgileri (ad, kategori, marka, görsel, kritik seviye) güncellenir; boş hücre
-          mevcut değeri korur. Mevcut ürünlerin fiyatı yalnız aşağıda seçerseniz güncellenir.
+          mevcut değeri korur.
         </p>
       </div>
 
@@ -266,7 +270,7 @@ function InventoryPreviewPanel({
       ) : null}
 
       {preview.repeatOf ? (
-        <div role="alert" className="space-y-2 rounded-control border border-warn bg-warn-soft p-3 text-sm text-warn-soft-ink">
+        <ConfirmRequired>
           <p className="font-medium">
             ⚠ Bu dosyanın içeriği daha önce uygulandı: {preview.repeatOf.fileName} (
             {formatDateTime(new Date(preview.repeatOf.startedAt))}).
@@ -286,7 +290,7 @@ function InventoryPreviewPanel({
             />
             Bu yeni bir sayımdır; dosyayı yeniden uygulamak istiyorum
           </label>
-        </div>
+        </ConfirmRequired>
       ) : null}
 
       <div className="flex flex-wrap items-center gap-3">
@@ -435,7 +439,11 @@ function InventoryResultPanel({ progress, report, runId }: ResultSlot) {
             </p>
           ) : null}
         </div>
+      ) : complete ? (
+        <NothingToCheck />
       ) : null}
+
+      <SavedChanges runId={runId} load={inventoryChangesAction} />
 
       <div className="flex flex-wrap items-center gap-3">
         <a

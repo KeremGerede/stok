@@ -14,8 +14,10 @@ import { CountTile } from '@/components/count-tile'
 import { HeaderRowNote } from '@/components/header-row-note'
 import { formatCount, formatDateTime } from '@/lib/format'
 import type { ActionResult } from '@/server/import-action'
+import { importChangesAction } from './actions'
 import { ColumnMapping, type MappingState, assignmentsOf, mappingReady, suggestedPicks } from './column-mapping'
 import type { ParseKind, ParseRequest, ParseResult } from './parse.worker'
+import { SavedChanges } from './saved-changes'
 
 /**
  * ============================================================================
@@ -892,18 +894,13 @@ function PreviewPanel({ preview, runId, onBegin, onRepreview }: PreviewSlot<Impo
         onChange={price.changeOption}
       />
 
-      {/* Mal kabulü (PRD-26). Depo satırdan ya da işletmenin kuralından (ortak depo kuralı). */}
-      {receiptRows > 0 || noDepotRows > 0 ? (
+      {/* Mal kabulü (PRD-26): yalnız stoğun yazılacağı depolar. Sayılar kutularda,
+          kural ("EKLER") bilgi kutusunda, depo belirlenemeyen satırların nedeni
+          aşağıdaki tabloda; paragraf üçünü de tekrarlıyordu (S6). */}
+      {receiptRows > 0 && preview.receipt && preview.receipt.depots.length > 0 ? (
         <p className="text-sm">
-          Mal kabulü: <span className="font-semibold">{formatCount(receiptRows)}</span> üründe Gelen Miktar mevcut
-          stoğa eklenecek
-          {preview.receipt && preview.receipt.depots.length > 0
-            ? ` (depo: ${preview.receipt.depots.map((d) => (d.isNew ? `${d.name} — yeni depo açılacak` : d.name)).join(', ')})`
-            : ''}
-          .
-          {noDepotRows > 0
-            ? ` ${formatCount(noDepotRows)} satırda depo belirlenemediği için stok değişmeyecek (işletmede birden fazla depo var, Ambar boş).`
-            : ''}
+          Stok eklenecek depo:{' '}
+          {preview.receipt.depots.map((d) => (d.isNew ? `${d.name} (yeni depo açılacak)` : d.name)).join(', ')}.
         </p>
       ) : null}
       {preview.warnings.length > 0 ? (
@@ -945,7 +942,7 @@ function PreviewPanel({ preview, runId, onBegin, onRepreview }: PreviewSlot<Impo
       ) : null}
 
       {preview.repeatOf ? (
-        <div role="alert" className="space-y-2 rounded-control border border-warn bg-warn-soft p-3 text-sm text-warn-soft-ink">
+        <ConfirmRequired>
           {/* Eski metin "yarıda kaldıysa yeniden uygulamak güvenlidir" diyordu. Bu
               yalnız AYNI aktarım kaydı sürdürülürse doğru: hareket anahtarı kayda
               bağlı (`receiptKey(runId, rowNumber)`). Aynı dosya yeni aktarım olarak
@@ -969,7 +966,7 @@ function PreviewPanel({ preview, runId, onBegin, onRepreview }: PreviewSlot<Impo
             />
             Bu yeni bir mal kabulüdür; miktarları yeniden eklemek istiyorum
           </label>
-        </div>
+        </ConfirmRequired>
       ) : null}
 
       <div className="flex flex-wrap items-center gap-3">
@@ -1059,9 +1056,12 @@ export function PriceOptionsPanel({
   const anyOn = preview.priceOptions.updatePurchasePrices || preview.priceOptions.updateSalePrices
 
   return (
+    // `min-w-0` (T294): `fieldset`'in varsayılan `min-inline-size: min-content`'i
+    // örnek tablonun genişliğini bölüme taşıyor, tablonun `overflow-x-auto`'su
+    // etkisiz kalıyor ve 375 px'te sayfa 394 px'e genişliyordu.
     <fieldset
       aria-busy={recomputing}
-      className="space-y-3 rounded-card border border-line bg-surface p-4"
+      className="min-w-0 space-y-3 rounded-card border border-line bg-surface p-4"
     >
       <legend className="px-1 font-semibold">Mevcut ürünlerin fiyatları</legend>
       <p className="text-sm text-ink-2">
@@ -1222,6 +1222,22 @@ function PriceSampleTable({ preview }: { preview: PricePreview }) {
       {more > 0 ? (
         <p className="border-t border-line px-4 py-2 text-sm text-ink-2">…ve {formatCount(more)} ürün daha.</p>
       ) : null}
+    </div>
+  )
+}
+
+/**
+ * ENGELLEYİCİ UYARI (S6): yalnız onay verilmeden aktarımın BAŞLAMADIĞI durum
+ * (bugün tekrar dosya; onay düğmesi `blockedByRepeat` ile kapalı). Bilgi notları
+ * (`notices`, yuvarlama, depo notları) ve yeni depo onayı engellemiyor, bu
+ * görünümü almıyor: her uyarı engelleyici görünseydi asıl engel ayırt edilemezdi.
+ * `role="alert"` ve renkler eskisi; yeni olan başlık ve kalın kenar.
+ */
+export function ConfirmRequired({ children }: { children: ReactNode }) {
+  return (
+    <div role="alert" className="space-y-2 rounded-control border-2 border-warn bg-warn-soft p-3 text-sm text-warn-soft-ink">
+      <p className="text-xs font-semibold tracking-wide uppercase">Onay gerekiyor: onaylamadan aktarım başlamaz</p>
+      {children}
     </div>
   )
 }
@@ -1458,15 +1474,7 @@ function ProgressPanel({
   )
 }
 
-function ResultPanel({
-  progress,
-  report,
-  runId,
-}: {
-  progress: ImportRunProgress
-  report: ImportRunReportRow[]
-  runId: string
-}) {
+function ResultPanel({ progress, report, runId }: ResultSlot) {
   const { rows, openings } = progress
   const cancelled = progress.status === 'CANCELLED'
   const notProcessed = rows.pending > 0 ? `; ${formatCount(rows.pending)} satır işlenmedi` : ''
@@ -1538,7 +1546,11 @@ function ResultPanel({
             </p>
           ) : null}
         </div>
+      ) : progress.status === 'DONE' && rows.failed + rows.conflict + rows.uncertain + rows.invalid === 0 ? (
+        <NothingToCheck />
       ) : null}
+
+      <SavedChanges runId={runId} load={importChangesAction} />
 
       <a
         href={RECEIPT_PAGE}
@@ -1548,6 +1560,15 @@ function ResultPanel({
       </a>
     </section>
   )
+}
+
+/**
+ * Rapor boş ve aktarım bitti: "Kontrol edilecek satırlar" kutusunun yokluğu
+ * tek başına bir şey söylemiyordu (S6). `role` YOK: sonuçtaki tek `status`
+ * başlık cümlesi, ikincisi ekran okuyucuya iki kez duyuru yaptırırdı.
+ */
+export function NothingToCheck() {
+  return <p className="text-sm text-ink-2">Kontrol gerektiren satır yok.</p>
 }
 
 /**

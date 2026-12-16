@@ -80,7 +80,7 @@ export default async function TransferPage({ searchParams }: { searchParams: Pro
 
   return (
     <>
-      <h2 className="mb-4 font-display text-lg font-semibold">Dosyadan aktar</h2>
+      {/* Tek başlık (S6): v2'de `h2` ve `h1` aynı metni alt alta yazıyordu. */}
       <div className="mb-4 flex flex-wrap items-baseline gap-3">
         <h1 className="text-xl font-semibold">Dosyadan aktar</h1>
         <Link href="/stok" className="text-sm text-ink-2 underline">
@@ -98,27 +98,33 @@ export default async function TransferPage({ searchParams }: { searchParams: Pro
         initialKind={initialKind}
         receiptInfo={
           <section className="rounded-card border border-line bg-surface p-5 text-sm text-ink-2 shadow-card">
-            <ul className="mb-3 list-inside list-disc space-y-1">
-              <li>
-                <span className="font-medium">Stok Kodu</span> zorunlu. Stok kodu sistemde varsa ürün{' '}
-                <span className="font-medium">güncellenir</span>, yoksa açılır; yeni ürün için{' '}
-                <span className="font-medium">Ürün Adı</span> gerekli. Barkod isteğe bağlı; barkodsuz ürün stok koduyla
-                tanınır. Malzeme Açıklaması ürün adına otomatik yazılmaz; ad bu sütundaysa eşleştirmede Ürün Adı seçin.
-              </li>
-              <li>
-                <span className="font-medium">Gelen Miktar</span> (ya da Kabul Miktarı, Giriş Miktarı) mevcut stoğa{' '}
-                <span className="font-medium">eklenir</span>. &quot;Miktar&quot;, &quot;Stok&quot;, &quot;Adet&quot; ve
-                Açılış Stoğu sütunları okunmaz. Depo Ambar sütunundan; dosyadaki yeni depolar onayda açılır. Ambar
-                boşsa: depo yoksa toplam stoğa, tek depo varsa o depoya; birden fazla depo varsa stok değişmez.
-              </li>
-              {prices}
-              <li>
-                Fiyatlar Türkçe biçimde yazılabilir: 1.234,56. Binlik noktasını kuruşla birlikte yazın:
-                &quot;1.234&quot; hem 1234 hem 1,234 okunabildiği için hatalı sayılır.
-              </li>
-              {limits}
-            </ul>
-            <a href="/api/rapor/sablon" className="inline-block underline">
+            <KeyRule>
+              Mal Kabul, dosyadaki <span className="font-semibold">Gelen Miktar</span>&apos;ı mevcut stoğa{' '}
+              <span className="font-semibold">EKLER</span>; stok dosyadaki miktara eşitlenmez.
+            </KeyRule>
+            <FileRules>
+              <ul className="list-inside list-disc space-y-1">
+                <li>
+                  <span className="font-medium">Stok Kodu</span> zorunlu. Stok kodu sistemde varsa ürün{' '}
+                  <span className="font-medium">güncellenir</span>, yoksa açılır; yeni ürün için{' '}
+                  <span className="font-medium">Ürün Adı</span> gerekli. Barkod isteğe bağlı; barkodsuz ürün stok koduyla
+                  tanınır. Malzeme Açıklaması ürün adına otomatik yazılmaz; ad bu sütundaysa eşleştirmede Ürün Adı seçin.
+                </li>
+                <li>
+                  <span className="font-medium">Gelen Miktar</span> (ya da Kabul Miktarı, Giriş Miktarı) mevcut stoğa{' '}
+                  <span className="font-medium">eklenir</span>. &quot;Miktar&quot;, &quot;Stok&quot;, &quot;Adet&quot; ve
+                  Açılış Stoğu sütunları okunmaz. Depo Ambar sütunundan; dosyadaki yeni depolar onayda açılır. Ambar
+                  boşsa: depo yoksa toplam stoğa, tek depo varsa o depoya; birden fazla depo varsa stok değişmez.
+                </li>
+                {prices}
+                <li>
+                  Fiyatlar Türkçe biçimde yazılabilir: 1.234,56. Binlik noktasını kuruşla birlikte yazın:
+                  &quot;1.234&quot; hem 1234 hem 1,234 okunabildiği için hatalı sayılır.
+                </li>
+                {limits}
+              </ul>
+            </FileRules>
+            <a href="/api/rapor/sablon" className="mt-3 inline-block underline">
               Örnek şablonu indir
             </a>
           </section>
@@ -126,26 +132,28 @@ export default async function TransferPage({ searchParams }: { searchParams: Pro
         inventoryInfo={
           <>
             <section className="rounded-card border border-line bg-surface p-5 text-sm text-ink-2 shadow-card">
-              <p className="mb-3">
-                Dosyadaki miktar, o deponun <span className="font-medium">yeni toplam stoğudur</span>; mevcut stoğa
-                eklenmez.
-              </p>
-              <ul className="list-inside list-disc space-y-1">
-                <li>
-                  <span className="font-medium">Malzeme Kodu</span> zorunlu. Sistemde olmayan kod için ayrıca{' '}
-                  <span className="font-medium">Ürün Adı</span> ve <span className="font-medium">Birim</span>{' '}
-                  (Adet/AD, Kilogram/KG, Metre/MT, Litre/LT) gerekli; yeni ürün barkodsuz açılır. Malzeme
-                  Açıklaması ürün adına otomatik yazılmaz; ad bu sütundaysa eşleştirmede Ürün Adı seçin.
-                </li>
-                <li>
-                  <span className="font-medium">Envanter Miktarı</span> boşsa stok değişmez. Depo{' '}
-                  <span className="font-medium">Ambar</span> sütunundan; dosyadaki yeni depolar onayda açılır. Ambar
-                  boşsa: depo yoksa toplam stok, tek depo varsa o depo; birden fazla depo varsa stok değişmez.
-                </li>
-                {prices}
-                <li>Ortalama Değer ve Envanter Tutarı sütunları fiyat sayılmaz, okunmaz.</li>
-                {limits}
-              </ul>
+              <KeyRule>
+                Envanteri Güncelle, stoğu dosyadaki miktara <span className="font-semibold">EŞİTLER</span>: dosyadaki
+                miktar, o deponun <span className="font-semibold">yeni toplam stoğudur</span>; mevcut stoğa eklenmez.
+              </KeyRule>
+              <FileRules>
+                <ul className="list-inside list-disc space-y-1">
+                  <li>
+                    <span className="font-medium">Malzeme Kodu</span> zorunlu. Sistemde olmayan kod için ayrıca{' '}
+                    <span className="font-medium">Ürün Adı</span> ve <span className="font-medium">Birim</span>{' '}
+                    (Adet/AD, Kilogram/KG, Metre/MT, Litre/LT) gerekli; yeni ürün barkodsuz açılır. Malzeme
+                    Açıklaması ürün adına otomatik yazılmaz; ad bu sütundaysa eşleştirmede Ürün Adı seçin.
+                  </li>
+                  <li>
+                    <span className="font-medium">Envanter Miktarı</span> boşsa stok değişmez. Depo{' '}
+                    <span className="font-medium">Ambar</span> sütunundan; dosyadaki yeni depolar onayda açılır. Ambar
+                    boşsa: depo yoksa toplam stok, tek depo varsa o depo; birden fazla depo varsa stok değişmez.
+                  </li>
+                  {prices}
+                  <li>Ortalama Değer ve Envanter Tutarı sütunları fiyat sayılmaz, okunmaz.</li>
+                  {limits}
+                </ul>
+              </FileRules>
             </section>
             <LastFile file={lastFile} />
           </>
@@ -174,6 +182,35 @@ export default async function TransferPage({ searchParams }: { searchParams: Pro
         appendMaxRows={IMPORT_APPEND_MAX_ROWS}
       />
     </>
+  )
+}
+
+/**
+ * Türün stoğa etkisi (S6, kullanıcı kararı 2026-12-16): HER ZAMAN açık ve
+ * belirgin. İki tür stoğu zıt anlamla değiştiriyor (EKLER / EŞİTLER); bu cümle
+ * katlanan kuralların arasında kalsaydı yanlış türle stok ikiye katlanabilir ya
+ * da sayım silinebilirdi.
+ */
+function KeyRule({ children }: { children: React.ReactNode }) {
+  return <p className="rounded-control border-l-4 border-accent bg-surface-2 p-3 text-base text-ink">{children}</p>
+}
+
+/**
+ * Ayrıntılı dosya kuralları (S6): yerel `<details>`; klavye ve ekran okuyucu
+ * desteği tarayıcıdan, JavaScript gerekmiyor. Metin değişmedi, yalnız katlandı.
+ * Uyarılar burada DEĞİL: dosyaya özel uyarılar önizlemede her zaman açık.
+ */
+function FileRules({ children }: { children: React.ReactNode }) {
+  return (
+    <details className="mt-3">
+      <summary className="cursor-pointer py-2 font-medium text-ink">
+        <span aria-hidden className="mr-1">
+          ⓘ
+        </span>
+        Dosya kuralları: zorunlu sütunlar, depo, fiyat ve sınırlar
+      </summary>
+      <div className="pt-1">{children}</div>
+    </details>
   )
 }
 

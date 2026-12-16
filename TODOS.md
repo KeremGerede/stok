@@ -7,7 +7,7 @@ Gerçek iş listesi. **Güncel durum burada değil** (→ `CURRENT_STATE.md`),
 **Kurallar**
 
 - ID `T<n>`. Arşivdeki görevler numaralarını korur. Yeni görev en büyük
-  numaradan devam eder — **sıradaki boş numara: T304**. Numara yeniden
+  numaradan devam eder — **sıradaki boş numara: T305**. Numara yeniden
   kullanılmaz.
 - Biçim: `- [ ] **T<n> (P0–P3)** - <alan> - **Başlık**`. Altında kısa
   **Neden / Kanıt / Bağlı / Doğrula / Kaynak** satırları.
@@ -525,7 +525,17 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     `min-w`'ye sıkışınca (320–1024 px) Ürün alanı 62 px'e düştü, "Beyaz Ataç" harf harf kırıldı (satır
     380 px). Düzeltme: Ürün `min-w-[11rem]`, Kategori `min-w-[5rem]`; 1280 px kutuya sığıyor, daha
     darda tablo kendi kutusunda kayıyor. Test süzgeçsiz listede yedi genişlikte; taban kaldırılınca
-    kırmızı (dogrula). Manuel kabul 2026-12-16, commit alındı (T300, T303 kapandı); S6–S9 ayrı planla.
+    kırmızı (dogrula). Manuel kabul 2026-12-16, commit alındı (T300, T303 kapandı). S6 Dosyadan Aktar
+    (görsel; kurallar, eylemler, onaylar değişmedi): tür etkisi (Mal Kabul EKLER, Envanteri Güncelle
+    EŞİTLER) her zaman açık, ayrıntılı kurallar `<details>` içinde; tekrar dosya onayı "Onay
+    gerekiyor" kutusunda (tek engelleyici durum), yeni depo onayı engelleyici gösterilmiyor; sonuçta
+    "Kontrol gerektiren satır yok"; T294 `min-w-0`; çift başlık kalktı. S6 geri bildirimi
+    (2026-12-16): önizleme özeti kaldırıldı, yerine "Kaydedilen değişiklikler" (T304, `DAT-39`);
+    önizlemede tekrarlar sadeleşti (iki kapalı fiyat seçeneği tek not, açık seçeneğin notu panelde;
+    Mal Kabul paragrafı yalnız depo; envanter notundaki fiyat cümlesi). Manuel kabul
+    2026-12-17, commit alındı (T294, T304 kapandı). İzole veritabanı seed ile sıfırlandıktan sonra
+    etkilenen aktarım E2E 39/39 (önceki `t221` kırmızısı manuel kabulde açılan bir deponun veri
+    bağımlılığıydı, kod hatası değildi). S7–S9 ayrı planla.
   - Doğrula: her dilimde etkilenen E2E; birleştirme öncesi tam E2E izole veritabanında.
   - S9 doğrulama kapsamı:
     - Panel E2E toplu tekrarı (13 dosya): demo-yolu, t219, t244, t257, t127, t223, t232, t233,
@@ -2113,19 +2123,6 @@ yaklaşımı onaylı; teknik plan ve BUILD onayı yok.
   - Doğrula: aynı veritabanında tam E2E'yi arka arkaya iki kez koş; t223 ikisinde de geçmeli.
   - Kaynak: Excel aktarımı bütünleşik doğrulaması, 2026-12-15.
 
-- [ ] **T294 (P3)** - web - **375 px'te fiyat bölümü yatay taşıyor (alış ve satış seçenekleri birlikte açık)**
-  - Neden: Mal Kabul önizlemesinde iki fiyat seçeneği açıkken fiyat bölümü 394 px'e genişliyor;
-    375 px telefonda sayfa yana kayıyor. "Değişecek fiyatlar" tablosu bir `fieldset` içinde;
-    `fieldset`'in varsayılan `min-inline-size: min-content` değeri tablo genişliğini bölüme
-    taşıyor. Tablonun kendi `overflow-x-auto` sarmalının bu yüzden etkisiz kaldığı çıkarımdır;
-    ayrıca ölçülmedi.
-  - Kanıt: gerçek tarayıcı ölçümü (gstack `$B`, 375 px, 2026-12-15). Taşma HEAD `cb2ddcd` kodunda
-    da var; Excel işinin getirdiği bir regresyon değil. Kod: `wizard.tsx` `PriceOptionsPanel`,
-    `PriceSampleTable`.
-  - Doğrula: 375 px'te iki seçenek açıkken `document.documentElement.scrollWidth <= innerWidth`;
-    tablo kendi içinde kayıyor.
-  - Kaynak: Excel aktarımı manuel kabul hazırlığı, 2026-12-15.
-
 - [ ] **T296 (P3)** - güvenlik - **Sütun eşleştirme kuralları sunucuda yeniden doğrulanmıyor**
   - Neden: eşleştirme denetimi (`reviewProductMapping`, `reviewInventoryMapping`) yalnız tarayıcı
     işçisinde çalışıyor (`parse.worker.ts`). Sunucu eşlenmiş `columns` listesini alıyor, başlık ile
@@ -2984,6 +2981,35 @@ FIFO maliyet.
 ## Kapananlar
 
 _(Bu dosyada açılıp kapanan görevler buraya iner. T1–T119'un kapanış kayıtları arşivde.)_
+
+- [x] **T304 (P2)** - import - **Aktarım sonucunda "Kaydedilen değişiklikler"**
+  - Kapanış (2026-12-17, kullanıcı manuel kabulü): S6 commit'i, `feature/tasarim-v2-temel` (yerel,
+    push yok). `DAT-39`, `SECURITY_MODEL` S7.
+  - Neden: S6 manuel incelemesinde kullanıcı onaydan önceki önizleme özetini istemedi; aktarım
+    bittikten sonra gerçekten kaydedilen değişiklikleri (ürün, depo, alan, önceki/yeni) görmek istedi.
+  - Kapsam: yeni salt okunur core okuma `importRunChanges` / `inventoryRunChanges` (ek sözleşme;
+    `progress`, rapor ve yazma yolu değişmedi, migration yok), eylemler `importChangesAction` /
+    `inventoryChangesAction`, ekran `saved-changes.tsx` (`Sonuç` içinde kapalı `<details>`, ilk
+    açılışta 100 ürün, "Sonraki N ürünü göster"). Önizleme özeti (`PreviewRecap`) kaldırıldı.
+  - Kanıt: core `import-run-changes.test.ts` + `-price.test.ts` 7/7; etkilenen core dosyaları
+    226/226; dogrula: fiyat süzgeci ve envanter tutarlılık kontrolü kaldırılınca iki test kırmızı.
+    Sayfalama: 103 üründe iki sayfanın birleşimi tam küme, ürün ve stok satırı tekrarsız. Tekrarı
+    `products.id IN (…)` yapısı engelliyor; UNION → UNION ALL denemesi testi kırmızıya düşürmedi,
+    yani UNION koruma değil. Sıfırlanmış izole veritabanında etkilenen aktarım E2E 39/39 (S6 dahil).
+  - Sınır: liste ürün bazında, satır bazında değil; ürün adı ve depo adı bugünkü değer. Sonradan
+    geri alınan hareket listede kalır (geri alma işareti yok). Aktarımın açtığı depolar listelenmez
+    (`depots`'ta aktarım bağı yok). Rapor dosyasına ekleme kapsam dışı. TEKNIK_SARTNAME son belge
+    senkronunda.
+  - Kaynak: S6 BUILD onayı, 2026-12-16.
+
+- [x] **T294 (P3)** - web - **375 px'te fiyat bölümü yatay taşıyor (alış ve satış seçenekleri birlikte açık)**
+  - Kapanış (2026-12-17, kullanıcı manuel kabulü): S6 commit'i, `feature/tasarim-v2-temel` (yerel,
+    push yok). `PriceOptionsPanel` `fieldset`'ine `min-w-0`; `s6-aktarim-ekrani.spec.ts` T294 testi
+    düzeltmesiz 127 px taşmayla kırmızı, düzeltmeyle yeşil (dogrula); son koşu temiz veride yeşil.
+  - Kök neden: `fieldset`'in varsayılan `min-inline-size: min-content` değeri "Değişecek fiyatlar"
+    tablosunun genişliğini bölüme taşıyordu (394 px); tablonun `overflow-x-auto` sarmalı etkisizdi.
+    Taşma `cb2ddcd`'de de vardı; Excel işinin regresyonu değildi.
+  - Kaynak: Excel aktarımı manuel kabul hazırlığı, 2026-12-15.
 
 - [x] **T303 (P2)** - web - **`/hareketler` (Geçmiş) dar ekranda yatay taşıyor**
   - Kapanış (2026-12-16, kullanıcı manuel kabulü): S5 commit'i, `feature/tasarim-v2-temel` (yerel,
