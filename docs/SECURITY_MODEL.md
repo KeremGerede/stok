@@ -121,6 +121,16 @@ güncellenir. Yeni tehdit yeni ID alır; ID yeniden kullanılmaz.
     (`createUser`, `updateUser`); istemcinin gönderdiği değer yetki sayılmaz (bayrak hep
     veritabanından okunur). Yöneticiye yükseltmede servis bayrağı false yazar; DB CHECK
     `users_authorized_staff_ck` ADMIN satırında true'yu reddeder.
+  - **Açık onay (K13, S7):** bayrak false → true (yeni kullanıcı dahil, yönetici → çalışan + bayrak
+    dahil) yalnız `authorizedStaffConfirmed: true` ile; yoksa `AUTHORIZED_STAFF_UNCONFIRMED`, hiçbir
+    alan yazılmaz. Çalışan kalan kişide bayrağın açıkça kaldırılması (true → false) da aynı alanla
+    onay ister (`AUTHORIZED_STAFF_REVOKE_UNCONFIRMED`, kullanıcı kararı 2026-12-17); yöneticiye
+    yükseltmede bayrağın kendiliğinden düşmesi ve pasifleştirme bu kuralın dışında. Önceki değer
+    veritabanından (`updateUser` hedef satırı), formdan değil. true → true onay istemez. Kontrol
+    core'da (`users.ts`); ekrandaki pencere atlanabilir. Test `authorized-staff.test.ts` "K13":
+    verme kontrolleri kaldırılınca 3, kaldırma kontrolü kaldırılınca 1 test kırmızı (dogrula,
+    2026-12-17).
+    Çalışan → Yönetici yükseltmesi onay istemiyor (T305).
   - **Yönetici sayılmaz:** son yönetici sorgusu (`role = 'ADMIN'`), veri temizleme kapısı
     (`tenant-reset.ts`, DB'deki rol) ve `cron_tenants()` bayrağa bakmıyor.
   - **Tazelik:** bayrak belirteçte yok; `resolveSession` istek başına bir kez okur (FORCE RLS,

@@ -58,7 +58,12 @@ async function yetkiAyarla(admin: Page, acik: boolean) {
   await hidrasyonBekle(admin)
   const form = kullaniciSatiri(admin).locator('form', { has: admin.locator('select[name="rol"]') })
   await form.locator('input[name="yetkili"]').setChecked(acik)
-  await form.getByRole('button', { name: 'Değiştir' }).click()
+  await form.getByRole('button', { name: 'Güncelle' }).click()
+  // K13 (S7): yetki verirken de kaldırırken de onay penceresi.
+  await admin
+    .getByRole('dialog')
+    .getByRole('button', { name: acik ? 'Onayla ve kaydet' : 'Yetkiyi kaldır' })
+    .click()
   await admin.waitForURL('**/kullanicilar?guncellendi=1')
 }
 
@@ -81,6 +86,7 @@ test.describe.serial('yetkili çalışan', () => {
     await form.locator('input[name="parola"]').fill(YENI.parola)
     await form.locator('input[name="yetkili"]').check()
     await form.getByRole('button', { name: 'Kullanıcıyı ekle' }).click()
+    await admin.getByRole('dialog').getByRole('button', { name: 'Onayla ve kaydet' }).click()
     await admin.waitForURL('**/kullanicilar?eklendi=1')
     await expect(rolEtiketi(admin)).toHaveText('Yetkili çalışan')
     await expect(yetkiKutusu(admin)).toBeChecked()

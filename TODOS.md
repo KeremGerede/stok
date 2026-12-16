@@ -7,7 +7,7 @@ Gerçek iş listesi. **Güncel durum burada değil** (→ `CURRENT_STATE.md`),
 **Kurallar**
 
 - ID `T<n>`. Arşivdeki görevler numaralarını korur. Yeni görev en büyük
-  numaradan devam eder — **sıradaki boş numara: T305**. Numara yeniden
+  numaradan devam eder — **sıradaki boş numara: T307**. Numara yeniden
   kullanılmaz.
 - Biçim: `- [ ] **T<n> (P0–P3)** - <alan> - **Başlık**`. Altında kısa
   **Neden / Kanıt / Bağlı / Doğrula / Kaynak** satırları.
@@ -535,7 +535,18 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     Mal Kabul paragrafı yalnız depo; envanter notundaki fiyat cümlesi). Manuel kabul
     2026-12-17, commit alındı (T294, T304 kapandı). İzole veritabanı seed ile sıfırlandıktan sonra
     etkilenen aktarım E2E 39/39 (önceki `t221` kırmızısı manuel kabulde açılan bir deponun veri
-    bağımlılığıydı, kod hatası değildi). S7–S9 ayrı planla.
+    bağımlılığıydı, kod hatası değildi). S7 Kullanıcı yönetimi (K1 core, K2 etiket tablosu, K3 yeni
+    kullanıcı; BUILD onayı 2026-12-17): "Değiştir" → "Güncelle" (değişiklik yokken pasif, değişince
+    birincil), yetkili çalışan bilgi kutusu `accent-soft` zeminde ve "Verilecek yetkiler" listesi;
+    bayrak false → true onay penceresi (eklenen ve verilmeyen yetkiler `PERMISSION_LABELS`'tan),
+    core onayı (`SEC-17` eki, `AUTHORIZED_STAFF_UNCONFIRMED`), JS'siz `noscript` onay kutusu.
+    Manuel inceleme eki (2026-12-17): bayrağın kaldırılması da aynı pencereyle (kaybedilecek ek
+    yetkiler, "Vazgeç" / "Yetkiyi kaldır") ve core onayıyla (`AUTHORIZED_STAFF_REVOKE_UNCONFIRMED`);
+    rol yükseltme ve pasifleştirme etkilenmiyor. Pasifleştir/Aktifleştir ayrı form. Testler: core
+    K13 7 senaryo (dogrula: verme 3, kaldırma 1 kırmızı), shared 115/115,
+    `s7-kullanici-yonetimi.spec.ts` 5/5, `yetkili-calisan`, `t38` yeşil (`mobil-menu` ilk turda).
+    Bulgular: T305 (rol yükseltme onayı, gelecek), T306 (JS'siz panel görünmüyor, S7 öncesi).
+    Manuel kabul 2026-12-17, commit alındı. S8 ayrı planla ve onayla.
   - Doğrula: her dilimde etkilenen E2E; birleştirme öncesi tam E2E izole veritabanında.
   - S9 doğrulama kapsamı:
     - Panel E2E toplu tekrarı (13 dosya): demo-yolu, t219, t244, t257, t127, t223, t232, t233,
@@ -2054,6 +2065,20 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
 
 ## P3
 
+- [ ] **T306 (P3)** - web - **JavaScript kapalı tarayıcıda panel görünmüyor (açılış perdesi ve akış kabı)**
+  - Neden: iki kabuk davranışı JS'siz tarayıcıda paneli kapatıyor. (1) Açılış perdesini (`.acilis-perde`)
+    yalnız satır içi betik (`acilis-betik.ts`) `data-acilis` ile gizliyor; betik çalışmayınca perde
+    ekranı kaplıyor. (2) `loading.tsx`'li sayfaların içeriği Next akışında `<div hidden id="S:…">`
+    kabında geliyor; kabı görünür yapan betik çalışmayınca içerik gizli kalıyor. Formların sunucu
+    eylemi yolu JS'siz de çalışıyor; sorun yalnız görünürlük.
+  - Kanıt: S7 E2E, JS kapalı bağlamda `/kullanicilar` ekran görüntüsünde yalnız perde; HTML'de
+    kullanıcı listesi `div hidden id="S:0"` içinde (2026-12-17). S7'den önce de böyleydi (perde v2
+    kabuğunda, `loading.tsx` T69'dan beri). `s7-kullanici-yonetimi.spec.ts` JS kapalı testi iki
+    engeli test aracıyla açıp gerçek SSR formunu sınıyor.
+  - Bağlı: `UX-08` (Open: JS'siz çalışma hedef mi). BLOKE: `UX-08`.
+  - Doğrula: JS kapalı bağlamda `/panel`, `/kullanicilar`, `/hareket` görünür ve form gönderilir.
+  - Kaynak: S7 BUILD, 2026-12-17.
+
 - [ ] **T301 (P3)** - tasarım - **320 px'te üst şeritteki sayfa başlığı kırpılıyor**
   - Neden: S2 (`PRD-34`) dar ekran üst şeridine Giriş / Çıkış düğmesini koydu; 320 px'te başlık
     "Ka…" gibi kırpılıyor (`truncate`). Kullanıcı hangi sayfada olduğunu alt çubuktan ya da
@@ -2819,6 +2844,17 @@ yaklaşımı onaylı; teknik plan ve BUILD onayı yok.
   - Kaynak: T211 BUILD, 2026-12-06.
 
 ## Product / Future
+
+- [ ] **T305 (P3)** - güvenlik - **Çalışan → Yönetici yükseltmesi için onay penceresi**
+  - Neden: K13 (S7) yalnız yetkili çalışan bayrağını onaya bağladı. Rol seçiminden Yönetici'ye
+    yükseltme daha geniş yetki verir (kullanıcı yönetimi, veri temizleme, eksi stok) ama tek
+    "Güncelle" ile kaydediliyor; yanlış satırda seçilen rol fark edilmeden kalabilir.
+  - Kanıt: `users.ts` `updateUser` rol değişikliğinde onay aramıyor; `kullanicilar/page.tsx` rol
+    seçimi `GrantGuardForm` penceresini yalnız bayrak için açıyor.
+  - Öneri (karar değil): K13 deseniyle core'da açık onay alanı + pencere; son yönetici ve kendini
+    düşürme korumaları aynen kalır.
+  - Doğrula: onaysız STAFF → ADMIN reddediliyor; onayla kaydediliyor; dogrula.
+  - Kaynak: S7 BUILD onayı (kullanıcı kararı, gelecek geliştirme), 2026-12-17.
 
 - [ ] **T302 (P3)** - tasarım - **Geçmiş (`/hareketler`) sayfası için açılış animasyonu değerlendirmesi**
   - Neden: kullanıcı S2 kabulünde Geçmiş sayfasının açılış animasyonunu gelecekte

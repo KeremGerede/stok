@@ -211,6 +211,49 @@ export function canWith(role: Role, authorizedStaff: boolean, permission: Permis
   return can(role, permission)
 }
 
+/**
+ * Yetkilerin yönetici diliyle adı (K2, S7). `Record<Permission, …>`: yeni bir
+ * izin eklenip burada adı yazılmazsa derleme durur; onay penceresindeki liste
+ * izin kümesinden türediği için, elle yazılmış bir metin gibi eskiyemez.
+ */
+export const PERMISSION_LABELS: Readonly<Record<Permission, string>> = {
+  'product:create': 'Yeni ürün tanımlama ve dosyadan ürün aktarma',
+  'product:update': 'Ürün bilgilerini düzenleme',
+  'product:setThreshold': 'Kritik stok eşiğini ayarlama',
+  'product:archive': 'Ürünü arşivleme',
+  'product:read': 'Ürünleri görme',
+  'barcode:create': 'Ürüne barkod ekleme',
+  'movement:create': 'Stok girişi ve çıkışı kaydetme',
+  'movement:allowNegative': 'Stoğu eksiye düşüren çıkış yapma',
+  'movement:read:all': 'Bütün kullanıcıların hareketlerini görme',
+  'movement:read:own': 'Kendi hareketlerini görme',
+  'stock:read': 'Stok miktarlarını görme',
+  'price:read': 'Alış ve satış fiyatlarını görme',
+  'export:excel': "Excel'e aktarma",
+  'user:manage': 'Kullanıcı yönetimi ve Sistem Sağlığı',
+  'count:start': 'Sayım başlatma',
+  'count:approve': 'Sayım düzeltmesi, Envanteri Güncelle, depo transferi ve depoya atama',
+  'supplier:read': 'Tedarikçileri görme',
+  'supplier:manage': 'Tedarikçileri yönetme',
+  'data:reset': 'Veri temizleme',
+  'depot:manage': 'Depo açma, adlandırma ve arşivleme',
+  'movement:reverse': 'Hareketi geri alma',
+  'product:readHistory': 'Ürün değişiklik geçmişini görme',
+}
+
+/**
+ * Yetkili çalışan bayrağının çalışana EKLEDİĞİ yetkiler ve yönetici olmadan
+ * kapalı kalanlar (K13 onay penceresi). İki liste de izin kümelerinden türer.
+ */
+export function authorizedStaffGrants(): { added: string[]; withheld: string[] } {
+  return {
+    added: PERMISSIONS.filter((p) => AUTHORIZED_STAFF_PERMISSIONS[p] && !STAFF_PERMISSIONS[p]).map(
+      (p) => PERMISSION_LABELS[p],
+    ),
+    withheld: PERMISSIONS.filter((p) => !AUTHORIZED_STAFF_PERMISSIONS[p]).map((p) => PERMISSION_LABELS[p]),
+  }
+}
+
 /** Yetkili çalışanın sahip olduğu tüm yetkiler. Testler için. */
 export function authorizedStaffPermissions(): Permission[] {
   return PERMISSIONS.filter((p) => AUTHORIZED_STAFF_PERMISSIONS[p])

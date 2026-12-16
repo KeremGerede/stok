@@ -338,6 +338,23 @@ export const ERROR_CODES = {
     // sonraki sayfa yenilemesinde dışarıda kalır.
     tr: () => 'Kendi rolünüzü düşüremez veya kendinizi pasifleştiremezsiniz',
   },
+  AUTHORIZED_STAFF_UNCONFIRMED: {
+    http: 409,
+    retryable: false,
+    // K13 (S7): yetkili çalışan yetkisi fiyat, ürün ve stok yönetimini açar;
+    // kutucuğun yanlışlıkla işaretlenip kaydedilmesi yeterli olmasın. Kontrol
+    // core'da: ekrandaki onay penceresi atlanabilirdi.
+    tr: () =>
+      'Yetkili çalışan yetkisi kaydedilmedi. Verilecek yetkileri okuyup onaylayın, sonra yeniden kaydedin.',
+  },
+  AUTHORIZED_STAFF_REVOKE_UNCONFIRMED: {
+    http: 409,
+    retryable: false,
+    // K13 eki: yetkiyi kaldırmak çalışanın açık ekranlarını bir sonraki istekte
+    // kapatır; kutunun yanlışlıkla boşaltılması yeterli olmasın.
+    tr: () =>
+      'Yetkili çalışan yetkisi kaldırılmadı. Kaybedilecek yetkileri okuyup onaylayın, sonra yeniden kaydedin.',
+  },
 
   // --- Toplu içe aktarma (T23 / E1) ---
   // Başlık ilk `scanned` satırda aranıyor (`findHeaderRow`); metin bunu söylüyor,
