@@ -89,10 +89,9 @@ test.describe.serial('yetkili çalışan', () => {
   test('masaüstü: operasyon ekranları açık; Kullanıcılar, Sağlık ve veri temizleme kapalı', async ({ browser }) => {
     calisan = await yeniSayfa(browser, YENI)
     const menu = kenarMenu(calisan)
-    for (const ad of ['Tedarikçiler', 'Depolar', 'Raporlar']) {
-      await expect(menu.getByRole('link', { name: ad })).toBeVisible()
-    }
-    for (const ad of ['Kullanıcılar', 'Sağlık']) {
+    await expect(menu.getByRole('link', { name: 'Depolar' })).toBeVisible()
+    // Tedarikçiler ve Raporlar yetkiden değil, ilk yayında gizli olduğu için yok (PRD-33).
+    for (const ad of ['Kullanıcılar', 'Sağlık', 'Tedarikçiler', 'Raporlar']) {
       await expect(menu.getByRole('link', { name: ad })).toHaveCount(0)
     }
     await expect(calisan.locator('aside')).toContainText('Yetkili çalışan')
@@ -106,8 +105,10 @@ test.describe.serial('yetkili çalışan', () => {
     await calisan.goto('/ayarlar')
     await expect(calisan.getByRole('button', { name: 'Tüm Verileri Temizle' })).toHaveCount(0)
 
+    await calisan.goto('/depolar')
+    await expect(calisan).toHaveURL(/\/depolar$/)
     await calisan.goto('/tedarikciler')
-    await expect(calisan).toHaveURL(/\/tedarikciler$/)
+    await calisan.waitForURL('**/panel')
   })
 
   test('barkodla yeni ürün açıyor, ürünü düzenleyebiliyor ve alış fiyatını görüyor', async () => {
@@ -126,7 +127,7 @@ test.describe.serial('yetkili çalışan', () => {
     await expect(calisan.getByRole('button', { name: /^Alış fiyatı: .*düzenle$/ })).toBeVisible()
   })
 
-  test('dar ekran Menü: yönetimde yalnız Raporlar ve Ayarlar', async () => {
+  test('dar ekran Menü: yönetimde yalnız Ayarlar (Raporlar gizli, PRD-33)', async () => {
     await calisan.setViewportSize({ width: 375, height: 812 })
     await calisan.goto('/panel')
     await calisan.getByRole('button', { name: 'Menü', exact: true }).click()
@@ -136,10 +137,9 @@ test.describe.serial('yetkili çalışan', () => {
     await expect(bolum('Stok ve operasyon').getByRole('link')).toHaveText([
       'Giriş / Çıkış',
       'Kategoriler',
-      'Tedarikçiler',
       'Depolar',
     ])
-    await expect(bolum('Yönetim').getByRole('link')).toHaveText(['Raporlar', 'Ayarlar'])
+    await expect(bolum('Yönetim').getByRole('link')).toHaveText(['Ayarlar'])
     await calisan.setViewportSize({ width: 1280, height: 720 })
   })
 
@@ -157,10 +157,11 @@ test.describe.serial('yetkili çalışan', () => {
     await calisan.getByRole('button', { name: 'Kaydet' }).click()
     await expect(calisan.locator('p[role="alert"]')).toHaveText(YETKI_YOK)
 
-    // Aynı oturum: menü ve ekranlar artık düz çalışan.
-    await calisan.goto('/tedarikciler')
+    // Aynı oturum: menü ve ekranlar artık düz çalışan. Sınayıcı ekran
+    // Depolar: Tedarikçiler ilk yayında gizli (PRD-33).
+    await calisan.goto('/depolar')
     await calisan.waitForURL('**/panel')
-    await expect(kenarMenu(calisan).getByRole('link', { name: 'Tedarikçiler' })).toHaveCount(0)
+    await expect(kenarMenu(calisan).getByRole('link', { name: 'Depolar' })).toHaveCount(0)
     await expect(calisan.locator('aside')).toContainText('Çalışan')
     await expect(calisan.locator('aside')).not.toContainText('Yetkili çalışan')
   })
@@ -170,8 +171,8 @@ test.describe.serial('yetkili çalışan', () => {
     await expect(rolEtiketi(admin)).toHaveText('Yetkili çalışan')
     await expect(yetkiKutusu(admin)).toBeChecked()
 
-    await calisan.goto('/tedarikciler')
-    await expect(calisan).toHaveURL(/\/tedarikciler$/)
-    await expect(kenarMenu(calisan).getByRole('link', { name: 'Tedarikçiler' })).toBeVisible()
+    await calisan.goto('/depolar')
+    await expect(calisan).toHaveURL(/\/depolar$/)
+    await expect(kenarMenu(calisan).getByRole('link', { name: 'Depolar' })).toBeVisible()
   })
 })

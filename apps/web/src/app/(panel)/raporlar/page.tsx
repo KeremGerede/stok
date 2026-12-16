@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation'
 import { ExportControl } from '@/components/export-control'
 import { type FormParams, errorQuery, messageFrom } from '@/server/form'
 import { exportHref, exportPlanFor } from '@/server/export'
+import { HIDDEN_SECTIONS } from '@/lib/release'
 import { currentActor } from '@/server/session'
 
 /**
@@ -45,6 +46,8 @@ export default async function ReportsPage({
 }) {
   const actor = await currentActor()
   if (!actor) redirect('/giris')
+  // İlk yayında gizli (PRD-33): elle yazılan adres de açılmıyor, yetkisizle aynı yönlendirme.
+  if (HIDDEN_SECTIONS.reports) redirect('/panel')
 
   const params = await searchParams
   const message = messageFrom(params)

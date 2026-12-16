@@ -1,4 +1,5 @@
 import type { Permission } from '@stok/shared'
+import { HIDDEN_PATHS } from '@/lib/release'
 
 /**
  * ============================================================================
@@ -271,5 +272,10 @@ export const NAV: NavItem[] = [
  * yalnız sunucuda, veritabanından okunuyor.
  */
 export function visibleNav(allowed: readonly Permission[]): NavItem[] {
-  return NAV.filter((item) => item.permission === null || allowed.includes(item.permission))
+  // İlk yayında gizli bölümler (PRD-33) yetkiden ÖNCE düşüyor: ray, alt çubuk,
+  // Menü ve sayfa başlığı bu listeyi okuyor, yani tek yerde gizleniyor.
+  return NAV.filter(
+    (item) =>
+      !HIDDEN_PATHS.includes(item.href) && (item.permission === null || allowed.includes(item.permission)),
+  )
 }

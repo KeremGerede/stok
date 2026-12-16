@@ -13,6 +13,7 @@ import { Pagination } from '@/components/pagination'
 import { formatDateTime, formatMoney, formatMoneyInput } from '@/lib/format'
 import { type FormParams, errorQuery, messageFrom } from '@/server/form'
 import { exportHref, exportPlanFor } from '@/server/export'
+import { HIDDEN_SECTIONS } from '@/lib/release'
 import { currentActor } from '@/server/session'
 import { PriceCell } from './price-cell'
 import { SearchField } from './search-field'
@@ -426,7 +427,8 @@ export default async function StockPage({
                 <tr className="bg-surface-2/70 text-left text-[11.5px] tracking-wide text-ink-3 uppercase">
                   <th className="px-4 py-2.5 font-semibold">Ürün</th>
                   <th className="px-4 py-2.5 font-semibold">Kategori</th>
-                  <th className="px-4 py-2.5 font-semibold">Konum</th>
+                  {/* Raf/Konum ilk yayında gizli (PRD-33); veri `locationCode` olarak duruyor. */}
+                  {HIDDEN_SECTIONS.locations ? null : <th className="px-4 py-2.5 font-semibold">Konum</th>}
                   <th className="px-4 py-2.5 text-right font-semibold">Stok</th>
                   <th className="px-4 py-2.5 text-right font-semibold">En az</th>
                   {showPrices ? (
@@ -477,9 +479,11 @@ export default async function StockPage({
                         />
                       </td>
                       <td className="px-4 py-2.5 text-ink-2">{row.category ?? '—'}</td>
-                      <td className="tabular px-4 py-2.5 whitespace-nowrap text-ink-2">
-                        {row.locationCode ?? '—'}
-                      </td>
+                      {HIDDEN_SECTIONS.locations ? null : (
+                        <td className="tabular px-4 py-2.5 whitespace-nowrap text-ink-2">
+                          {row.locationCode ?? '—'}
+                        </td>
+                      )}
                       <td
                         className={`tabular px-4 py-2.5 text-right font-semibold whitespace-nowrap ${
                           row.critical ? 'text-crit' : ''

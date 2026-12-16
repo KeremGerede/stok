@@ -20,8 +20,9 @@ const CALISAN = { email: 'ahmet@yilmazkirtasiye.example', parola: 'calisan123' }
 
 // Giriş / Çıkış alt çubuktan çıkıp Menü'nün başına geldi, Hareketler alt
 // çubuğa "Geçmiş" olarak geçti (PRD-34).
-const OPERASYON_YONETICI = ['Giriş / Çıkış', 'Kategoriler', 'Tedarikçiler', 'Depolar']
-const YONETIM_YONETICI = ['Raporlar', 'Kullanıcılar', 'Ayarlar', 'Sağlık']
+// Tedarikçiler ve Raporlar ilk yayında gizli (PRD-33); gizliliği gizli-bolumler.spec sınıyor.
+const OPERASYON_YONETICI = ['Giriş / Çıkış', 'Kategoriler', 'Depolar']
+const YONETIM_YONETICI = ['Kullanıcılar', 'Ayarlar', 'Sağlık']
 
 async function girisYap(page: Page, hesap: { email: string; parola: string }) {
   await page.goto('/giris')
@@ -96,9 +97,7 @@ test.describe('dar ekran menüsü', () => {
     const hedefler: [string, RegExp][] = [
       ['Kategoriler', /\/kategoriler$/],
       ['Giriş / Çıkış', /\/hareket$/],
-      ['Tedarikçiler', /\/tedarikciler$/],
       ['Depolar', /\/depolar$/],
-      ['Raporlar', /\/raporlar$/],
       ['Kullanıcılar', /\/kullanicilar$/],
       ['Ayarlar', /\/ayarlar$/],
       ['Sağlık', /\/saglik$/],

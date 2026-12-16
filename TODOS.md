@@ -510,7 +510,8 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     `feature/tasarim-v2-temel`, push yok); ilk yayın öncesi gezinme ve gizli bölümler kalıyor.
   - Dilimler: S2 gezinme (`PRD-34`) — manuel kabul 2026-12-16, yerel commit, push yok; S3 gizli bölümler
     (`PRD-33`: Raporlar, Tedarikçiler, Raf/Konum, ürün detayındaki Tedarikçi fiyatları kartı ve
-    tedarikçi kısayolları; veri ve altyapı korunur); S4–S9 ayrı planla.
+    tedarikçi kısayolları; veri ve altyapı korunur) — kod ve etkilenen E2E hazır (59 geçti,
+    tedarikçi ekranının 4 senaryosu K2 ile atlandı), manuel kabul 2026-12-16, commit alındı; S4–S9 ayrı planla.
   - Doğrula: her dilimde etkilenen E2E; birleştirme öncesi tam E2E izole veritabanında.
   - Kaynak: tasarım v2 temel planı ve kullanıcı onayları, 2026-12-16.
 
