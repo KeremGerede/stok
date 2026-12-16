@@ -33,12 +33,13 @@ import { useGecis } from './sayfa-gecisi'
  */
 
 /**
- * KENAR RAYI — v2 (design/v2/ekran/ray-kayma.png).
+ * KENAR RAYI — v2 (design/v2/ekran/ray-kayma.png), etiketli (PRD-34).
  *
- * Yalnız ikon; etiket üzerine gelince ya da klavyeyle odaklanınca balonda
- * çıkıyor (H12). Etiket DOM'da her an duruyor (`opacity` ile gizli,
- * `display: none` değil), yani bağlantının erişilebilir adı "Depolar",
- * ekran okuyucu ve `getByRole('link', { name })` onu buluyor.
+ * İkonun yanında sayfa adı her an GÖRÜNÜR. v2'nin yalnız ikonlu rayında ad
+ * yalnız üzerine gelince balonda çıkıyordu (H12): depoda masaüstünü seyrek
+ * açan çalışan on iki ikonun hangisinin "Depolar", hangisinin "Kategoriler"
+ * olduğunu ezberlemek zorunda kalıyordu. Ray 192 px'te sabit; daraltma
+ * düğmesi yok, çünkü daraltılmış hâl balonlu rayın sorununu geri getirirdi.
  *
  * Aktif göstergesi `layoutId` ile bir ikondan ötekine KAYIYOR (H11). Her
  * bağlantıya ayrı arka plan verilseydi gösterge eskisinde sönüp yenisinde
@@ -52,7 +53,7 @@ export function SidebarNav({ allowed }: { allowed: readonly Permission[] }) {
   const reduce = useReducedMotion()
 
   return (
-    <nav aria-label="Ana gezinme" className="flex flex-col items-center gap-1">
+    <nav aria-label="Ana gezinme" className="flex flex-col gap-0.5">
       {items.map((item, index) => {
         // İKİ AYRI "AKTİF": gösterge tıklandığı karede hedefe kayıyor
         // (`gorunenYol`), ama `aria-current` sayfa GERÇEKTEN değişene kadar
@@ -65,14 +66,18 @@ export function SidebarNav({ allowed }: { allowed: readonly Permission[] }) {
             {/* Yönetici bölümünden önce ayırıcı: günlük işler ile yönetim
                 işleri farklı şeyler, göz bunu ayırt edebilmeli. */}
             {item.permission !== null && items[index - 1]?.permission === null ? (
-              <span aria-hidden className="my-1.5 h-px w-6 bg-rail-ink/25" />
+              <span aria-hidden className="mx-3 my-1.5 h-px bg-rail-ink/25" />
             ) : null}
+            {/* Kısa ekranda (≤ 820 px) satır 40'tan 36 px'e iniyor: on iki
+                madde, logo ve alt bölüm 768 px'lik dizüstü ekranına sığıyor.
+                `overflow-y-auto` ile kaydırmak yerine bu: kaydırma kutusu
+                yatayı da kırpar ve rayın dışına taşan aktif çentiği keserdi. */}
             <Link
               href={item.href}
               aria-current={current ? 'page' : undefined}
               data-yanik={lit ? '' : undefined}
               onClick={(e) => baslat(e, item.href)}
-              className={`ray-baglanti group relative grid size-12 place-items-center rounded-full [@media(max-height:820px)]:size-10 ${
+              className={`ray-baglanti relative flex h-10 items-center gap-3 rounded-full px-3.5 text-[13.5px] font-medium [@media(max-height:820px)]:h-9 ${
                 lit ? 'text-rail-active-ink' : 'text-rail-ink'
               }`}
             >
@@ -102,9 +107,8 @@ export function SidebarNav({ allowed }: { allowed: readonly Permission[] }) {
               <span key={lit ? 'yanik' : 'sonuk'} className="ray-ikon relative">
                 {item.icon}
               </span>
-              <span className="ray-ipucu pointer-events-none absolute left-full z-50 ml-4 rounded-full bg-rail px-3 py-1.5 text-[13px] font-medium whitespace-nowrap text-band-ink shadow-lg">
-                {item.label}
-              </span>
+              {/* `relative`: ikon gibi, kayan hapın (absolute) üstünde boyanıyor. */}
+              <span className="relative truncate">{item.label}</span>
             </Link>
           </div>
         )
@@ -121,9 +125,11 @@ export function SidebarNav({ allowed }: { allowed: readonly Permission[] }) {
  * istediği 44 px'in üstünde, çünkü depoda eldiven var. Ortadaki sekme Barkod
  * Oku: telefonun asıl işi.
  *
- * Dört `primary` bağlantı + Menü. Geri kalan her ekran (yönetim dahil) ve
+ * `bottomSlot` alan dört bağlantı (Panel, Stok, Barkod, Geçmiş) + Menü
+ * (PRD-34). Geri kalan her ekran (Giriş / Çıkış ve yönetim dahil) ve
  * hesap/çıkış Menü panelinde. Panel olmadan bu ekranlara ve çıkışa dar
- * ekranda hiç ulaşılamıyordu.
+ * ekranda hiç ulaşılamıyordu. Giriş / Çıkış ayrıca üst şeritte kendi
+ * düğmesinde (`QuickMovementLink`): en sık iş iki dokunuş uzakta kalmıyor.
  */
 export function BottomNav({
   allowed,
@@ -138,8 +144,10 @@ export function BottomNav({
   const { gorunenYol, baslat } = useGecis()
   const reduce = useReducedMotion()
   const all = visibleNav(allowed)
-  const items = all.filter((item) => item.primary)
-  const menuItems = all.filter((item) => !item.primary)
+  const items = all
+    .filter((item) => item.bottomSlot !== undefined)
+    .sort((a, b) => (a.bottomSlot ?? 0) - (b.bottomSlot ?? 0))
+  const menuItems = all.filter((item) => item.bottomSlot === undefined)
   const menuButton = useRef<HTMLButtonElement>(null)
 
   // Panel hangi yolda açıldıysa yalnız o yolda açık. Gezinme (geri/ileri
@@ -237,6 +245,47 @@ export function BottomNav({
 }
 
 /**
+ * Dar ekranda (<1024px) üst şeritteki Giriş / Çıkış düğmesi (PRD-34).
+ *
+ * Giriş / Çıkış alt çubuktan çıktı ama depoda en sık yapılan iş o. Yalnız
+ * Menü panelinde kalsaydı her hareket iki dokunuş isterdi. Üst şerit her
+ * sayfada yapışkan, yani düğme her ekrandan tek dokunuş. Masaüstünde yok:
+ * orada rayın ikinci maddesi.
+ *
+ * Bağlantı geçişi rayla aynı (`baslat`): içerik 170 ms'de çıkıp yeni sayfa
+ * geliyor; düz bir `Link` geçişsiz atlardı.
+ */
+export function QuickMovementLink() {
+  const pathname = usePathname()
+  const { baslat } = useGecis()
+  const current = pathname === '/hareket' || pathname.startsWith('/hareket/')
+  return (
+    <Link
+      href="/hareket"
+      aria-current={current ? 'page' : undefined}
+      onClick={(e) => baslat(e, '/hareket')}
+      className="flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-accent px-3.5 text-sm font-semibold text-accent-ink lg:hidden"
+    >
+      <svg
+        aria-hidden
+        width="17"
+        height="17"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="m7 15 5 5 5-5" />
+        <path d="m7 9 5-5 5 5" />
+      </svg>
+      Giriş / Çıkış
+    </Link>
+  )
+}
+
+/**
  * Üst şeritteki sayfa başlığı.
  *
  * Menü etiketinden türüyor, yani başlık ile menüdeki yanan satır HER ZAMAN
@@ -249,8 +298,11 @@ export function PageHeading({ allowed, fallback }: { allowed: readonly Permissio
   const pathname = usePathname()
   const match = visibleNav(allowed).find((item) => isActive(item, pathname))
 
+  // Dar ekranda başlık kalan yeri alıp gerekirse kırpılıyor (`basis-0`):
+  // şerit `flex-wrap`, içerik genişliğinde kalsaydı "Kategoriler" 320 px'te
+  // Giriş / Çıkış düğmesini ve zili ikinci satıra iterdi.
   return (
-    <h1 className="font-display text-xl font-semibold tracking-tight">
+    <h1 className="min-w-0 flex-1 basis-0 truncate font-display text-xl font-semibold tracking-tight lg:flex-none lg:basis-auto">
       {fallback ?? match?.label ?? 'Stok Takip'}
     </h1>
   )

@@ -6,7 +6,7 @@ import { redirect } from 'next/navigation'
 import { Acilis } from '@/components/acilis'
 import { AlertBell } from '@/components/alert-bell'
 import { CommandPalette } from '@/components/command-palette'
-import { BottomNav, PageHeading, SidebarNav } from '@/components/panel-nav'
+import { BottomNav, PageHeading, QuickMovementLink, SidebarNav } from '@/components/panel-nav'
 import { GecisIcerik, GecisSaglayici } from '@/components/sayfa-gecisi'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { endSession } from '@/server/session'
@@ -121,32 +121,32 @@ export async function Shell({
 
         {/* ── KENAR RAYI (≥1024px) — v2 ──────────────────────────── */}
         {/*
-          Videodaki koyu hap: 72 px, ekran yüksekliğinde, yapışkan.
+          Videodaki koyu ray, etiketli hâli (PRD-34): 192 px, sabit, ekran
+          yüksekliğinde, yapışkan.
           `sticky ... h-[calc(100vh-2rem)]`: ray BELGE değil EKRAN
           yüksekliğinde; 1.248 satırlık stok tablosunda "Çıkış yap" sayfanın
           dibinde kalmasın.
 
-          `overflow` BİLEREK YOK: ipucu balonları rayın dışına taşıyor ve
-          `overflow-y-auto` yatayı da kırpardı, balonlar görünmezdi. Kısa
-          ekranda yer, ikonların küçülmesiyle açılıyor (panel-nav.tsx,
-          `max-height:820px`).
+          Köşe `rounded-[28px]`, `rounded-full` DEĞİL: 192 px genişlikte tam
+          yuvarlak köşe 96 px yarıçapla keserdi, en üst ve en alt satır
+          eğrinin dışına taşardı. 28 px hap görünümünü koruyor (E1).
 
-          `lg:z-40` ŞART: `sticky` ray kendi katmanını kuruyor, içindeki
-          balonun `z-50`'si o katmanın dışına çıkamıyor. Sıfır katmanda
-          kalsaydı DOM'da sonra gelen cam kartlar (`backdrop-filter` de katman
-          kuruyor) balonun üstüne boyanır, balon kartın altında okunmazdı.
-          40: üst şeridin (z-30) üstünde, çünkü logonun balonu şeridin hizasına
-          düşüyor; Ctrl+K paleti ve `document.body`'ye taşınan pencerelerin
-          (z-50) altında. Cam kartın İÇİNDE açılan, body'ye taşınmamış bir
-          pencere ise rayın altında kalır: yeni pencereyi `createPortal` ile
-          body'ye aç (stock-quick.tsx gibi).
+          `overflow` BİLEREK YOK: aktif çentik rayın sağ kenarından dışarı
+          taşıyor ve `overflow-y-auto` yatayı da kırpardı. Kısa ekranda yer,
+          satırların alçalmasıyla açılıyor (panel-nav.tsx, `max-height:820px`).
+
+          `lg:z-40`: üst şeridin (z-30) üstünde, Ctrl+K paleti ve
+          `document.body`'ye taşınan pencerelerin (z-50) altında. Cam kartın
+          İÇİNDE açılan, body'ye taşınmamış bir pencere rayın altında kalır:
+          yeni pencereyi `createPortal` ile body'ye aç (stock-quick.tsx gibi).
         */}
-        <aside className="hidden w-[72px] shrink-0 flex-col items-center gap-4 rounded-full bg-rail py-4 shadow-[0_18px_40px_-12px_rgb(43_29_20/0.45)] lg:sticky lg:top-4 lg:z-40 lg:flex lg:h-[calc(100vh-2rem)]">
+        <aside className="hidden w-48 shrink-0 flex-col gap-4 rounded-[28px] bg-rail px-3 py-4 shadow-[0_18px_40px_-12px_rgb(43_29_20/0.45)] lg:sticky lg:top-4 lg:z-40 lg:flex lg:h-[calc(100vh-2rem)]">
           <Link
             href="/panel"
             data-ray-logo
-            className="group relative grid size-11 shrink-0 place-items-center rounded-2xl bg-rail-active text-rail-active-ink"
+            className="flex shrink-0 items-center gap-2.5 rounded-2xl px-0.5 font-display text-[15px] font-semibold text-band-ink"
           >
+            <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-rail-active text-rail-active-ink">
             <svg aria-hidden="true"
               width="21"
               height="21"
@@ -161,7 +161,8 @@ export async function Shell({
               <path d="M3.3 7 12 12l8.7-5" />
               <path d="M12 22V12" />
             </svg>
-            <span className="ray-ipucu pointer-events-none absolute left-full z-50 ml-4 rounded-full bg-rail px-3 py-1.5 font-display text-[13px] font-semibold whitespace-nowrap text-band-ink shadow-lg">
+            </span>
+            <span>
               Stok<span className="text-band-accent">Takip</span>
             </span>
           </Link>
@@ -173,9 +174,10 @@ export async function Shell({
             taşımıyor; rolün baş harflerini avatar yapmak sahte bir
             kişiselleştirme olurdu ("YÖ"), o yüzden jenerik ikon ve rol adı.
           */}
-          <div className="mt-auto flex flex-col items-center gap-1">
-            <span className="group relative grid size-11 place-items-center rounded-full text-rail-ink">
+          <div className="mt-auto flex flex-col gap-0.5 border-t border-rail-ink/25 pt-3">
+            <span className="flex h-10 min-w-0 items-center gap-3 px-3.5 text-[13px] font-medium text-rail-ink">
               <svg aria-hidden="true"
+                className="shrink-0"
                 width="19"
                 height="19"
                 viewBox="0 0 24 24"
@@ -188,16 +190,15 @@ export async function Shell({
                 <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
                 <circle cx="12" cy="7" r="4" />
               </svg>
-              <span className="ray-ipucu pointer-events-none absolute left-full z-50 ml-4 rounded-full bg-rail px-3 py-1.5 text-[13px] font-medium whitespace-nowrap text-band-ink shadow-lg">
-                {roleText}
-              </span>
+              <span className="truncate">{roleText}</span>
             </span>
             <form action={logout}>
               <button
                 type="submit"
-                className="group relative grid size-11 place-items-center rounded-full text-rail-ink hover:bg-white/10"
+                className="flex h-10 w-full items-center gap-3 rounded-full px-3.5 text-[13.5px] font-medium text-rail-ink hover:bg-white/10"
               >
                 <svg aria-hidden="true"
+                  className="shrink-0"
                   width="19"
                   height="19"
                   viewBox="0 0 24 24"
@@ -212,9 +213,7 @@ export async function Shell({
                   <path d="M21 12H9" />
                 </svg>
                 {/* Düğmenin adı bu metin: "Çıkış yap" (testler ve ekran okuyucu). */}
-                <span className="ray-ipucu pointer-events-none absolute left-full z-50 ml-4 rounded-full bg-rail px-3 py-1.5 text-[13px] font-medium whitespace-nowrap text-band-ink shadow-lg">
-                  Çıkış yap
-                </span>
+                Çıkış yap
               </button>
             </form>
           </div>
@@ -293,7 +292,8 @@ export async function Shell({
               </kbd>
             </form>
 
-            <div className="ml-auto flex items-center gap-2 lg:ml-0">
+            <div className="ml-auto flex shrink-0 items-center gap-2 lg:ml-0">
+              <QuickMovementLink />
               <AlertBell summary={alerts} />
               <ThemeToggle theme={theme} action={cycleTheme} />
             </div>

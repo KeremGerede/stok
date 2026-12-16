@@ -315,8 +315,10 @@ değişmedi.**
   yerel, veritabanı `stok_test_yetkili_kabul`. İzole test veritabanları silinmedi (T151).
 - Kapandı (2026-12-16, kullanıcı kararı): push ve CI #210 tamam. Migration 0024 yerel demoda ve
   canlıda yok. Açık güvenlik işleri değişmedi: T284, T134, T216.
-**Aktif iş (2026-12-16):** `feature/tasarim-v2` dalının analizi (yeni tasarım entegrasyonu;
-dal `origin`'de `68f7245`, içeriği henüz incelenmedi). Başlanmadı.
+**Aktif iş (2026-12-16):** tasarım v2 temel dalı (T299). `feature/tasarim-v2-temel` = orijinal
+v2 `68f7245` + development `53a54ec` birleştirmesi (M, `bf67be6`; yerel, push yok). Temiz izole
+veritabanında E2E 134/134. S2 gezinme (`PRD-34`) manuel kabul 2026-12-16, yerel commit, push yok; etkilenen E2E 35/35. S3
+gizli bölümler (`PRD-33`) başlamadı.
 
 **Excel iyileştirmeleri — kapandı (2026-12-16, kullanıcı kararı):** T278, T279, T280 ve aynı işte
 B1, B2, B4 (Mal Kabul ve Envanteri Güncelle). Kararlar `PRD-30`–`PRD-32`, `PRC-17`,

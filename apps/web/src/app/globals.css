@@ -454,27 +454,6 @@ body {
   opacity: 0;
 }
 
-/* Kenar rayı ipucu balonu (H12). Raydan dışarı doğru kayıp hafifçe
-   büyüyerek çıkıyor: balonun nereden geldiği (hangi ikon) hareketten
-   okunuyor. Gecikme yalnız GİRİŞTE; ray boyunca fareyle inerken her ikon
-   balonunu anında açsaydı yedi balon peş peşe yanıp sönerdi. */
-.ray-ipucu {
-  opacity: 0;
-  transform: translateX(-8px) scale(0.94);
-  transform-origin: left center;
-  transition:
-    opacity 120ms var(--egri-cikis),
-    transform 120ms var(--egri-cikis);
-}
-.group:hover > .ray-ipucu,
-.group:focus-visible > .ray-ipucu {
-  opacity: 1;
-  transform: none;
-  transition:
-    opacity 180ms var(--egri-cikis) 90ms,
-    transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1) 90ms;
-}
-
 /* Ray bağlantısı: üzerine gelince ortadan büyüyen hale, basınca çökme.
    Zemin rengini anında değiştirmek yerine daire büyüyor: videodaki
    ikonlar "dokunulabilir düğme" gibi tepki veriyor. */
@@ -585,10 +564,7 @@ body {
   .kart-yukari:hover,
   .ray-baglanti,
   .ray-baglanti:active,
-  .ray-hale,
-  .ray-ipucu,
-  .group:hover > .ray-ipucu,
-  .group:focus-visible > .ray-ipucu {
+  .ray-hale {
     transition: none;
     transform: none;
   }

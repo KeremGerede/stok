@@ -7,7 +7,7 @@ Gerçek iş listesi. **Güncel durum burada değil** (→ `CURRENT_STATE.md`),
 **Kurallar**
 
 - ID `T<n>`. Arşivdeki görevler numaralarını korur. Yeni görev en büyük
-  numaradan devam eder — **sıradaki boş numara: T299**. Numara yeniden
+  numaradan devam eder — **sıradaki boş numara: T303**. Numara yeniden
   kullanılmaz.
 - Biçim: `- [ ] **T<n> (P0–P3)** - <alan> - **Başlık**`. Altında kısa
   **Neden / Kanıt / Bağlı / Doğrula / Kaynak** satırları.
@@ -504,6 +504,24 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     T90'dan önce yapılmalı.
 
 ## P2
+
+- [ ] **T299 (P2)** - tasarım - **Tasarım v2 temel dalı iş paketi (S2–S9)**
+  - Neden: orijinal v2 görünümü (`68f7245`) development ile birleştirildi (M, `bf67be6`,
+    `feature/tasarim-v2-temel`, push yok); ilk yayın öncesi gezinme ve gizli bölümler kalıyor.
+  - Dilimler: S2 gezinme (`PRD-34`) — manuel kabul 2026-12-16, yerel commit, push yok; S3 gizli bölümler
+    (`PRD-33`: Raporlar, Tedarikçiler, Raf/Konum, ürün detayındaki Tedarikçi fiyatları kartı ve
+    tedarikçi kısayolları; veri ve altyapı korunur); S4–S9 ayrı planla.
+  - Doğrula: her dilimde etkilenen E2E; birleştirme öncesi tam E2E izole veritabanında.
+  - Kaynak: tasarım v2 temel planı ve kullanıcı onayları, 2026-12-16.
+
+- [ ] **T300 (P2)** - web - **`/stok` 375 px'te yatay taşıyor**
+  - Neden: dar telefonda sayfa yana kayıyor; alt çubuk ve üst şerit sabit kalırken içerik kayınca
+    kullanıcı tablonun sağ sütunlarını ve sayfa kenarını karıştırıyor.
+  - Kanıt: `feature/tasarim-v2-temel` 2026-12-16, 375 px `/stok`'ta `scrollWidth` 461; aynı ölçüm
+    development tabanında da görüldü (v2'ye özgü değil). `e2e/gezinme.spec.ts` taşma ölçümüne
+    `/stok` bu yüzden alınmadı.
+  - Doğrula: 320 ve 375 px'te `/stok` `scrollWidth ≤ genişlik`; tablo kendi kutusunda kayıyor.
+  - Kaynak: S2 planı (K5), 2026-12-16.
 
 - [ ] **T297 (P2)** - core - **Log sızıntısı testi süre 25 ms çıkınca sebepsiz kırmızı yanıyor**
   - Numara: tasarım dalında önce T283, sonra T286'ydı; `development` iki numarayı da paralelde
@@ -2008,6 +2026,17 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
 
 ## P3
 
+- [ ] **T301 (P3)** - tasarım - **320 px'te üst şeritteki sayfa başlığı kırpılıyor**
+  - Neden: S2 (`PRD-34`) dar ekran üst şeridine Giriş / Çıkış düğmesini koydu; 320 px'te başlık
+    "Ka…" gibi kırpılıyor (`truncate`). Kullanıcı hangi sayfada olduğunu alt çubuktan ya da
+    içerikten anlıyor, ama başlık okunmuyor. 375 px'te sorun daha az.
+  - Kanıt: `feature/tasarim-v2-temel` 2026-12-16, 320×640 `/kategoriler` ekran görüntüsü; kabuk
+    taşmıyor (`scrollWidth` 320).
+  - Sınır: S2 görünümü kullanıcıca onaylandı (2026-12-16); düzeltme görünümü değiştirir, ayrı
+    onayla yapılır.
+  - Doğrula: 320 px'te en uzun başlık ("Kullanıcılar", "Kategoriler") okunur ve kabuk taşmaz.
+  - Kaynak: S2 manuel kabulü, 2026-12-16.
+
 - [ ] **T291 (P3)** - web - **Rapor ekranı yetkili çalışanı açamadığı Sistem Sağlığı'na yönlendiriyor**
   - Neden: `/raporlar` sayfasının alt notu büyük raporların kuyruk durumu için "Sistem Sağlığı"
     bağlantısını veriyor. Yetkili çalışan artık rapor kuyruğa alabiliyor (`export:excel`), ama
@@ -2775,6 +2804,14 @@ yaklaşımı onaylı; teknik plan ve BUILD onayı yok.
   - Kaynak: T211 BUILD, 2026-12-06.
 
 ## Product / Future
+
+- [ ] **T302 (P3)** - tasarım - **Geçmiş (`/hareketler`) sayfası için açılış animasyonu değerlendirmesi**
+  - Neden: kullanıcı S2 kabulünde Geçmiş sayfasının açılış animasyonunu gelecekte
+    değerlendirilecek bir geliştirme olarak istedi. Bugün sayfa öteki sayfalarla aynı genel
+    giriş animasyonunu (`template.tsx`, `sayfa-giris`) kullanıyor.
+  - Kapsam: henüz tanımlı değil; hareket azaltma tercihi (`prefers-reduced-motion`) ve uzun
+    tablonun ilk çizim süresi korunmalı.
+  - Kaynak: S2 manuel kabulü, 2026-12-16.
 
 **Mobil (Faz 5)** — kullanıcı kararıyla en sona bırakıldı (`PRD-03`). Ayrıntı arşivde.
 

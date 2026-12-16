@@ -18,7 +18,9 @@ import { type Page, expect, test } from '@playwright/test'
 const YONETICI = { email: 'admin@yilmaz.example', parola: 'admin123' }
 const CALISAN = { email: 'ahmet@yilmazkirtasiye.example', parola: 'calisan123' }
 
-const OPERASYON_YONETICI = ['Kategoriler', 'Hareketler', 'Tedarikçiler', 'Depolar']
+// Giriş / Çıkış alt çubuktan çıkıp Menü'nün başına geldi, Hareketler alt
+// çubuğa "Geçmiş" olarak geçti (PRD-34).
+const OPERASYON_YONETICI = ['Giriş / Çıkış', 'Kategoriler', 'Tedarikçiler', 'Depolar']
 const YONETIM_YONETICI = ['Raporlar', 'Kullanıcılar', 'Ayarlar', 'Sağlık']
 
 async function girisYap(page: Page, hesap: { email: string; parola: string }) {
@@ -46,14 +48,14 @@ async function bolumler(page: Page, baslik: string): Promise<string[]> {
 test.describe('dar ekran menüsü', () => {
   test.use({ viewport: { width: 375, height: 812 } })
 
-  test('alt çubuk: Panel, Giriş/Çıkış, Barkod, Stok, Menü — Hareketler menüde', async ({ page }) => {
+  test('alt çubuk: Panel, Stok, Barkod, Geçmiş, Menü — Giriş / Çıkış menüde', async ({ page }) => {
     await girisYap(page, YONETICI)
     const altCubuk = page.locator('nav[aria-label="Ana gezinme"]:visible')
     await expect(altCubuk.locator('a, button')).toHaveText([
       'Panel',
-      'Giriş/Çıkış',
-      'Barkod',
       'Stok',
+      'Barkod',
+      'Geçmiş',
       'Menü',
     ])
   })
@@ -81,7 +83,7 @@ test.describe('dar ekran menüsü', () => {
     await expect(panel(page)).toContainText('Ahmet Şahin')
     await expect(panel(page)).toContainText('Yılmaz Kırtasiye Deposu')
     await expect(panel(page)).toContainText('Çalışan')
-    expect(await bolumler(page, 'Stok ve operasyon')).toEqual(['Kategoriler', 'Hareketler'])
+    expect(await bolumler(page, 'Stok ve operasyon')).toEqual(['Giriş / Çıkış', 'Kategoriler'])
     expect(await bolumler(page, 'Yönetim')).toEqual(['Ayarlar'])
 
     // Menüden gizlemek yetki değil (tehdit S6): sayfa kendi kontrolünü yapıyor.
@@ -93,7 +95,7 @@ test.describe('dar ekran menüsü', () => {
     await girisYap(page, YONETICI)
     const hedefler: [string, RegExp][] = [
       ['Kategoriler', /\/kategoriler$/],
-      ['Hareketler', /\/hareketler$/],
+      ['Giriş / Çıkış', /\/hareket$/],
       ['Tedarikçiler', /\/tedarikciler$/],
       ['Depolar', /\/depolar$/],
       ['Raporlar', /\/raporlar$/],

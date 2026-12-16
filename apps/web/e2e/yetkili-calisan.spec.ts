@@ -134,8 +134,8 @@ test.describe.serial('yetkili çalışan', () => {
     await expect(panel).toContainText('Yetkili çalışan')
     const bolum = (baslik: string) => panel.locator('section', { has: calisan.getByRole('heading', { name: baslik }) })
     await expect(bolum('Stok ve operasyon').getByRole('link')).toHaveText([
+      'Giriş / Çıkış',
       'Kategoriler',
-      'Hareketler',
       'Tedarikçiler',
       'Depolar',
     ])

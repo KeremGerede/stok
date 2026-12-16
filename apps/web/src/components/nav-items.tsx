@@ -32,11 +32,16 @@ export interface NavItem {
    * aynı; ikisi ayrışırsa menü ya 404'e ya da sessiz yönlendirmeye götürür.
    */
   permission: Permission | null
-  /** Alt gezinme çubuğundaki dört bağlantı sekmesinden biri mi. */
-  primary: boolean
   /**
-   * Dar ekran Menü panelindeki bölümü. Yalnız `primary` OLMAYAN maddeler
-   * panele düşüyor. Grup burada, maddenin yanında: panelde ayrı bir liste
+   * Alt gezinme çubuğundaki yeri (soldan 1–4; beşincisi her zaman Menü).
+   * Sıra DİZİDEN değil buradan: masaüstü rayı Giriş/Çıkış'ı ikinci sırada
+   * tutarken alt çubuk Panel, Stok, Barkod, Geçmiş diziliyor (PRD-34). İki
+   * ayrı liste tutulsaydı biri güncellenip öteki unutulurdu (INV-9).
+   */
+  bottomSlot?: 1 | 2 | 3 | 4
+  /**
+   * Dar ekran Menü panelindeki bölümü. Yalnız alt çubukta yeri OLMAYAN
+   * maddeler panele düşüyor. Grup burada, maddenin yanında: panelde ayrı bir liste
    * tutulsaydı yeni bir ekran kenar çubuğuna eklenip panelde unutulurdu.
    */
   group?: 'operasyon' | 'yonetim'
@@ -88,7 +93,7 @@ export const NAV: NavItem[] = [
     href: '/panel',
     label: 'Panel',
     permission: null,
-    primary: true,
+    bottomSlot: 1,
     icon: (
       <Icon>
         <rect x="3" y="3" width="7" height="9" rx="1" />
@@ -99,12 +104,15 @@ export const NAV: NavItem[] = [
     ),
   },
   {
-    // Depoda en sık yapılan iş bu, o yüzden İKİNCİ sırada ve alt çubukta.
+    // Depoda en sık yapılan iş bu, o yüzden rayda İKİNCİ sırada. Dar ekranda
+    // alt çubukta DEĞİL (PRD-34): üst şeritte her sayfada kendi düğmesi var
+    // (shell.tsx) ve Menü panelinde ilk madde. Alt çubuğun beş yeri Panel,
+    // Stok, Barkod, Geçmiş ve Menü'ye ayrıldı.
     href: '/hareket',
     label: 'Giriş / Çıkış',
     shortLabel: 'Giriş/Çıkış',
     permission: null,
-    primary: true,
+    group: 'operasyon',
     icon: (
       <Icon>
         <path d="M12 5v14" />
@@ -120,7 +128,7 @@ export const NAV: NavItem[] = [
     label: 'Barkod Oku',
     shortLabel: 'Barkod',
     permission: null,
-    primary: true,
+    bottomSlot: 3,
     icon: (
       <Icon>
         <path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2" />
@@ -132,7 +140,7 @@ export const NAV: NavItem[] = [
     href: '/stok',
     label: 'Stok',
     permission: null,
-    primary: true,
+    bottomSlot: 2,
     // Ürün ekle / düzenle / toplu aktar ekranlarına buradan giriliyor.
     alsoMatches: ['/urunler'],
     icon: (
@@ -145,7 +153,6 @@ export const NAV: NavItem[] = [
     href: '/kategoriler',
     label: 'Kategoriler',
     permission: null,
-    primary: false,
     group: 'operasyon',
     icon: (
       <Icon>
@@ -157,11 +164,12 @@ export const NAV: NavItem[] = [
   {
     href: '/hareketler',
     label: 'Hareketler',
+    // Alt çubukta "Geçmiş": depoda "ne girdi, ne çıktı" sorusu günde birçok
+    // kez soruluyor (PRD-34). Ürün sayfasındaki "Geçmiş" sekmesiyle aynı
+    // kelime, ikisi de hareket geçmişi.
+    shortLabel: 'Geçmiş',
     permission: null,
-    // Alt çubuktaki yerini Menü'ye bıraktı: geçmişe bakmak, okutup hareket
-    // yazmaktan seyrek. Menünün ilk grubunda, bir dokunuş uzakta.
-    primary: false,
-    group: 'operasyon',
+    bottomSlot: 4,
     icon: (
       <Icon>
         <circle cx="12" cy="12" r="9" />
@@ -176,7 +184,6 @@ export const NAV: NavItem[] = [
     href: '/tedarikciler',
     label: 'Tedarikçiler',
     permission: 'supplier:read',
-    primary: false,
     group: 'operasyon',
     icon: (
       <Icon>
@@ -193,7 +200,6 @@ export const NAV: NavItem[] = [
     href: '/depolar',
     label: 'Depolar',
     permission: 'depot:manage',
-    primary: false,
     group: 'operasyon',
     icon: (
       <Icon>
@@ -209,7 +215,6 @@ export const NAV: NavItem[] = [
     href: '/raporlar',
     label: 'Raporlar',
     permission: 'export:excel',
-    primary: false,
     group: 'yonetim',
     icon: (
       <Icon>
@@ -223,7 +228,6 @@ export const NAV: NavItem[] = [
     href: '/kullanicilar',
     label: 'Kullanıcılar',
     permission: 'user:manage',
-    primary: false,
     group: 'yonetim',
     icon: (
       <Icon>
@@ -239,7 +243,6 @@ export const NAV: NavItem[] = [
     href: '/ayarlar',
     label: 'Ayarlar',
     permission: null,
-    primary: false,
     group: 'yonetim',
     icon: (
       <Icon>
@@ -253,7 +256,6 @@ export const NAV: NavItem[] = [
     label: 'Sağlık',
     // Sağlık sayfası ve arka plan işleri `user:manage`'e bağlı (U6: kapalı).
     permission: 'user:manage',
-    primary: false,
     group: 'yonetim',
     icon: (
       <Icon>
