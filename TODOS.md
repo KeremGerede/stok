@@ -555,6 +555,16 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     `dashboard-layout.test.ts` 10/10 (dogrula: kullanıcı filtresi kaldırılınca 4 kırmızı). Core
     tam paket 1246/1251: kırmızılar bu işten değil (T122 cron ×2, T207 invariant, T34 cron yük
     altında zaman aşımı; tek başına yeşil). Commit alındı. Sıradaki S8b (çizim), ayrı onayla.
+  - S8b (panel düzene göre çiziliyor, `DAT-40`): yalnız `panel/page.tsx`. Bant sabit; gizli kart
+    çizilmiyor; özet ızgarası görünen kart sayısına göre (`KPI_GRID`, 5 kartta bugünkü dizge);
+    sütun boşalınca kalan sütun tam genişlikte; geniş kartlar iki sütunun altında tam genişlikte
+    (K-S8b-1); `--i` yalnız görünen kartlardan. Varsayılan düzende panel yapısı (sınıf, `--i`,
+    bölüm, bağlantı) yönetici, çalışan ve yetkili çalışanda BUILD öncesiyle birebir. Testler:
+    `s8-panel-duzeni.spec.ts` 5/5 (dogrula: beşli ızgara 4 kartta 275 px delik, kırmızı),
+    `panel-yetki`, `yetkili-calisan`, `t244`, `demo-yolu`, `mobil-menu` ile 30/30. Bilinen:
+    geniş "Son hareketler"de grafiğin altında boş alan (ray uzun); kullanıcı kararıyla şimdilik
+    dokunulmadı. Manuel kabul 2026-12-17 (üç örnek düzen, `s8b-kabul-*` test hesapları), commit
+    alındı. Açılış ve kart animasyonları korunacak (kullanıcı notu). Sıradaki S8c (düzenleme modu).
   - Doğrula: her dilimde etkilenen E2E; birleştirme öncesi tam E2E izole veritabanında.
   - S9 doğrulama kapsamı:
     - Bilinen test sınırları korunur, kapı dışına alınmaz: T122 (00:00–03:00 arası yerel saatle
