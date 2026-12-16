@@ -547,8 +547,22 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     `s7-kullanici-yonetimi.spec.ts` 5/5, `yetkili-calisan`, `t38` yeşil (`mobil-menu` ilk turda).
     Bulgular: T305 (rol yükseltme onayı, gelecek), T306 (JS'siz panel görünmüyor, S7 öncesi).
     Manuel kabul 2026-12-17, commit alındı. S8 ayrı planla ve onayla.
+  - S8a (panel düzeni veri katmanı, `DAT-40`): kart listesi ve şema (`shared/dashboard.ts`),
+    core okuma/kaydetme/varsayılana dön (`core/dashboard-layout.ts`), migration 0025
+    (`users.dashboard_layout` + CHECK). Migration yalnız `stok_test_core`, `stok_test_db`,
+    `stok_test_v2_temel`'e uygulandı (kullanıcı onayı 2026-12-17); `stok_test_v2_temel`'de 29
+    kullanıcı satırı öncesi/sonrası birebir. Testler: shared 120/120, db 327/327,
+    `dashboard-layout.test.ts` 10/10 (dogrula: kullanıcı filtresi kaldırılınca 4 kırmızı). Core
+    tam paket 1246/1251: kırmızılar bu işten değil (T122 cron ×2, T207 invariant, T34 cron yük
+    altında zaman aşımı; tek başına yeşil). Commit alındı. Sıradaki S8b (çizim), ayrı onayla.
   - Doğrula: her dilimde etkilenen E2E; birleştirme öncesi tam E2E izole veritabanında.
   - S9 doğrulama kapsamı:
+    - Bilinen test sınırları korunur, kapı dışına alınmaz: T122 (00:00–03:00 arası yerel saatle
+      cron kırmızısı; `TZ=UTC` ile yeşil), T207 (`invariant.test.ts` bu makinede 30 sn sınırı;
+      120 sn ile yeşil), T34 cron testi tam paket yükünde zaman aşımı (S8a koşusu, tek başına
+      yeşil). Final core koşusu 03:00 sonrası ve kırmızılar adıyla raporlanır.
+    - S8: migration 0025'in temiz kurulumda ve yerinde uygulanması; yedek ve geri yüklemenin
+      sütunu taşıdığı (S8a'da yalnız kod incelemesi).
     - Panel E2E toplu tekrarı (13 dosya): demo-yolu, t219, t244, t257, t127, t223, t232, t233,
       t263, prd26, t171, t109-tema, t258.
     - Taşma taraması: diğer ekranlardaki 11 `sr-only` kullanımı aynı kaçışı yapabilir (T300/T303
