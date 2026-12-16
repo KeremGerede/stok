@@ -575,7 +575,7 @@ const tenantDepotId = (list: { id: string; name: string }[], name: string) => li
 
 describe('dosya aktarımında arşivli depo', () => {
   const csv = (lines: string[]) => new Uint8Array(Buffer.from(lines.join('\n'), 'utf8'))
-  const INVENTORY_HEADER = 'Malzeme Kodu;Malzeme Açıklaması;Ambar;Envanter Miktarı;Birim'
+  const INVENTORY_HEADER = 'Malzeme Kodu;Malzeme Adı;Ambar;Envanter Miktarı;Birim'
   const RECEIPT_HEADER = 'Stok Kodu;Ürün Adı;Birim;Gelen Miktar;Ambar'
 
   async function inventoryPreview(boss: Actor, lines: string[]) {

@@ -1,6 +1,6 @@
 import { type Unit, UNITS, formatQty, reasonLabel } from '@stok/shared'
 import type { MovementReason } from '@stok/shared'
-import { type StockPage, dashboardSummary, listMovements, listStock } from '@stok/core'
+import { type StockPage, actorCan, dashboardSummary, listMovements, listStock } from '@stok/core'
 import { appDb } from '@stok/db'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
@@ -213,7 +213,11 @@ export default async function DashboardPage() {
     listStock(actor, { onlyOutOfStock: true, limit: 5 }, { db }),
   ])
 
-  const isAdmin = actor.role === 'ADMIN'
+  // Rol değil yetki (C mimarisi, Dilim B). Sağlık kapısı `user:manage`'e bağlı
+  // (U6: yetkili çalışana kapalı). Sayıların kapsamı `dashboardSummary`'de
+  // `movement:read:all`'dan daralıyor; etiket aynı yetkiden okunmalı.
+  const seesHealth = actorCan(actor, 'user:manage')
+  const seesAllMovements = actorCan(actor, 'movement:read:all')
   const totals = stockTotalParts(summary.stockTotals)
 
   // Başlığın tek kelimelik cevabı. Uyarı şeridiyle AYNI iki koşuldan
@@ -256,7 +260,7 @@ export default async function DashboardPage() {
               />
             </h2>
             <p className="mt-1.5 text-[14px] text-band-ink-2">
-              {isAdmin ? 'Bugün' : 'Bugün sizin'} {numFmt.format(summary.today.inCount)} giriş,{' '}
+              {seesAllMovements ? 'Bugün' : 'Bugün sizin'} {numFmt.format(summary.today.inCount)} giriş,{' '}
               {numFmt.format(summary.today.outCount)} çıkış hareketi
             </p>
           </div>
@@ -305,7 +309,7 @@ export default async function DashboardPage() {
             >
               {summary.failedJobCount} arka plan işi başarısız oldu
             </UyariHap>
-          ) : isAdmin ? (
+          ) : seesHealth ? (
             // Sağlık AYRINTISI kendi sayfasında (invariant taraması pahalı);
             // panelde sadece kapı duruyor.
             <UyariHap
@@ -385,7 +389,7 @@ export default async function DashboardPage() {
             bakıyor sanır ve yanlış rakamla konuşur. */}
         <KpiCard
           i={4}
-          label={isAdmin ? 'Bugün giriş' : 'Bugün girişleriniz'}
+          label={seesAllMovements ? 'Bugün giriş' : 'Bugün girişleriniz'}
           value={numFmt.format(summary.today.inCount)}
           sayi={{ to: summary.today.inCount }}
           unit="hareket"

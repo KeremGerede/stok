@@ -116,6 +116,14 @@ export const users = pgTable(
      * ömrü kadar (15 dk) gecikmeli etki eder. Bilinçli takas.
      */
     tokenVersion: integer('token_version').notNull().default(0),
+    /**
+     * Yetkili çalışan (ADR-011 taslağı, C mimarisi). Üçüncü bir rol değil:
+     * rol STAFF kalır, ek yetkiler sabit bir gruptan gelir
+     * (`AUTHORIZED_STAFF_PERMISSIONS`). Belirtece yazılmaz; her istekte
+     * buradan okunur, yoksa kaldırılan yetki 15 dk daha geçerli kalırdı.
+     * Varsayılan false: migration mevcut kimseye yetki açmaz.
+     */
+    authorizedStaff: boolean('authorized_staff').notNull().default(false),
     createdAt: createdAt(),
   },
   (t) => [
@@ -126,6 +134,9 @@ export const users = pgTable(
     uniqueIndex('users_tenant_id_uq').on(t.tenantId, t.id),
     index('users_tenant_idx').on(t.tenantId),
     check('users_role_ck', sql.raw(rolesCheckConstraint('role'))),
+    // Bayrak yalnız çalışanda anlamlı. Yöneticide true kalsaydı yönetici
+    // çalışana düşürüldüğünde yetkili çalışan olarak kalırdı; kimse bunu seçmemişti.
+    check('users_authorized_staff_ck', sql`${t.role} = 'STAFF' OR ${t.authorizedStaff} = false`),
   ],
 )
 

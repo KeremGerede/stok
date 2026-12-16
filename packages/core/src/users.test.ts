@@ -61,7 +61,7 @@ describe('listTenantUsers', () => {
     const rows = await listTenantUsers(boss, opts)
 
     for (const row of rows) {
-      expect(Object.keys(row).sort()).toEqual(['active', 'id', 'name', 'role'])
+      expect(Object.keys(row).sort()).toEqual(['active', 'authorizedStaff', 'id', 'name', 'role'])
     }
   })
 
@@ -338,6 +338,19 @@ describe('T75 - kendi profili ve parolası', () => {
     const staffProfile = await currentProfile(staff, opts)
     expect(bossProfile?.id).toBe(tenant.adminUserId)
     expect(staffProfile?.id).toBe(tenant.staffUserId)
+  })
+
+  it('profil yalnız oturum sahibinin İŞLETME adını taşıyor', async () => {
+    // Dar ekran menüsü bu adı gösteriyor. Join kiracıya değil kullanıcıya
+    // bağlansaydı ya da RLS dışında çalışsaydı başka işletmenin adı
+    // sızabilirdi; iki kiracının adı aynı testte karşılaştırılıyor.
+    const outsider: Actor = { tenantId: other.tenantId, userId: other.staffUserId, role: 'STAFF' }
+    expect((await currentProfile(staff, opts))?.tenantName).toBe('Test Tenant users-a')
+    expect((await currentProfile(outsider, opts))?.tenantName).toBe('Test Tenant users-b')
+
+    // Kiracısı ile kullanıcısı uyuşmayan sahte aktör hiçbir şey okuyamıyor.
+    const forged: Actor = { tenantId: other.tenantId, userId: tenant.staffUserId, role: 'STAFF' }
+    expect(await currentProfile(forged, opts)).toBeNull()
   })
 
   it('yanlış mevcut parola değişikliği REDDEDİYOR', async () => {

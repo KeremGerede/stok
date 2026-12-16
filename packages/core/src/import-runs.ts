@@ -28,6 +28,7 @@ import {
   type OpeningPlan,
   type PreviewRow,
   type PriceChange,
+  type NewDepotsPlan,
   type PriceUpdateOptions,
   RECEIPT_RETRY_HINT,
   type ReceiptRowData,
@@ -68,6 +69,7 @@ import {
   IMPORT_HEADER_TEXT_LIMIT,
   IMPORT_ROW_LIMIT,
   type ImportField,
+  PRODUCT_REQUIRED_FIELDS,
   type ParsedRow,
   type RawRow,
 } from './product-file'
@@ -279,8 +281,10 @@ const startSchema = z
     // PRD-26: kullanıcının bilerek Gelen Miktar seçtiği başlık; yalnız not için.
     receiptQtyHeader: z.string().trim().min(1).max(IMPORT_HEADER_TEXT_LIMIT).optional(),
   })
-  .refine((v) => v.columns.includes('sku') && v.columns.includes('name'), {
-    message: 'Stok Kodu ve Ürün Adı sütunları gerekli',
+  // Core'un zorunlu alan listesiyle aynı kaynak (T278): iki liste ayrı yazılsaydı
+  // ekran devam ettirir, sunucu kaydı açmazdı.
+  .refine((v) => PRODUCT_REQUIRED_FIELDS.every((f) => v.columns.includes(f)), {
+    message: 'Stok Kodu sütunu gerekli',
     path: ['columns'],
   })
 
@@ -418,6 +422,11 @@ export interface ImportRunPreview {
     noDepotRows: number
     depots: { name: string; isNew: boolean }[]
   } | null
+  /**
+   * Dosyanın yeni depoları (B4); yeni depo yoksa `null`. Onay yoksa bu depoları
+   * yazan satırlar hatalı (atlanacak); onay önizleme seçeneği, onayda kimlikle.
+   */
+  newDepots: NewDepotsPlan | null
   /** Aynı Gelen Miktar içeriğiyle daha önce başlamış mal kabulü: onayda açık onay gerekir. */
   repeatOf: { fileName: string; startedAt: Date } | null
   notices: string[]
@@ -463,8 +472,25 @@ const previewInputSchema = z
   .object({
     updatePurchasePrices: z.boolean().default(false),
     updateSalePrices: z.boolean().default(false),
+    /** Dosyanın yeni depoları açılsın mı (B4); varsayılan kapalı, satırları atlanıyor. */
+    createNewDepots: z.boolean().default(false),
   })
   .strict()
+
+/** Önizlemenin seçenekleri: fiyatlar (T224) ve yeni depo onayı (B4). */
+export interface PreviewOptions extends PriceUpdateOptions {
+  createNewDepots: boolean
+}
+
+/**
+ * Önizleme girdisini fiyat seçeneklerinden ve depo onayından ayırır: fiyat
+ * seçenekleri kayda yazılıyor ve `priceOptions` olarak dönüyor; depo onayı
+ * satır kararlarında (onaysız satır hatalı) ve onayda kimlikle yeniden isteniyor.
+ */
+function parsePreviewOptions(raw: unknown): { prices: PriceUpdateOptions; createNewDepots: boolean } {
+  const { createNewDepots, ...prices } = parseOrThrow(previewInputSchema, raw)
+  return { prices, createNewDepots }
+}
 
 /**
  * Fiyat seçeneklerinin önizleme notları (T224 D4). Bugünkü ekran `notices`'i
@@ -535,7 +561,7 @@ export async function finalizeImportPreview(
 ): Promise<ImportRunPreview> {
   requireImport(actor)
   const runId = runIdOf(runIdRaw)
-  const prices: PriceUpdateOptions = parseOrThrow(previewInputSchema, raw)
+  const { prices, createNewDepots } = parsePreviewOptions(raw)
   const db = options.db
   // Önizlemenin kimliği: onay buna bağlanıyor. Seçenek değişince önizleme
   // yeniden hesaplanıyor ve kimlik de değişiyor; eski onay geçersiz kalıyor.
@@ -566,7 +592,7 @@ export async function finalizeImportPreview(
   const preview = await previewImport(
     actor,
     { rows: rows as unknown as RawRow[], columns: run.columns as ImportField[], ignoredQtyColumns: [] },
-    { db, priceUpdates: prices },
+    { db, priceUpdates: prices, createNewDepots },
   )
   const receiptColumn = (run.columns as string[]).includes('receiptQty')
   const contentHash = receiptColumn ? receiptContentHash(rows as unknown as RawRow[]) : null
@@ -655,6 +681,7 @@ export async function finalizeImportPreview(
             depots: preview.receiptDepots,
           }
         : null,
+    newDepots: preview.newDepots ?? null,
     repeatOf,
     notices: [...run.notices, ...legacyNotices, ...priceNotices(columns, prices, priceChanges, unappliedPriceChanges)],
     roundedPriceCells: rounded.reduce((n, r) => n + r.roundedPrices!.length, 0),
@@ -775,7 +802,7 @@ export async function beginImportRun(
         })
       }
       const pricesOn = checkPriceConfirmation(runId, run, input)
-      await beginReceipt(tx, actor.tenantId, runId, run.contentHash, input)
+      await beginReceipt(tx, actor.tenantId, runId, run.contentHash, input, depotsConfirmed(run, input))
       await tx
         .update(importRuns)
         .set({ status: 'RUNNING', startedAt: sql`now()`, ...(pricesOn ? { pricesConfirmedAt: sql`now()` } : {}) })
@@ -789,6 +816,26 @@ export async function beginImportRun(
   return progress
 }
 
+/** Yeni depo onayının onay girdisi (B4); Mal Kabul ve Envanteri Güncelle ortak. */
+const depotConfirmationShape = {
+  createNewDepots: z.boolean().default(false),
+  /** Önizlemenin `previewToken`'ı; yalnız açılacak yeni depo varsa gerekli. */
+  depotConfirmation: z.string().uuid().optional(),
+}
+
+/**
+ * Yeni depo onayı bu önizlemeye mi ait (B4). Onay önizlemenin kimliğiyle
+ * birlikte: başka bir sekmede onaylanmış önizleme, kutusu kapalı görünen
+ * ekrandaki onayla depo açtırmasın. Açılacak depo yoksa sonuç önemsiz
+ * (`resolveRunDepots` yalnız açılacak depo varsa bakıyor).
+ */
+function depotsConfirmed(
+  run: { previewToken: string | null },
+  input: { createNewDepots: boolean; depotConfirmation?: string | undefined },
+): boolean {
+  return input.createNewDepots && run.previewToken !== null && input.depotConfirmation === run.previewToken
+}
+
 const beginInputSchema = z
   .object({
     updatePurchasePrices: z.boolean().default(false),
@@ -797,6 +844,7 @@ const beginInputSchema = z
     priceConfirmation: z.string().uuid().optional(),
     /** Aynı Gelen Miktar içeriği daha önce uygulandıysa açık onay (PRD-26). */
     confirmRepeat: z.boolean().default(false),
+    ...depotConfirmationShape,
   })
   .strict()
 
@@ -845,6 +893,7 @@ async function beginReceipt(
   runId: string,
   contentHash: string | null,
   input: z.infer<typeof beginInputSchema>,
+  allowNewDepots: boolean,
 ): Promise<void> {
   const [receipt] = await tx
     .select({ rowNumber: importRunRows.rowNumber })
@@ -870,7 +919,7 @@ async function beginReceipt(
     }
   }
 
-  await resolveRunDepots(tx, tenantId, runId)
+  await resolveRunDepots(tx, tenantId, runId, allowNewDepots)
 }
 
 export interface ImportRunProgress {
@@ -1956,6 +2005,8 @@ export interface InventoryRunPreview {
   columns: string[]
   /** Geçerli satırların depoları; `isNew` onayda açılacak. */
   depots: { name: string; isNew: boolean }[]
+  /** Dosyanın yeni depoları ve onay durumu (B4); Mal Kabul'le aynı alan. */
+  newDepots: NewDepotsPlan | null
   /**
    * Yazılacak satırların (yeni ürün ve güncelleme) ilk `IMPORT_SAMPLE_SIZE`'ı:
    * depo ve o deponun eski → yeni miktarı. Kullanıcı onaydan önce dosyadaki
@@ -1997,19 +2048,19 @@ export interface InventoryRunPreview {
  * kararlarını ve içerik parmak izini kayda yazar. Ürün, depo ve stok
  * verisine HİÇBİR ŞEY yazılmıyor.
  *
- * PRD-26: fiyat seçenekleri `options.priceUpdates` ile (ürün aktarımının
- * şeması); her önizleme yeni bir kimlik üretiyor ve PREVIEWED kayıt yeniden
+ * PRD-26: fiyat seçenekleri ve yeni depo onayı (B4) `options.previewOptions`
+ * ile (ürün aktarımının şeması); her önizleme yeni bir kimlik üretiyor ve PREVIEWED kayıt yeniden
  * önizlenebiliyor (seçenek değişince).
  */
 export async function finalizeInventoryPreview(
   actor: Actor,
   runIdRaw: string,
-  options: ImportRunOptions & { priceUpdates?: unknown } = {},
+  options: ImportRunOptions & { previewOptions?: unknown } = {},
 ): Promise<InventoryRunPreview> {
   requireInventory(actor)
   const runId = runIdOf(runIdRaw)
   const db = options.db
-  const prices: PriceUpdateOptions = parseOrThrow(previewInputSchema, options.priceUpdates ?? {})
+  const { prices, createNewDepots } = parsePreviewOptions(options.previewOptions ?? {})
   const previewToken = randomUUID()
 
   const { run, rows } = await withTenant(
@@ -2038,7 +2089,12 @@ export async function finalizeInventoryPreview(
   if (rows.length !== run.totalRows) throw wrongState(runId, 'INCOMPLETE')
 
   const columns = run.columns as InventoryField[]
-  const preview = await previewInventory(actor, rows as RawInventoryRow[], { db, columns, priceUpdates: prices })
+  const preview = await previewInventory(actor, rows as RawInventoryRow[], {
+    db,
+    columns,
+    priceUpdates: prices,
+    createNewDepots,
+  })
 
   const { repeatOf, lastFile } = await withTenant(
     actor.tenantId,
@@ -2118,6 +2174,7 @@ export async function finalizeInventoryPreview(
     counts: preview.counts,
     columns: INVENTORY_FIELDS.filter((f) => columns.includes(f)).map((f) => INVENTORY_COLUMN_LABELS[f]),
     depots: preview.depots,
+    newDepots: preview.newDepots,
     changes: writeRows.slice(0, IMPORT_SAMPLE_SIZE).map((r) => ({
       rowNumber: r.rowNumber,
       sku: r.sku,
@@ -2209,6 +2266,7 @@ const beginInventorySchema = z.object({
   updatePurchasePrices: z.boolean().default(false),
   updateSalePrices: z.boolean().default(false),
   priceConfirmation: z.string().uuid().optional(),
+  ...depotConfirmationShape,
 })
 
 /**
@@ -2276,7 +2334,7 @@ export async function beginInventoryRun(
         }
       }
 
-      await resolveRunDepots(tx, actor.tenantId, runId)
+      await resolveRunDepots(tx, actor.tenantId, runId, depotsConfirmed(run, input))
       await tx
         .update(importRuns)
         .set({ status: 'RUNNING', startedAt: sql`now()`, ...(pricesOn ? { pricesConfirmedAt: sql`now()` } : {}) })

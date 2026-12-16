@@ -141,7 +141,7 @@ describe('aktarım eylemleri', () => {
     await login(tenant.staffEmail)
     const result = await startImportAction({ fileName: 'a.csv', fileBytes: 1, totalRows: 1, columns: ['sku', 'name'] })
 
-    expect(result).toEqual({ ok: false, error: 'Bu işlem için yetkiniz yok', retryable: false })
+    expect(result).toEqual({ ok: false, error: 'Bu işlemi gerçekleştirmek için gerekli yetkiye sahip değilsiniz. Yetkileriniz hakkında yöneticinizle iletişime geçebilirsiniz.', retryable: false })
   })
 
   it('bozuk girdi ve bilinmeyen kayıt fırlatmıyor, hata metni dönüyor', async () => {

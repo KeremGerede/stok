@@ -32,6 +32,7 @@ import {
   stockColumns,
 } from './excel'
 import { type JobRecord, enqueueJob, requesterEmail } from './jobs'
+import { readUserAuthorization } from './users'
 import { type MailTransport, XLSX_CONTENT_TYPE } from './mail'
 import { parseScaled, scaledToNumber } from './numeric'
 import { awaitingAssignmentCondition, missingPriceCondition, stockSearchCondition } from './stock'
@@ -378,7 +379,7 @@ export async function exportStock(
   const rows = await withTenant(actor.tenantId, (tx) => loadStock(tx, actor, q), options.db)
   const buffer = await buildWorkbook({
     name: 'Stok',
-    columns: stockColumns(canSeePrices(actor.role)),
+    columns: stockColumns(canSeePrices(actor)),
     rows,
   })
   return { mode: 'inline', fileName: exportFileName('stok', now), buffer, rowCount: rows.length }
@@ -415,7 +416,7 @@ export async function exportMovements(
   )
   const buffer = await buildWorkbook({
     name: 'Hareketler',
-    columns: movementColumns(canSeePrices(actor.role)),
+    columns: movementColumns(canSeePrices(actor)),
     rows,
   })
   return { mode: 'inline', fileName: exportFileName('hareket', now), buffer, rowCount: rows.length }
@@ -433,9 +434,10 @@ async function queue(
     actor,
     {
       kind,
-      // Rolü de saklıyoruz: iş çalıştığında fiyat sütunlarının görünüp
-      // görünmeyeceğini isteyen kişinin rolü belirliyor, işçinin değil.
-      params: { ...params, role: actor.role, rowCount },
+      // Rol SAKLANMIYOR (T285): iş çalıştığında isteyenin güncel rolü ve
+      // yetkisi veritabanından okunuyor. Saklanan rol, yetkisi bu arada
+      // kaldırılan birine fiyatlı dosya gönderirdi.
+      params: { ...params, rowCount },
       notifyEmail,
     },
     options,
@@ -460,12 +462,7 @@ async function queue(
 export function createExportJobHandler(mail: MailTransport, options: ExportOptions = {}) {
   return async (job: JobRecord): Promise<Record<string, unknown>> => {
     const params = job.params as Record<string, unknown>
-    const role = (params.role as Role | undefined) ?? 'ADMIN'
-    const actor: Actor = {
-      tenantId: job.tenantId,
-      userId: job.requestedBy ?? '',
-      role,
-    }
+    const actor = await currentRequester(job, options)
     const now = new Date(options.now?.() ?? Date.now())
 
     const { buffer, fileName, rowCount, subject } =
@@ -487,6 +484,36 @@ export function createExportJobHandler(mail: MailTransport, options: ExportOptio
   }
 }
 
+/**
+ * İsteyen kullanıcının İŞ ÇALIŞTIĞI ANDAKİ yetkisi (T285).
+ *
+ * Eskiden aktör iş kaydındaki rolden kuruluyordu ve rol yoksa ADMIN
+ * varsayılıyordu; `requestedBy` boşsa `userId: ''` ile yönetici aktörü
+ * oluşuyordu. Kayıt bozulsa ya da yetki kaldırılsa bile dosya fiyatlı ve
+ * bütün kullanıcıların hareketleriyle gidebilirdi.
+ *
+ * Şimdi: isteyen yoksa, bulunamıyorsa (başka işletme dahil: RLS satırı
+ * göstermiyor), pasifse ya da `export:excel` yetkisi kalmadıysa FORBIDDEN.
+ * Hata `runQueuedJobs`'un mevcut yolundan geçer: bir tekrar, sonra FAILED;
+ * dosya gönderilmez. Rol ve bayrak veritabanından; `params` yok sayılır.
+ */
+async function currentRequester(job: JobRecord, options: ExportOptions): Promise<Actor> {
+  const forbidden = (why: string) =>
+    new AppError('FORBIDDEN', `export job ${job.id}: ${why}`, { jobId: job.id })
+  if (!job.requestedBy) throw forbidden('no requester')
+  const auth = await readUserAuthorization(job.tenantId, job.requestedBy, options)
+  if (!auth) throw forbidden('requester not found')
+  if (!auth.active) throw forbidden('requester inactive')
+  const actor: Actor = {
+    tenantId: job.tenantId,
+    userId: job.requestedBy,
+    role: auth.role,
+    authorizedStaff: auth.role === 'STAFF' && auth.authorizedStaff,
+  }
+  requirePermission(actor, 'export:excel')
+  return actor
+}
+
 async function buildStockAttachment(
   actor: Actor,
   params: Record<string, unknown>,
@@ -494,11 +521,13 @@ async function buildStockAttachment(
   options: ExportOptions,
 ) {
   const q = exportStockSchema.parse(params)
+  // Kuyruğa alınırken kontrol edilmişti; yetki o zamandan beri kalkmış olabilir.
+  if (q.onlyMissingPrice) requirePermission(actor, 'price:read')
   const rows = await withTenant(actor.tenantId, (tx) => loadStock(tx, actor, q), options.db)
   return {
     buffer: await buildWorkbook({
       name: 'Stok',
-      columns: stockColumns(canSeePrices(actor.role)),
+      columns: stockColumns(canSeePrices(actor)),
       rows,
     }),
     fileName: exportFileName('stok', now),
@@ -523,7 +552,7 @@ async function buildMovementAttachment(
   return {
     buffer: await buildWorkbook({
       name: 'Hareketler',
-      columns: movementColumns(canSeePrices(actor.role)),
+      columns: movementColumns(canSeePrices(actor)),
       rows,
     }),
     fileName: exportFileName('hareket', now),

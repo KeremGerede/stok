@@ -142,6 +142,10 @@ export default async function StockPage({
   // arayıp 12 satır görüyorsa dosya da 12 satır olmalı. Sayım yetkisiz
   // role hiç yapılmıyor.
   const canExport = actorCan(actor, 'export:excel')
+  const canCreateProduct = actorCan(actor, 'product:create')
+  // `/urunler/aktar` ile aynı kural: Mal Kabul ya da Envanteri Güncelle'den biri.
+  const canImport =
+    (canCreateProduct && actorCan(actor, 'barcode:create')) || actorCan(actor, 'count:approve')
   const exportParams = {
     search,
     category,
@@ -183,7 +187,6 @@ export default async function StockPage({
   }
 
   const message = messageFrom(params)
-  const isAdmin = actor.role === 'ADMIN'
 
   return (
     <div className="space-y-4">
@@ -215,21 +218,28 @@ export default async function StockPage({
               {page.total.toLocaleString('tr-TR')} ürün{hasFilter ? ' · süzgeç açık' : ''}
             </p>
           </div>
-          {isAdmin ? (
+          {/* Her düğme kendi yetkisinden (C mimarisi, Dilim B): hedef sayfanın
+              kontrolüyle aynı yetki. Tek bir rol kapısı, yetkili çalışana açık
+              ekranları gizler ya da bir gün kapalı bir ekranı gösterirdi. */}
+          {canImport || canCreateProduct ? (
             <div className="flex flex-wrap gap-2">
               {/* PRD-26: Mal Kabul ve Envanteri Güncelle tek ekranda; tür orada seçiliyor. */}
-              <Link
-                href="/urunler/aktar"
-                className="inline-flex h-12 items-center rounded-full bg-white/10 px-5 text-sm font-semibold text-band-ink transition-colors hover:bg-white/15"
-              >
-                Dosyadan Aktar
-              </Link>
-              <Link
-                href="/urunler/yeni"
-                className="inline-flex h-12 items-center rounded-full bg-band-accent px-5 text-sm font-semibold text-band transition-[filter,transform] hover:brightness-110 active:scale-[.97]"
-              >
-                + Yeni ürün
-              </Link>
+              {canImport ? (
+                <Link
+                  href="/urunler/aktar"
+                  className="inline-flex h-12 items-center rounded-full bg-white/10 px-5 text-sm font-semibold text-band-ink transition-colors hover:bg-white/15"
+                >
+                  Dosyadan Aktar
+                </Link>
+              ) : null}
+              {canCreateProduct ? (
+                <Link
+                  href="/urunler/yeni"
+                  className="inline-flex h-12 items-center rounded-full bg-band-accent px-5 text-sm font-semibold text-band transition-[filter,transform] hover:brightness-110 active:scale-[.97]"
+                >
+                  + Yeni ürün
+                </Link>
+              ) : null}
             </div>
           ) : null}
         </div>
@@ -366,7 +376,7 @@ export default async function StockPage({
         className="cam-yogun kademe overflow-hidden"
         style={{ '--i': 1 } as React.CSSProperties}
       >
-        {isAdmin && page.rows.length > 0 ? (
+        {canExport && page.rows.length > 0 ? (
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
             <p className="text-sm text-ink-2">Excel dosyası ekrandaki süzgeçlerle aynı satırları içerir.</p>
             <ExportControl

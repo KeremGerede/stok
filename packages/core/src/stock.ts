@@ -279,7 +279,7 @@ export async function listStock(
           archivedAt: r.archivedAt,
           awaitingAssignment: awaiting.has(r.productId),
         }
-        if (canSeePrices(actor.role)) {
+        if (canSeePrices(actor)) {
           row.purchasePrice = r.purchasePrice === null ? null : Number(r.purchasePrice)
           row.salePrice = r.salePrice === null ? null : Number(r.salePrice)
         }

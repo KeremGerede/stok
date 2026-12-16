@@ -3,7 +3,7 @@ import { provisionTenant } from '@stok/db/provision'
 import { config as loadRootEnv } from 'dotenv'
 import { testAdminDb } from '@stok/db/testing'
 import { type Locator, type Page, type Route, expect, test } from '@playwright/test'
-import { okuVeOnizle } from './aktarim-adimlari'
+import { aktarVeOnayla, okuVeOnizle } from './aktarim-adimlari'
 
 /**
  * ============================================================================
@@ -93,7 +93,7 @@ test('kutucuk ve parola olmadan silme yok; yanlış parola silmiyor; onayla sili
   await okuVeOnizle(page)
   const onizleme = page.locator('section[aria-label="Önizleme"]')
   await expect(onizleme).toBeVisible({ timeout: 30_000 })
-  await onizleme.getByRole('button', { name: /satırı aktar/ }).click()
+  await aktarVeOnayla(page, onizleme.getByRole('button', { name: /satırı aktar/ }))
   await expect(page.locator('section[aria-label="Sonuç"]')).toContainText('Aktarım tamamlandı.', { timeout: 60_000 })
 
   await page.goto('/panel')

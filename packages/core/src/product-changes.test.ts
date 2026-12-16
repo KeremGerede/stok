@@ -565,7 +565,7 @@ describe('dosyadan aktarım kaynakları', () => {
 
     const file = await parseInventoryFile(
       new Uint8Array(
-        csv(['Malzeme Kodu;Malzeme Açıklaması;Kategori;Marka;Kritik Seviye', `${sku};Mavi Kalem;;B;0`, `${ayni};Aynı Kalır;X;;`]),
+        csv(['Malzeme Kodu;Malzeme Adı;Kategori;Marka;Kritik Seviye', `${sku};Mavi Kalem;;B;0`, `${ayni};Aynı Kalır;X;;`]),
       ),
       'envanter.csv',
     )

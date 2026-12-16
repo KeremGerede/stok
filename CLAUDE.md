@@ -58,9 +58,17 @@ eder" türünden yorum yazılmaz.
 - **Review'lar** gereksiz özelliği ve aşırı mühendisliği de ayıklar.
 - **Öncelik:** çalışan özellik → kullanıcıyla doğrulama → geri bildirim → iyileştirme.
 
-- **gstack proje hafızası değildir.** İnceleme çıktısı TODOS'a (iş) ve
-  DECISIONS/ADR'ye (karar) işlenir; ayrı bir rapor dosyası birikmez.
+- **gstack proje hafızası değildir.** İnceleme sonucu TODOS'a (iş) ve
+  DECISIONS/ADR'ye (karar) işlenir; depoda ayrı rapor dosyası birikmez. Yerel
+  analiz raporları ve inceleme kayıtları (V1.1) depo dışında tutulur (oturum
+  scratchpad'i ya da aracın kendi durum dizini) ve onaysız Git'e alınmaz.
 - **Graphify proje hafızası değildir.** Yalnız kod keşfi ve etki analizi içindir.
+  İndeks yerel kurulur: yalnız AST, LLM ve harici servis yok. Çıktı depo
+  dışında ya da gitignore'lu `graphify-out/` klasöründe kalır.
+- **PLAN salt okunurdur (V1.1):** uygulama kodu, proje yapılandırması, yaşayan
+  belgeler ve veritabanı değişmez. Kod incelemesi, salt okunur sorgu, skill
+  kullanımı, Graphify indeksi ve yerel analiz dosyası serbesttir. Aynı anda tek
+  ana geliştirme işi yürütülür.
 
 ## Doğrulama standardı
 
@@ -157,3 +165,7 @@ Aynı bilgiyi iki yaşayan dosyaya kopyalama; ID ile referans ver.
 Kuruluysa: web'de gezinme için `/browse` kullan, `mcp__claude-in-chrome__*`
 araçlarını kullanma. Kurulum makineye yapılır (`~/.claude/skills/gstack` +
 `./setup`), depoya dosya kopyalanarak DEĞİL: o yol yüklenmiyor.
+
+Telemetri kapalı (`gstack-config get telemetry` → `off`, V1.1). Kaynak kodu ya
+da proje verisini dışarı gönderen adımlar (ör. `/plan-eng-review` içindeki
+Codex "outside voice") ayrı kullanıcı onayı olmadan çalıştırılmaz.

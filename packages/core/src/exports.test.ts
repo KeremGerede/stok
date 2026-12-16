@@ -405,9 +405,10 @@ describe('G1 - eşik üstü istek kuyruğa alınıyor', () => {
     const job = await getJob(bigBoss, res.jobId, opts)
     expect(job?.kind).toBe('MOVEMENT_EXPORT')
     expect(job?.status).toBe('QUEUED')
-    // Rol işin içinde saklanıyor: dosyayı işçi değil, isteyen kişinin
-    // yetkisi şekillendiriyor.
-    expect(job?.params.role).toBe('ADMIN')
+    // Rol işin içinde SAKLANMIYOR (T285): dosyayı iş çalıştığı andaki
+    // isteyenin güncel yetkisi şekillendiriyor, kayıttaki eski rol değil.
+    expect(job?.requestedBy).toBe(big.adminUserId)
+    expect(Object.hasOwn(job!.params, 'role')).toBe(false)
   })
 
   it('kuyruktaki iş çalışınca dosya e-postayla gidiyor', async () => {

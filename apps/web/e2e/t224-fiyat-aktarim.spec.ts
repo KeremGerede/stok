@@ -1,16 +1,16 @@
 import { type Locator, type Page, expect, test } from '@playwright/test'
-import { okuVeOnizle } from './aktarim-adimlari'
+import { aktarVeOnayla, okuVeOnizle, sonOnay, yeniDepolariOnayla } from './aktarim-adimlari'
 
 /**
  * ============================================================================
  * T224 Dilim 3 — ÜRÜN AKTARIMINDA KONTROLLÜ FİYAT GÜNCELLEMESİ (PRC-16)
  *
  * Tarayıcıda sınanan şey core testlerinin göremediği kısım: seçim kutuları
- * varsayılan kapalı mı, sütunu olmayan fiyat seçilemiyor mu, önizleme eski →
- * yeni fiyatı gösteriyor mu, ikinci onay penceresi (K1, modal) her açık
- * seçenekte çıkıyor mu (K2), klavyeyle ve dar ekranda kullanılabiliyor mu,
- * sonuç gerçekleşen sayıları gösteriyor mu (K3). Onayın sunucu tarafı ve
- * yarışlar core'da (`price-import.test.ts`).
+ * varsayılan kapalı mı, sütunu olmayan fiyatın kutusu gizli mi (T280), önizleme
+ * eski → yeni fiyatı gösteriyor mu, son onay penceresi (KK3, modal) her
+ * aktarımda çıkıyor ve fiyat davranışını doğru söylüyor mu, klavyeyle ve dar
+ * ekranda kullanılabiliyor mu, sonuç gerçekleşen sayıları gösteriyor mu (K3).
+ * Onayın sunucu tarafı ve yarışlar core'da (`price-import.test.ts`).
  *
  * Her test kendi sentetik ürünlerini yaratıyor (demo ürünlerine dokunmuyor).
  * ============================================================================
@@ -50,7 +50,7 @@ async function sonucBekle(page: Page): Promise<Locator> {
 /** Fiyatlı mevcut ürün: dosyayla açılıyor (yeni ürün fiyatları seçeneklerden bağımsız). */
 async function urunAc(page: Page, kod: string, alis: string, satis: string) {
   await onizle(page, [`${kod};Fiyat Kalemi ${kod};${alis};${satis}`])
-  await page.getByRole('button', { name: /satırı aktar/i }).click()
+  await aktarVeOnayla(page, page.getByRole('button', { name: /satırı aktar/i }))
   await sonucBekle(page)
 }
 
@@ -73,7 +73,7 @@ test.beforeEach(async ({ page }) => {
   })
 })
 
-test('varsayılan kapalı: mevcut fiyat değişmiyor, onay penceresi çıkmıyor; yeni ürün dosya fiyatıyla açılıyor', async ({
+test('varsayılan kapalı: mevcut fiyat değişmiyor, son onay bunu söylüyor; yeni ürün dosya fiyatıyla açılıyor', async ({
   page,
 }) => {
   const kod = `F1-${ek()}`
@@ -88,8 +88,20 @@ test('varsayılan kapalı: mevcut fiyat değişmiyor, onay penceresi çıkmıyor
   await expect(satisKutu).not.toBeChecked()
   await expect(onizleme).toContainText('alış fiyatı güncellemesi kapalı')
 
+  // Son onay her aktarımda (KK3): ürün sayıları ve fiyat davranışı; fiyat
+  // açık olmadığı için fiyat geçmişi uyarısı yok.
   await page.getByRole('button', { name: /satırı aktar/i }).click()
-  await expect(page.getByRole('dialog')).toHaveCount(0)
+  const pencere = sonOnay(page)
+  await expect(pencere).toContainText('2 satır işlenecektir.')
+  await expect(pencere).toContainText('1 yeni ürün oluşturulacaktır.')
+  await expect(pencere).toContainText('1 mevcut ürünün satırı işlenecektir.')
+  await expect(pencere).not.toContainText('güncellenecektir')
+  await expect(pencere).toContainText('Mevcut ürünlerin fiyatları değişmeyecektir.')
+  await expect(pencere).toContainText('Yeni ürünler dosyadaki fiyatla oluşturulacaktır.')
+  await expect(pencere).not.toContainText('fiyatı güncellenecektir')
+  await expect(pencere).not.toContainText('fiyat geçmişinde')
+  await expect(pencere).not.toContainText('hatalı satır')
+  await pencere.getByRole('button', { name: 'Onayla ve aktar' }).click()
   const sonuc = await sonucBekle(page)
   await expect(sonuc).toContainText('Fiyat güncellemesi kapalıydı')
 
@@ -120,11 +132,13 @@ test('yalnız satış: eski → yeni görünüyor; Vazgeç ve Escape hiçbir şe
 
   // Klavye: pencere açılınca odak Vazgeç'te, Tab pencere içinde dönüyor, Escape kapatıyor.
   await aktar.click()
-  const pencere = page.getByRole('dialog', { name: 'Fiyat güncellemesini onaylayın' })
+  const pencere = sonOnay(page)
   await expect(pencere).toBeVisible()
-  await expect(pencere).toContainText('1 mevcut ürünün satış fiyatı değişecek')
+  await expect(pencere).toContainText('1 mevcut ürünün satış fiyatı güncellenecektir.')
+  await expect(pencere).not.toContainText('alış fiyatı güncellenecektir')
+  await expect(pencere).toContainText('Eski fiyatlar fiyat geçmişinde kalır.')
   const vazgec = pencere.getByRole('button', { name: 'Vazgeç' })
-  const onayla = pencere.getByRole('button', { name: 'Fiyatları güncelle ve aktar' })
+  const onayla = pencere.getByRole('button', { name: 'Onayla ve aktar' })
   await expect(vazgec).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(onayla).toBeFocused()
@@ -141,7 +155,7 @@ test('yalnız satış: eski → yeni görünüyor; Vazgeç ve Escape hiçbir şe
   await expect(onizleme).toBeVisible()
 
   await aktar.click()
-  await pencere.getByRole('button', { name: 'Fiyatları güncelle ve aktar' }).click()
+  await onayla.click()
   const sonuc = await sonucBekle(page)
   await expect(sonuc).toContainText('Satış fiyatı güncellenen ürün1')
   await expect(sonuc).not.toContainText('Alış fiyatı güncellenen ürün')
@@ -150,15 +164,23 @@ test('yalnız satış: eski → yeni görünüyor; Vazgeç ve Escape hiçbir şe
   expect([kurus(f.alis), kurus(f.satis)]).toEqual(['10,00', '25,00'])
 })
 
-test('sütunu olmayan fiyat seçilemiyor ve sebebi yazıyor', async ({ page }) => {
+test('eşleşmemiş fiyatın seçeneği gösterilmiyor; fiyat sütunu yoksa fiyat bölümü de yok (T280)', async ({ page }) => {
   const kod = `F3-${ek()}`
   await girisYap(page)
   await urunAc(page, kod, '10', '20')
 
   const onizleme = await onizle(page, [`${kod};Fiyat Kalemi ${kod};12`], 'Stok Kodu;Ürün Adı;Alış Fiyatı')
-  await expect(onizleme.getByRole('checkbox', { name: /Satış fiyatlarını güncelle/ })).toBeDisabled()
-  await expect(onizleme).toContainText('Dosyada Satış Fiyatı sütunu yok.')
+  await expect(onizleme.getByRole('checkbox', { name: /Satış fiyatlarını güncelle/ })).toHaveCount(0)
   await expect(onizleme.getByRole('checkbox', { name: /Alış fiyatlarını güncelle/ })).toBeEnabled()
+  await expect(onizleme.getByRole('checkbox', { name: /Alış fiyatlarını güncelle/ })).not.toBeChecked()
+
+  const fiyatsiz = await onizle(page, [`${kod};Fiyat Kalemi ${kod}`], 'Stok Kodu;Ürün Adı')
+  await expect(fiyatsiz.getByRole('group', { name: 'Mevcut ürünlerin fiyatları' })).toHaveCount(0)
+  await page.getByRole('button', { name: /satırı aktar/i }).click()
+  // Fiyat sütunu yok: pencere fiyattan hiç söz etmiyor.
+  await expect(sonOnay(page)).not.toContainText('fiyat')
+  await sonOnay(page).getByRole('button', { name: 'Vazgeç' }).click()
+  await expect(sonOnay(page)).toHaveCount(0)
 })
 
 test('0 fiyat: onay penceresi 0,00 uyarısı veriyor; dar ekranda düğmeler tam genişlik ve dokunulabilir', async ({
@@ -175,22 +197,22 @@ test('0 fiyat: onay penceresi 0,00 uyarısı veriyor; dar ekranda düğmeler tam
   await expect(onizleme).toContainText('1 tanesi 0,00 olacak')
 
   await page.getByRole('button', { name: /satırı aktar/i }).click()
-  const pencere = page.getByRole('dialog', { name: 'Fiyat güncellemesini onaylayın' })
-  await expect(pencere).toContainText('0,00 olacak')
-  for (const ad of ['Vazgeç', 'Fiyatları güncelle ve aktar']) {
+  const pencere = sonOnay(page)
+  await expect(pencere).toContainText('1 ürünün satış fiyatı 0,00 olacaktır.')
+  for (const ad of ['Vazgeç', 'Onayla ve aktar']) {
     const kutu = (await pencere.getByRole('button', { name: ad }).boundingBox())!
     expect(kutu.height, `${ad} düğmesi en az 48 px`).toBeGreaterThanOrEqual(48)
     expect(kutu.width, `${ad} düğmesi tam genişliğe yakın`).toBeGreaterThan(300)
     expect(kutu.y + kutu.height, `${ad} düğmesi ekranda`).toBeLessThanOrEqual(812)
   }
-  await pencere.getByRole('button', { name: 'Fiyatları güncelle ve aktar' }).click()
+  await pencere.getByRole('button', { name: 'Onayla ve aktar' }).click()
   await sonucBekle(page)
 
   await page.setViewportSize({ width: 1280, height: 720 })
   expect(kurus((await fiyatlar(page, kod)).satis)).toBe('0,00')
 })
 
-test('aç-kapat: kapalıya dönen seçenekte onay penceresi çıkmıyor, fiyat yazılmıyor', async ({ page }) => {
+test('aç-kapat: kapalıya dönen seçenekte son onay fiyat değişmeyecek diyor, fiyat yazılmıyor', async ({ page }) => {
   const kod = `F5-${ek()}`
   await girisYap(page)
   await urunAc(page, kod, '10', '20')
@@ -204,8 +226,48 @@ test('aç-kapat: kapalıya dönen seçenekte onay penceresi çıkmıyor, fiyat y
   await expect(alisKutu).not.toBeChecked()
 
   await page.getByRole('button', { name: /satırı aktar/i }).click()
-  await expect(page.getByRole('dialog')).toHaveCount(0)
+  const pencere = sonOnay(page)
+  await expect(pencere).toContainText('Mevcut ürünlerin fiyatları değişmeyecektir.')
+  await expect(pencere).not.toContainText('fiyatı güncellenecektir')
+  await expect(pencere).not.toContainText('fiyat geçmişinde')
+  await pencere.getByRole('button', { name: 'Onayla ve aktar' }).click()
   await sonucBekle(page)
   const f = await fiyatlar(page, kod)
   expect([kurus(f.alis), kurus(f.satis)]).toEqual(['10,00', '20,00'])
+})
+
+test('depo onayı fiyat seçeneğiyle düşmüyor: yeni depoya yalnız miktarı boş satır atıf yapıyor; depo açılmıyor', async ({
+  page,
+}) => {
+  const n = ek()
+  const kod = `F6-${n}`
+  const depo = `Fiyat Depo ${n}`
+  await girisYap(page)
+  await urunAc(page, kod, '10', '20')
+
+  // Gelen Miktar boş: satır yeni depoya açıkça atıf yapıyor ama stok yazmıyor (KK2).
+  const onizleme = await onizle(page, [`${kod};Fiyat Kalemi ${kod};10;25;${depo};`], `${BASLIK};Ambar;Gelen Miktar`)
+  const depolar = page.getByRole('group', { name: 'Yeni depolar bulundu' })
+  await expect(depolar.getByRole('checkbox')).not.toBeChecked()
+  await yeniDepolariOnayla(page)
+  // Onaydan sonra bölüm ve onay ekranda kalıyor; depo açılmayacağı açıkça yazıyor.
+  await expect(depolar).toContainText(`Stok yazılmayacağı için oluşturulmayacak: ${depo}.`)
+
+  const satisKutu = onizleme.getByRole('checkbox', { name: 'Satış fiyatlarını güncelle' })
+  await satisKutu.check()
+  await expect(onizleme).toContainText('1 mevcut ürünün satış fiyatı değişecek', { timeout: 15_000 })
+  await expect(satisKutu).toBeChecked()
+  await expect(depolar.getByRole('checkbox'), 'fiyat seçeneği depo onayını düşürdü').toBeChecked()
+  await expect(onizleme.getByText('Hatalı satırlar')).toHaveCount(0)
+
+  await page.getByRole('button', { name: /satırı aktar/i }).click()
+  const pencere = sonOnay(page)
+  await expect(pencere).toContainText('1 mevcut ürünün satış fiyatı güncellenecektir.')
+  await expect(pencere).not.toContainText('yeni depo')
+  await pencere.getByRole('button', { name: 'Onayla ve aktar' }).click()
+  await sonucBekle(page)
+  const f = await fiyatlar(page, kod)
+  expect([kurus(f.alis), kurus(f.satis)]).toEqual(['10,00', '25,00'])
+  await page.goto('/depolar')
+  await expect(page.getByText(depo)).toHaveCount(0)
 })

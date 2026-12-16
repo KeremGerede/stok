@@ -239,7 +239,12 @@ export const ERROR_CODES = {
   FORBIDDEN: {
     http: 403,
     retryable: false,
-    tr: () => 'Bu işlem için yetkiniz yok',
+    // Yetkili çalışan yetkisi kaldırılınca bir sonraki istek buraya düşer
+    // (C mimarisi, Dilim B). "Yetkiniz yok" tek başına bir hata gibi okunuyor;
+    // kişi neyin değiştiğini ve kime soracağını bilmeli. Sebep (hangi izin)
+    // bilerek yazılmıyor: yetki matrisini dışarıya anlatmanın gereği yok.
+    tr: () =>
+      'Bu işlemi gerçekleştirmek için gerekli yetkiye sahip değilsiniz. Yetkileriniz hakkında yöneticinizle iletişime geçebilirsiniz.',
   },
   NOT_FOUND: {
     http: 404,
@@ -353,7 +358,7 @@ export const ERROR_CODES = {
     // hangi adı yazdığını görmeden düzeltemez. "Bulunanlar", zorunlu sütunlara
     // en yakın satırın başlıkları.
     tr: (d) =>
-      `Dosyada "Stok Kodu" (ya da "Malzeme Kodu") ve "Ürün Adı" (ya da "Malzeme Açıklaması") sütunları olmalı.${scannedNote(d)} Bulunanlar: ${d.found ?? '—'}`,
+      `Dosyada "Stok Kodu" (ya da "Malzeme Kodu") sütunu olmalı.${scannedNote(d)} Bulunanlar: ${d.found ?? '—'}`,
   },
   IMPORT_TOO_LARGE: {
     http: 413,
@@ -446,6 +451,15 @@ export const ERROR_CODES = {
     // T224, PRC-16: fiyat güncellemesi açık; onay bu önizlemeye ait değil ya
     // da hiç yok. Kontrol sunucuda: ekrandaki onay penceresi atlanabilirdi.
     tr: () => 'Fiyat değişikliklerini bu önizleme için onaylamanız gerekiyor. Önizlemeyi yenileyip yeniden onaylayın.',
+  },
+  IMPORT_DEPOT_UNCONFIRMED: {
+    http: 409,
+    retryable: false,
+    // B4 (KK2): dosya yeni depo açacak ama onay bu önizlemeye ait değil ya da
+    // hiç yok. Kontrol depoyu açan tek yolda (`resolveRunDepots`): ekrandaki
+    // kutu istek doğrudan gönderilerek atlanabilirdi. Hiçbir depo açılmadı.
+    tr: (d) =>
+      `Yeni depo${typeof d.depot === 'string' ? ` ("${d.depot}")` : ''} oluşturulması bu önizleme için onaylanmadı. Hiçbir depo açılmadı. Önizlemeyi yenileyip yeniden onaylayın.`,
   },
   DATA_RESET_IMPORT_RUNNING: {
     http: 409,

@@ -1,5 +1,5 @@
 import { type Locator, type Page, expect, test } from '@playwright/test'
-import { okuVeOnizle } from './aktarim-adimlari'
+import { aktarVeOnayla, okuVeOnizle, yeniDepolariOnayla } from './aktarim-adimlari'
 
 /**
  * ============================================================================
@@ -34,7 +34,8 @@ const CALISAN = { email: 'fatma@demirhirdavat.example', parola: 'calisan123' }
 const ek = () => Date.now().toString().slice(-7)
 
 /** Gerçek ERP raporunun başlıkları; fiyat ve tutar sütunları dolu ama okunmamalı. */
-const BASLIK = 'Malzeme Türü;Malzeme Kodu;Malzeme Açıklaması;Ambar;Envanter Miktarı;Birim;Ortalama Değer;Envanter Tutarı'
+// Ad sütunu "Malzeme Adı": "Malzeme Açıklaması" artık otomatik ad sayılmıyor (T279).
+const BASLIK = 'Malzeme Türü;Malzeme Kodu;Malzeme Adı;Ambar;Envanter Miktarı;Birim;Ortalama Değer;Envanter Tutarı'
 const satir = (kod: string, ad: string, depo: string, miktar: string) =>
   `Ticari Mal;${kod};${ad};${depo};${miktar};AD;12,50;125,00`
 
@@ -59,8 +60,9 @@ async function onizle(page: Page, dosyaAdi: string, satirlar: string[]): Promise
   return onizleme
 }
 
+/** Uygula ve son onay (T280); dosya depo açıyorsa yeni depo onayı da (B4). */
 async function uygula(page: Page): Promise<Locator> {
-  await page.getByRole('button', { name: /satırı uygula/i }).click()
+  await aktarVeOnayla(page, page.getByRole('button', { name: /satırı uygula/i }), { yeniDepolar: true })
   const sonuc = page.locator('section[aria-label="Sonuç"]')
   await expect(sonuc, 'sonuç gelmedi').toBeVisible({ timeout: 60_000 })
   return sonuc
@@ -118,6 +120,15 @@ test('ilk kurulum, yalnız bir deponun güncellenmesi ve aynı içeriğin yeni s
     satir(`ENV-${n}-D`, 'Eksi Miktarlı', merkez, '-3'),
   ])
   await expect(ilk).toContainText('YENİ TOPLAM stoğudur; mevcut stoğa eklenmez')
+  // B4 (KK2): yeni depolar onaysız açılmıyor; kutu varsayılan kapalı ve onaysız
+  // o depoların satırları hatalı sayılıyor. Miktarı boş satır da yeni depoya açıkça
+  // atıf yaptığı için onaysız atlanıyor (KK2): 3 depo satırı + boş + negatif = 5.
+  const yeniDepolar = page.getByRole('group', { name: 'Yeni depolar bulundu' })
+  await expect(yeniDepolar).toContainText(merkez)
+  await expect(yeniDepolar).toContainText(sube)
+  await expect(yeniDepolar.getByRole('checkbox')).not.toBeChecked()
+  expect(await kart(ilk, 'Hatalı \\(atlanacak\\)')).toBe(5)
+  await yeniDepolariOnayla(page)
   // PRD-26: boş miktar hata değil; ürün açılıyor, stoğu değişmiyor (K4).
   expect(await kart(ilk, 'Yeni ürün')).toBe(3)
   expect(await kart(ilk, 'Stoğu artacak')).toBe(3)
@@ -125,7 +136,7 @@ test('ilk kurulum, yalnız bir deponun güncellenmesi ve aynı içeriğin yeni s
   expect(await kart(ilk, 'Miktarı boş \\(stok değişmez\\)')).toBe(1)
   await expect(ilk).toContainText(`${merkez} (yeni, onayda açılacak)`)
   await expect(ilk).toContainText(`${sube} (yeni, onayda açılacak)`)
-  await expect(ilk).toContainText('Malzeme Kodu, Malzeme Açıklaması, Ambar (Depo), Envanter Miktarı, Birim')
+  await expect(ilk).toContainText('Malzeme Kodu, Ürün Adı, Ambar (Depo), Envanter Miktarı, Birim')
   await expect(ilk).toContainText('Okunmayan sütunlar: Malzeme Türü, Ortalama Değer, Envanter Tutarı')
   await expect(ilk).toContainText('Dosyada olmayan ürünlerin ve depoların stoğu değişmez.')
   await expect(ilk).toContainText('Envanter Miktarı hücresi boş olan satırda stok değişmez')

@@ -3,6 +3,7 @@ import {
   hashSecret,
   isUniqueViolation,
   pgConstraint,
+  tenants,
   users,
   verifySecret,
   withTenant,
@@ -51,6 +52,7 @@ export interface TenantUser {
   name: string
   role: Role
   active: boolean
+  authorizedStaff: boolean
 }
 
 export interface UserOptions {
@@ -80,6 +82,7 @@ export async function listTenantUsers(
           name: users.name,
           role: users.role,
           active: users.active,
+          authorizedStaff: users.authorizedStaff,
         })
         .from(users)
         .where(eq(users.tenantId, actor.tenantId))
@@ -114,6 +117,7 @@ export async function getTenantUser(
           name: users.name,
           role: users.role,
           active: users.active,
+          authorizedStaff: users.authorizedStaff,
         })
         .from(users)
         .where(and(eq(users.tenantId, actor.tenantId), eq(users.id, userId)))
@@ -123,6 +127,69 @@ export async function getTenantUser(
 
   const row = rows[0]
   return row ? { ...row, role: row.role as Role } : null
+}
+
+// ---------------------------------------------------------------------------
+// GÜNCEL YETKİ (C mimarisi, yetkili çalışan)
+// ---------------------------------------------------------------------------
+
+export interface UserAuthorization {
+  role: Role
+  active: boolean
+  authorizedStaff: boolean
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/**
+ * Kullanıcının GÜNCEL rolü, aktifliği ve yetkili çalışan bayrağı.
+ *
+ * Tek okuma yeri: hem oturum (`withCurrentAuthorization`) hem kuyruktaki
+ * Excel işi (T285) buradan okur. İkinci bir kopya, birinin pasif kullanıcıyı
+ * ya da başka kiracıyı unuttuğu gün sessiz bir yetki yolu olurdu.
+ *
+ * `withTenant` altında, FORCE RLS'e tabi `stok_app` ile: başka işletmenin
+ * kullanıcısı satır olarak hiç görünmez, `null` döner. Yetki kontrolü yok,
+ * çünkü bu fonksiyon yetkinin KENDİSİNİ belirliyor; dışarıya yalnız aynı
+ * kullanıcının üç alanını veriyor.
+ */
+export async function readUserAuthorization(
+  tenantId: string,
+  userId: string,
+  options: UserOptions = {},
+): Promise<UserAuthorization | null> {
+  // Bozuk kimlik PostgreSQL'e gitseydi 22P02 ile patlardı; "kullanıcı yok" doğru cevap.
+  if (!UUID.test(userId)) return null
+  const rows = await withTenant(
+    tenantId,
+    (tx) =>
+      tx
+        .select({ role: users.role, active: users.active, authorizedStaff: users.authorizedStaff })
+        .from(users)
+        .where(and(eq(users.tenantId, tenantId), eq(users.id, userId)))
+        .limit(1),
+    options.db,
+  )
+  const row = rows[0]
+  return row ? { role: row.role as Role, active: row.active, authorizedStaff: row.authorizedStaff } : null
+}
+
+/**
+ * Belirteçten gelen aktöre güncel yetkili çalışan bayrağını ekler.
+ *
+ * YALNIZ STAFF İÇİN OKUR: yöneticinin her isteğine sorgu eklemenin karşılığı
+ * yok (bayrak yöneticide anlamsız). Çalışanda istek başına bir birincil
+ * anahtar okuması; web bunu `cache()`'li `resolveSession` içinden bir kez çağırır.
+ *
+ * Bayrak YALNIZ veritabanındaki satır hâlâ aktif bir STAFF ise açılır. Rol ve
+ * pasifleştirmenin belirteçteki 15 dk gecikmesi T284'ün konusu; burada yalnız
+ * EK yetki daha erken kapanıyor, rol aynı kalıyor.
+ */
+export async function withCurrentAuthorization(actor: Actor, options: UserOptions = {}): Promise<Actor> {
+  if (actor.role !== 'STAFF') return { ...actor, authorizedStaff: false }
+  const auth = await readUserAuthorization(actor.tenantId, actor.userId, options)
+  const authorizedStaff = auth?.active === true && auth.role === 'STAFF' && auth.authorizedStaff
+  return { ...actor, authorizedStaff }
 }
 
 // ---------------------------------------------------------------------------
@@ -159,6 +226,8 @@ export async function createUser(
           email: input.email,
           name: input.name,
           role: input.role,
+          // Yönetici rolünde bayrak anlamsız; DB CHECK de reddederdi.
+          authorizedStaff: input.role === 'STAFF' && input.authorizedStaff,
           passwordHash,
           pinHash,
         })
@@ -167,6 +236,7 @@ export async function createUser(
           name: users.name,
           role: users.role,
           active: users.active,
+          authorizedStaff: users.authorizedStaff,
         })
         .catch((err: unknown) => {
           // Çakışma SQLSTATE'den okunuyor, önden SELECT ile değil: önden
@@ -230,6 +300,15 @@ export async function updateUser(
   if (input.role !== undefined) patch.role = input.role
   if (input.active !== undefined) patch.active = input.active
   if (input.pin !== undefined) patch.pinHash = input.pin ? await hashSecret(input.pin) : null
+  // Yetkili çalışan bayrağı. Sonuç rol yöneticiyse bayrak HER ZAMAN false:
+  // yükseltilen çalışan sonra düşürülürse kimsenin seçmediği ek yetkiyle
+  // dönmesin (DB CHECK aynı kuralı zorluyor). Alan gelmediyse dokunulmaz.
+  const nextRole = input.role ?? target.role
+  if (nextRole === 'ADMIN') {
+    if (target.authorizedStaff || input.authorizedStaff !== undefined) patch.authorizedStaff = false
+  } else if (input.authorizedStaff !== undefined) {
+    patch.authorizedStaff = input.authorizedStaff
+  }
 
   if (Object.keys(patch).length === 0) return target
 
@@ -245,6 +324,7 @@ export async function updateUser(
           name: users.name,
           role: users.role,
           active: users.active,
+          authorizedStaff: users.authorizedStaff,
         }),
     options.db,
   )
@@ -309,11 +389,16 @@ export async function setUserPassword(
  * yetki kontrolü kimlik: sorgu `actor.userId` ile sabitlenmiş, başkasının
  * kaydına genişletilemiyor. Ayrı yetki tanımlamak gereksiz olurdu; oturumu
  * olan herkes kendi adını görebilmeli.
+ *
+ * İşletme adı da burada: dar ekran menüsü hesabı "kim, hangi işletme, hangi
+ * rol" diye gösteriyor ve çalışanın işletme adını okuyabileceği başka yol
+ * yok (`getResetContext` `data:reset` istiyor). Join yalnız oturum sahibinin
+ * kiracısına bağlanıyor; RLS de `withTenant` altında başka kiracıyı kesiyor.
  */
 export async function currentProfile(
   actor: Actor,
   options: UserOptions = {},
-): Promise<{ id: string; name: string; email: string; role: Role } | null> {
+): Promise<{ id: string; name: string; email: string; role: Role; tenantName: string } | null> {
   const rows = await withTenant(
     actor.tenantId,
     (tx) =>
@@ -323,8 +408,10 @@ export async function currentProfile(
           name: users.name,
           email: users.email,
           role: users.role,
+          tenantName: tenants.name,
         })
         .from(users)
+        .innerJoin(tenants, eq(tenants.id, users.tenantId))
         // `actor.userId`: parametre YOK, yani çağıran yer hedefi değiştiremiyor.
         .where(and(eq(users.tenantId, actor.tenantId), eq(users.id, actor.userId)))
         .limit(1),

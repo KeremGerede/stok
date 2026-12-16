@@ -62,8 +62,16 @@ async function freshTenant(depotNames: string[] = []) {
 
 const csv = (lines: string[]) => new Uint8Array(Buffer.from(lines.join('\n'), 'utf8'))
 
+/**
+ * Yeni depo açan dosyalar bu dosyada varsayılan olarak ONAYLI yükleniyor (B4):
+ * sınanan şey depo açıldıktan sonraki davranış. Onaysız yol `depots: false`
+ * ile B4 testlerinde. Onay önizleme kimliğiyle.
+ */
+const depotConsent = new Map<string, { createNewDepots: true; depotConfirmation: string }>()
+const consent = (runId: string) => depotConsent.get(runId) ?? {}
+
 /** Tarayıcının yaptığı: dosyayı okur, kaydı açar, satırları gönderir, önizler. */
-async function upload(actor: Actor, lines: string[], prices: PriceUpdateOptions = NONE) {
+async function upload(actor: Actor, lines: string[], prices: PriceUpdateOptions = NONE, depots = true) {
   const file = await parseInventoryFile(csv(lines), 'envanter.csv')
   const { runId } = await startInventoryRun(
     actor,
@@ -71,7 +79,12 @@ async function upload(actor: Actor, lines: string[], prices: PriceUpdateOptions 
     opts,
   )
   await appendInventoryRows(actor, runId, { rows: file.rows }, opts)
-  return { runId, preview: await finalizeInventoryPreview(actor, runId, { ...opts, priceUpdates: prices }) }
+  const preview = await finalizeInventoryPreview(actor, runId, {
+    ...opts,
+    previewOptions: { ...prices, createNewDepots: depots },
+  })
+  if (depots) depotConsent.set(runId, { createNewDepots: true, depotConfirmation: preview.previewToken })
+  return { runId, preview }
 }
 
 async function drain(actor: Actor, runId: string) {
@@ -83,7 +96,7 @@ async function drain(actor: Actor, runId: string) {
 }
 
 async function run(actor: Actor, runId: string, begin: Record<string, unknown> = {}) {
-  await beginInventoryRun(actor, runId, begin, opts)
+  await beginInventoryRun(actor, runId, { ...consent(runId), ...begin }, opts)
   return drain(actor, runId)
 }
 
@@ -150,7 +163,7 @@ describe('stok sütunu olmayan dosya (PRD-26)', () => {
   it('yalnız ürün bilgisi güncelleniyor; hareket yok, "yeni sayım" sorusu yok, not söylüyor', async () => {
     const { t, actor } = await freshTenant(['Merkez'])
     await createProduct(actor, { sku: 'SZ-1', name: 'Eski Ad', category: 'Eski Kat', brand: 'Eski Marka' }, opts)
-    const lines = ['Malzeme Kodu;Malzeme Açıklaması;Kategori;Ambar', 'SZ-1;Yeni Ad;;Merkez']
+    const lines = ['Malzeme Kodu;Malzeme Adı;Kategori;Ambar', 'SZ-1;Yeni Ad;;Merkez']
     const { runId, preview } = await upload(actor, lines)
 
     expect(preview.counts).toMatchObject({ productUpdates: 1, update: 1, emptyQty: 0, increase: 0, decrease: 0 })
@@ -174,7 +187,7 @@ describe('ürün bilgisi', () => {
     await createProduct(actor, { sku: 'PB-1', name: 'Kalem', unit: 'ADET', category: 'Kırtasiye', brand: 'A', minStock: 5 }, opts)
     await createProduct(actor, { sku: 'PB-2', name: 'Aynı Kalır', category: 'X' }, opts)
     const { runId, preview } = await upload(actor, [
-      'Malzeme Kodu;Malzeme Açıklaması;Kategori;Marka;Kritik Seviye;Birim',
+      'Malzeme Kodu;Malzeme Adı;Kategori;Marka;Kritik Seviye;Birim',
       'PB-1;Mavi Kalem;;B;0;AD',
       'PB-2;Aynı Kalır;X;;;',
     ])
@@ -192,7 +205,7 @@ describe('ürün bilgisi', () => {
     await createProduct(actor, { sku: 'BR-2', name: 'İki' }, opts)
     await seedStock(actor, a.productId, 1, depots.D1)
     const { runId, preview } = await upload(actor, [
-      'Malzeme Kodu;Malzeme Açıklaması;Kategori;Marka;Ambar;Envanter Miktarı',
+      'Malzeme Kodu;Malzeme Adı;Kategori;Marka;Ambar;Envanter Miktarı',
       'BR-1;Bir;Kat A;;D1;4',
       'BR-1;;;Marka B;D2;6',
       'BR-2;İki X;;;D1;1',
@@ -200,7 +213,7 @@ describe('ürün bilgisi', () => {
     ])
     expect(preview.counts.error).toBe(2)
     expect(preview.errors.map((e) => e.rowNumber)).toEqual([4, 5])
-    expect(preview.errors[0]!.issues[0]!.message).toContain('farklı Malzeme Açıklaması var (satır 4, 5)')
+    expect(preview.errors[0]!.issues[0]!.message).toContain('farklı Ürün Adı var (satır 4, 5)')
     await run(actor, runId)
 
     // İki satırın bilgisi birleşti: Kategori 2. satırdan, Marka 3. satırdan.
@@ -216,7 +229,7 @@ describe('fiyat (PRC-16, ürün aktarımıyla aynı kurallar)', () => {
     const { t, actor } = await freshTenant(['Merkez'])
     await createProduct(actor, { sku: 'FY-1', name: 'Fiyatlı', purchasePrice: 4, salePrice: 9 }, opts)
     const lines = [
-      'Malzeme Kodu;Malzeme Açıklaması;Alış Fiyatı;Satış Fiyatı;Ortalama Değer;Ambar;Envanter Miktarı',
+      'Malzeme Kodu;Malzeme Adı;Alış Fiyatı;Satış Fiyatı;Ortalama Değer;Ambar;Envanter Miktarı',
       'FY-1;Fiyatlı;6;12;99,99;Merkez;3',
     ]
 
@@ -245,9 +258,9 @@ describe('fiyat (PRC-16, ürün aktarımıyla aynı kurallar)', () => {
 
   it('sütunu olmayan fiyat seçeneği reddediliyor; yeni ürün dosyadaki fiyatlarla açılıyor', async () => {
     const { t, actor } = await freshTenant(['Merkez'])
-    expect(await code(upload(actor, ['Malzeme Kodu;Malzeme Açıklaması', 'X;Ad'], PURCHASE_ONLY))).toBe('IMPORT_PRICE_COLUMN_MISSING')
+    expect(await code(upload(actor, ['Malzeme Kodu;Malzeme Adı', 'X;Ad'], PURCHASE_ONLY))).toBe('IMPORT_PRICE_COLUMN_MISSING')
     const { runId } = await upload(actor, [
-      'Malzeme Kodu;Malzeme Açıklaması;Birim;Alış Fiyatı;Satış Fiyatı;Ambar;Envanter Miktarı',
+      'Malzeme Kodu;Malzeme Adı;Birim;Alış Fiyatı;Satış Fiyatı;Ambar;Envanter Miktarı',
       'YF-1;Yeni Fiyatlı;AD;3,5049;7;Merkez;2',
     ])
     await run(actor, runId)
@@ -262,7 +275,7 @@ describe('stok, alış fiyatı ve panel değeri (PRC-12)', () => {
     await seedStock(actor, p.productId, 10, depots.Merkez)
     expect(await value(t, actor)).toBe(40)
 
-    const header = 'Malzeme Kodu;Malzeme Açıklaması;Alış Fiyatı;Ambar;Envanter Miktarı'
+    const header = 'Malzeme Kodu;Malzeme Adı;Alış Fiyatı;Ambar;Envanter Miktarı'
     // Stok 10 → 5, alış 4 → 6 (seçenek açık): 5 × 6.
     const a = await upload(actor, [header, 'DG-1;Değerli;6;Merkez;5'], PURCHASE_ONLY)
     await run(actor, a.runId, { ...PURCHASE_ONLY, priceConfirmation: a.preview.previewToken })
@@ -304,7 +317,7 @@ describe('ortak depo kuralı (Y1, Y2)', () => {
     const { t, actor, depots } = await freshTenant(['D1', 'D2'])
     const p = await createProduct(actor, { sku: 'CD-1', name: 'Eski' }, opts)
     await seedStock(actor, p.productId, 5, depots.D1)
-    const { runId, preview } = await upload(actor, ['Malzeme Kodu;Malzeme Açıklaması;Ambar;Envanter Miktarı', 'CD-1;Yeni;;9'])
+    const { runId, preview } = await upload(actor, ['Malzeme Kodu;Malzeme Adı;Ambar;Envanter Miktarı', 'CD-1;Yeni;;9'])
     expect(preview.counts).toMatchObject({ noDepot: 1, productUpdates: 1 })
     expect(preview.noDepot).toEqual([expect.objectContaining({ sku: 'CD-1', message: expect.stringContaining('Depo belirlenemedi') })])
     await run(actor, runId)
@@ -319,7 +332,7 @@ describe('ortak depo kuralı (Y1, Y2)', () => {
   it('deposuz işletmede dosya iki depo açıyorsa boş Ambar satırı belirsiz; tek depo açıyorsa o depoya', async () => {
     const one = await freshTenant()
     const a = await upload(one.actor, [
-      'Malzeme Kodu;Malzeme Açıklaması;Birim;Ambar;Envanter Miktarı',
+      'Malzeme Kodu;Malzeme Adı;Birim;Ambar;Envanter Miktarı',
       'YD-1;Bir;AD;Ana;2',
       'YD-2;İki;AD;;3',
     ])
@@ -330,7 +343,7 @@ describe('ortak depo kuralı (Y1, Y2)', () => {
 
     const two = await freshTenant()
     const b = await upload(two.actor, [
-      'Malzeme Kodu;Malzeme Açıklaması;Birim;Ambar;Envanter Miktarı',
+      'Malzeme Kodu;Malzeme Adı;Birim;Ambar;Envanter Miktarı',
       'YD-1;Bir;AD;Ana;2',
       'YD-2;İki;AD;Yan;2',
       'YD-3;Üç;AD;;3',
@@ -348,7 +361,7 @@ describe('kısıtlar ve tutarlılık', () => {
     const p = await createProduct(actor, { sku: 'AT-1', name: 'Eski' }, opts)
     await seedOpeningStock(admin.db, t, p.productId, '10.000')
     await admin.client`INSERT INTO depots (tenant_id, name) VALUES (${t.tenantId}, 'Sonra')`
-    const { runId, preview } = await upload(actor, ['Malzeme Kodu;Malzeme Açıklaması;Ambar;Envanter Miktarı', 'AT-1;Yeni;Sonra;4'])
+    const { runId, preview } = await upload(actor, ['Malzeme Kodu;Malzeme Adı;Ambar;Envanter Miktarı', 'AT-1;Yeni;Sonra;4'])
     expect(preview.counts).toMatchObject({ unassigned: 1, update: 1 })
     expect(preview.unassigned).toHaveLength(1)
     const progress = await run(actor, runId)
@@ -363,7 +376,7 @@ describe('kısıtlar ve tutarlılık', () => {
     const { t, actor, depots } = await freshTenant(['Merkez'])
     const p = await createProduct(actor, { sku: 'CK-1', name: 'Eski' }, opts)
     await seedStock(actor, p.productId, 2, depots.Merkez)
-    const { runId } = await upload(actor, ['Malzeme Kodu;Malzeme Açıklaması;Ambar;Envanter Miktarı', 'CK-1;Dosyadaki;Merkez;9'])
+    const { runId } = await upload(actor, ['Malzeme Kodu;Malzeme Adı;Ambar;Envanter Miktarı', 'CK-1;Dosyadaki;Merkez;9'])
     await patchProduct(actor, p.productId, { brand: 'Formdan' }, opts)
     const progress = await run(actor, runId)
 
@@ -376,7 +389,7 @@ describe('kısıtlar ve tutarlılık', () => {
     const { t, actor, depots } = await freshTenant(['Merkez'])
     const p = await createProduct(actor, { sku: 'KC-1', name: 'Eski' }, opts)
     await seedStock(actor, p.productId, 2, depots.Merkez)
-    const { runId } = await upload(actor, ['Malzeme Kodu;Malzeme Açıklaması;Ambar;Envanter Miktarı', 'KC-1;Yeni;Merkez;9'])
+    const { runId } = await upload(actor, ['Malzeme Kodu;Malzeme Adı;Ambar;Envanter Miktarı', 'KC-1;Yeni;Merkez;9'])
     await beginInventoryRun(actor, runId, {}, opts)
     // Claim transaction'ı satırı alırken kaydı iptal eden geçici tetikleyici.
     const fn = `pr26d2c_${randomUUID().replaceAll('-', '')}`
@@ -405,7 +418,7 @@ describe('kısıtlar ve tutarlılık', () => {
     const { t, actor, depots } = await freshTenant(['Merkez'])
     const p = await createProduct(actor, { sku: 'KS-1', name: 'Eski' }, opts)
     await seedStock(actor, p.productId, 2, depots.Merkez)
-    const { runId } = await upload(actor, ['Malzeme Kodu;Malzeme Açıklaması;Ambar;Envanter Miktarı', 'KS-1;Yeni;Merkez;9'])
+    const { runId } = await upload(actor, ['Malzeme Kodu;Malzeme Adı;Ambar;Envanter Miktarı', 'KS-1;Yeni;Merkez;9'])
     await beginInventoryRun(actor, runId, {}, opts)
     const fn = `pr26d2_${randomUUID().replaceAll('-', '')}`
     await admin.client.unsafe(`
@@ -439,7 +452,7 @@ describe('kısıtlar ve tutarlılık', () => {
     await seedStock(actor, a.productId, 1, depots.Merkez)
     await seedStock(actor, b.productId, 1, depots.Merkez)
     const { runId } = await upload(actor, [
-      'Malzeme Kodu;Malzeme Açıklaması;Ambar;Envanter Miktarı',
+      'Malzeme Kodu;Malzeme Adı;Ambar;Envanter Miktarı',
       'KE-1;Yeni A;Merkez;3',
       'KE-2;Yeni B;Merkez;4',
     ])
@@ -466,5 +479,173 @@ describe('kısıtlar ve tutarlılık', () => {
     await admin.client`UPDATE import_runs SET preview_token = NULL WHERE id = ${runId}`
     await run(actor, runId)
     expect(await qtyIn(t, 'ES-1', depots.Merkez!)).toBe(6)
+  })
+})
+
+describe('yeni depo onayı (B4, KK2): Envanteri Güncelle', () => {
+  const HEADER_B4 = 'Malzeme Kodu;Malzeme Adı;Ambar;Envanter Miktarı;Birim;Alış Fiyatı'
+  const depotNames = async (t: TestTenant) =>
+    (await admin.client<{ name: string }[]>`SELECT name FROM depots WHERE tenant_id = ${t.tenantId} ORDER BY name`).map(
+      (d) => d.name,
+    )
+  const depotId = async (t: TestTenant, name: string) =>
+    (await admin.client<{ id: string }[]>`SELECT id FROM depots WHERE tenant_id = ${t.tenantId} AND name = ${name}`)[0]!.id
+  const skipped = (name: string) => ({
+    column: 'Ambar (Depo)',
+    message: `"${name}" deposu sistemde yok ve yeni depo oluşturulması onaylanmadı; satır işlenmedi.`,
+  })
+
+  it('onay yoksa yeni depo açılmıyor; atlanan satırın adı ve fiyatı aynı ürünün geçerli satırına karışmıyor; diğer satırlar işleniyor', async () => {
+    const { t, actor, depots } = await freshTenant(['Merkez'])
+    const p = await createProduct(actor, { sku: 'B4E-P', name: 'Eski Ad', purchasePrice: 4 }, opts)
+    await seedStock(actor, p.productId, 2, depots.Merkez)
+
+    const { runId, preview } = await upload(
+      actor,
+      [
+        HEADER_B4,
+        // Yeni ürün M'nin İLK satırı atlanıyor: ürünü ikinci (geçerli) satır açmalı.
+        'B4E-M;Yeni M;Ek Depo;2;AD;',
+        'B4E-M;Yeni M;Merkez;1;AD;',
+        // Atlanan satırın adı ve fiyatı birleştirilseydi geçerli satırla çelişir ya da ona yazılırdı.
+        'B4E-P;Başka Ad;Ek Depo;3;AD;9',
+        'B4E-P;Dosya Adı;Merkez;7;AD;',
+        'B4E-N;Yeni N;Ankara Depo;4;AD;',
+      ],
+      PURCHASE_ONLY,
+      false,
+    )
+    expect(preview.newDepots).toEqual({ names: ['Ek Depo', 'Ankara Depo'], opens: [], skippedRows: 3, confirmed: false })
+    expect(preview.counts).toMatchObject({ create: 1, newProducts: 1, update: 1, error: 3 })
+    expect(preview.depots).toEqual([{ name: 'Merkez', isNew: false }])
+    expect(preview.errors.map((e) => [e.rowNumber, e.issues])).toEqual([
+      [2, [skipped('Ek Depo')]],
+      [4, [skipped('Ek Depo')]],
+      [6, [skipped('Ankara Depo')]],
+    ])
+    expect(preview.priceChanges.purchase.changed).toBe(0)
+
+    const progress = await run(actor, runId, { ...PURCHASE_ONLY, priceConfirmation: preview.previewToken })
+    expect(progress).toMatchObject({ status: 'DONE', rows: { created: 1, updated: 1, invalid: 3 } })
+    expect(await depotNames(t)).toEqual(['Merkez'])
+    expect(await product(t, 'B4E-M')).toMatchObject({ name: 'Yeni M' })
+    expect(await qtyIn(t, 'B4E-M', depots.Merkez!)).toBe(1)
+    expect(await product(t, 'B4E-P')).toMatchObject({ name: 'Dosya Adı' })
+    expect(Number((await product(t, 'B4E-P'))!.purchase_price)).toBe(4)
+    expect(await qtyIn(t, 'B4E-P', depots.Merkez!)).toBe(7)
+    expect(await product(t, 'B4E-N')).toBeUndefined()
+    const report = await inventoryRunReport(actor, runId, opts)
+    expect(report.filter((r) => r.message.includes('onaylanmadı')).map((r) => r.rowNumber)).toEqual([2, 4, 6])
+    expect(await checkStockInvariant(t.tenantId, opts)).toEqual([])
+  })
+
+  it('onay verilince yeni depolar açılıyor; aynı ürün iki depoda doğru miktarla', async () => {
+    const { t, actor, depots } = await freshTenant(['Merkez'])
+    const { runId, preview } = await upload(actor, [
+      HEADER_B4,
+      'B4O-M;Yeni M;Ek Depo;2;AD;',
+      'B4O-M;Yeni M;Merkez;1;AD;',
+      'B4O-N;Yeni N;Ankara Depo;4;AD;',
+    ])
+    expect(preview.newDepots).toEqual({
+      names: ['Ek Depo', 'Ankara Depo'],
+      opens: ['Ek Depo', 'Ankara Depo'],
+      skippedRows: 0,
+      confirmed: true,
+    })
+
+    expect(await run(actor, runId)).toMatchObject({ status: 'DONE', rows: { created: 3 } })
+    expect(await depotNames(t)).toEqual(['Ankara Depo', 'Ek Depo', 'Merkez'])
+    expect(await qtyIn(t, 'B4O-M', await depotId(t, 'Ek Depo'))).toBe(2)
+    expect(await qtyIn(t, 'B4O-M', depots.Merkez!)).toBe(1)
+    expect(await qtyIn(t, 'B4O-N', await depotId(t, 'Ankara Depo'))).toBe(4)
+  })
+
+  it('yeni depo yoksa bölüm yok ve onay istenmiyor (mevcut davranış)', async () => {
+    const { t, actor, depots } = await freshTenant(['Merkez'])
+    const { runId, preview } = await upload(actor, [HEADER_B4, 'B4Y-1;Var Olan Depo;Merkez;3;AD;'], NONE, false)
+    expect(preview.newDepots).toBeNull()
+    expect(await run(actor, runId)).toMatchObject({ status: 'DONE', rows: { created: 1 } })
+    expect(await qtyIn(t, 'B4Y-1', depots.Merkez!)).toBe(3)
+  })
+
+  it('doğrudan istekle onay atlanamıyor; reddedilen onaydan sonra işleyici depo açmıyor', async () => {
+    const { t, actor } = await freshTenant(['Merkez'])
+    const { runId, preview } = await upload(actor, [HEADER_B4, 'B4D-1;Doğrudan;Ek Depo;2;AD;'])
+    for (const body of [
+      {},
+      { createNewDepots: true },
+      { createNewDepots: true, depotConfirmation: randomUUID() },
+      { depotConfirmation: preview.previewToken },
+    ]) {
+      expect(await code(beginInventoryRun(actor, runId, body, opts))).toBe('IMPORT_DEPOT_UNCONFIRMED')
+    }
+    expect(await code(processInventoryChunk(actor, runId, opts))).toBe('IMPORT_RUN_STATE')
+    expect(await depotNames(t)).toEqual(['Merkez'])
+    expect(await product(t, 'B4D-1')).toBeUndefined()
+  })
+
+  it('KK2 sınırı: onaysız yeni depoya atıf yapan boş ve sıfır miktarlı satırlar da tamamen atlanıyor; ürün ve fiyat değişmiyor', async () => {
+    const { t, actor } = await freshTenant(['Merkez'])
+    await createProduct(actor, { sku: 'B4B-P', name: 'Eski Ad', purchasePrice: 4 }, opts)
+    const { runId, preview } = await upload(
+      actor,
+      [
+        HEADER_B4,
+        // Miktar boş: stok yazmıyor ama adı ve fiyatı değiştirirdi.
+        'B4B-P;Yeni Ad;Ek Depo;;AD;9',
+        'B4B-Z;Sıfır Miktarlı;Ek Depo;0;AD;',
+        'B4B-M;Merkezde;Merkez;2;AD;',
+      ],
+      PURCHASE_ONLY,
+      false,
+    )
+    expect(preview.newDepots).toEqual({ names: ['Ek Depo'], opens: [], skippedRows: 2, confirmed: false })
+    expect(preview.errors.map((e) => [e.rowNumber, e.issues])).toEqual([
+      [2, [skipped('Ek Depo')]],
+      [3, [skipped('Ek Depo')]],
+    ])
+    expect(preview.counts).toMatchObject({ create: 1, productUpdates: 0, error: 2 })
+    expect(preview.priceChanges.purchase.changed).toBe(0)
+    const progress = await run(actor, runId, { ...PURCHASE_ONLY, priceConfirmation: preview.previewToken })
+    expect(progress).toMatchObject({ status: 'DONE', rows: { created: 1, invalid: 2 } })
+    expect(await depotNames(t)).toEqual(['Merkez'])
+    expect(await product(t, 'B4B-P')).toMatchObject({ name: 'Eski Ad', purchase_price: '4.00' })
+    expect(await product(t, 'B4B-Z')).toBeUndefined()
+  })
+
+  it('KK2 sınırı: onayla boş miktarlı satır işleniyor ama depo açmıyor (yazılacak stok yok)', async () => {
+    const { t, actor } = await freshTenant(['Merkez'])
+    await createProduct(actor, { sku: 'B4C-P', name: 'Eski Ad', purchasePrice: 4 }, opts)
+    const { runId, preview } = await upload(actor, [HEADER_B4, 'B4C-P;Yeni Ad;Başka Depo;;AD;9'], PURCHASE_ONLY)
+    expect(preview.errors).toEqual([])
+    // Plan onaydan sonra da dönüyor (ekran onayı buradan okuyor; dönmeseydi fiyat
+    // seçeneği değişince onay düşerdi); depo onayın konusu ama açılmıyor.
+    expect(preview.newDepots).toEqual({ names: ['Başka Depo'], opens: [], skippedRows: 0, confirmed: true })
+    const progress = await run(actor, runId, { ...PURCHASE_ONLY, priceConfirmation: preview.previewToken })
+    expect(progress).toMatchObject({ status: 'DONE', rows: { updated: 1, invalid: 0 } })
+    expect(await depotNames(t)).toEqual(['Merkez'])
+    expect(await product(t, 'B4C-P')).toMatchObject({ name: 'Yeni Ad', purchase_price: '9.00' })
+  })
+
+  it('yetkili çalışan da yeni depoyu yalnız onayla açıyor; çalışan envanter başlatamıyor', async () => {
+    const { t } = await freshTenant(['Merkez'])
+    await admin.client`UPDATE users SET authorized_staff = true WHERE id = ${t.staffUserId}`
+    const staff: Actor = { tenantId: t.tenantId, userId: t.staffUserId, role: 'STAFF', authorizedStaff: true }
+
+    const off = await upload(staff, [HEADER_B4, 'B4S-1;Yetkili;Ek Depo;2;AD;'], NONE, false)
+    expect(await run(staff, off.runId)).toMatchObject({ status: 'DONE', rows: { invalid: 1 } })
+    expect(await depotNames(t)).toEqual(['Merkez'])
+
+    const on = await upload(staff, [HEADER_B4, 'B4S-1;Yetkili;Ek Depo;5;AD;'])
+    expect(await run(staff, on.runId)).toMatchObject({ status: 'DONE', rows: { created: 1 } })
+    expect(await depotNames(t)).toEqual(['Ek Depo', 'Merkez'])
+
+    const plainStaff: Actor = { tenantId: t.tenantId, userId: t.staffUserId, role: 'STAFF' }
+    expect(
+      await code(
+        startInventoryRun(plainStaff, { fileName: 'a.csv', fileBytes: 1, totalRows: 1, columns: ['sku', 'qty'], unreadColumns: [] }, opts),
+      ),
+    ).toBe('FORBIDDEN')
   })
 })

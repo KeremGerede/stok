@@ -748,6 +748,11 @@ export const createUserSchema = z.object({
     .trim()
     .regex(/^\d{4,8}$/, 'PIN 4-8 rakam olmalı')
     .optional(),
+  /**
+   * Yetkili çalışan (C mimarisi). Varsayılan kapalı. Yalnız STAFF'ta anlamlı;
+   * yönetici rolünde servis false yazar (DB CHECK `users_authorized_staff_ck`).
+   */
+  authorizedStaff: z.boolean().default(false),
 })
 
 export type CreateUserInput = z.infer<typeof createUserSchema>
@@ -769,6 +774,11 @@ export const updateUserSchema = z.object({
     .regex(/^\d{4,8}$/, 'PIN 4-8 rakam olmalı')
     .nullable()
     .optional(),
+  /**
+   * YOKLUK "DOKUNMA" DEMEK, açık `false` "kaldır". Varsayılan verilseydi adı
+   * düzelten her güncelleme yetkiyi sessizce kaldırırdı.
+   */
+  authorizedStaff: z.boolean().optional(),
 })
 
 export type UpdateUserInput = z.infer<typeof updateUserSchema>

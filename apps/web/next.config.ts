@@ -72,7 +72,7 @@ const config: NextConfig = {
       /**
        * WS-SCAN: ZXing çözücüsünün WASM'ı modül olarak değil DOSYA olarak
        * derlemeye giriyor; import onun `/_next/static/media/...` adresini
-       * veriyor (src/app/tara/scanner.tsx). Turbopack `.wasm`'ı varsayılan
+       * veriyor (src/lib/scan/use-barcode-camera.ts). Turbopack `.wasm`'ı varsayılan
        * olarak WebAssembly modülü sayıyor ve adres yerine dışa aktarımları
        * veriyor. Aynı ayarı tek import'a yazan öznitelik (`with {
        * turbopackModuleType: 'asset' }`) bu sürümde WASM'ta etkisiz kaldı:

@@ -60,8 +60,10 @@ Bu belge önceki tasarım kurallarının (`PROJECT_BRAIN.md` §13,
 
 ## Kaynak
 
-`referans/` altındaki kareler, 5,7 saniyelik dikey bir tanıtım
-videosundan ffmpeg ile çıkarıldı (720×1280, 30 fps, 169 kare). Panel
+`referans/` kareleri, 5,7 saniyelik dikey bir tanıtım
+videosundan ffmpeg ile çıkarıldı (720×1280, 30 fps, 169 kare). Kaynağı ve
+kullanım izni belgelenmediği için kareler depoda tutulmuyor
+(`feature/tasarim-v2-temel`, 2026-12-16); tablo yalnız ne gösterdiklerini anlatıyor. Panel
 demosu y=445–835 bandında. Kare tabakaları her geçişi 30 fps'te kare kare
 gösteriyor:
 

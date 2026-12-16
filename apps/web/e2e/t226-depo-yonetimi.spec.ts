@@ -1,5 +1,5 @@
 import { type Page, expect, test } from '@playwright/test'
-import { okuVeOnizle } from './aktarim-adimlari'
+import { aktarVeOnayla, okuVeOnizle } from './aktarim-adimlari'
 
 /**
  * ============================================================================
@@ -49,7 +49,7 @@ async function envanterOnizle(page: Page, satirlar: string[]) {
   await page.setInputFiles('input[type="file"]', {
     name: `t226-${ek()}.csv`,
     mimeType: 'text/csv',
-    buffer: Buffer.from(['Malzeme Kodu;Malzeme Açıklaması;Ambar;Envanter Miktarı;Birim', ...satirlar].join('\n'), 'utf-8'),
+    buffer: Buffer.from(['Malzeme Kodu;Malzeme Adı;Ambar;Envanter Miktarı;Birim', ...satirlar].join('\n'), 'utf-8'),
   })
   await okuVeOnizle(page)
   const onizleme = page.locator('section[aria-label="Önizleme"]')
@@ -110,7 +110,9 @@ test('depo açılıyor, yeniden adlandırılıyor, arşivleniyor ve etkinleştir
   // Elle açılan depo dosya aktarımında TANINIYOR: aynı adla ikincisi açılmıyor.
   let onizleme = await envanterOnizle(page, [`${kod};Depo Yönetim Ürünü;${stoklu.toLocaleLowerCase('tr-TR')};7;AD`])
   await expect(onizleme).not.toContainText('yeni depo')
-  await page.getByRole('button', { name: /satırı uygula/i }).click()
+  // Yeni depo yok: onay bölümü de çıkmıyor (B4).
+  await expect(page.getByRole('group', { name: 'Yeni depolar bulundu' })).toHaveCount(0)
+  await aktarVeOnayla(page, page.getByRole('button', { name: /satırı uygula/i }))
   await expect(page.locator('section[aria-label="Sonuç"]')).toBeVisible({ timeout: 60_000 })
 
   // Stoklu depoda arşiv düğmesi yok, neden yazıyor; boş depoda var.

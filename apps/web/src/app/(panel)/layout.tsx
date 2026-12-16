@@ -1,4 +1,5 @@
-import { alertSummary } from '@stok/core'
+import { actorCan, alertSummary, currentProfile } from '@stok/core'
+import { PERMISSIONS, roleLabelFor } from '@stok/shared'
 import { appDb } from '@stok/db'
 import { redirect } from 'next/navigation'
 import { SessionKeepAlive } from '@/components/session-keepalive'
@@ -26,7 +27,7 @@ import { currentActor, sessionNeedsPersist } from '@/server/session'
  * `currentActor()` çağrısını ve `requirePermission()`'ını yapmaya devam
  * ediyor. Buradaki kontrol bir kolaylık (kabuğa rol lazım), güvenlik sınırı
  * değil. `currentActor()` `cache()` ile sarmalı, yani çift çağrı tek
- * sorguya iniyor.
+ * sorguya iniyor (yetkili çalışan bayrağının okunması dahil).
  * ============================================================================
  */
 export default async function PanelLayout({ children }: { children: React.ReactNode }) {
@@ -40,10 +41,22 @@ export default async function PanelLayout({ children }: { children: React.ReactN
 
   // Zilin sayısı düzende hesaplanıyor: her sayfada gerekiyor ve kabuk
   // sunucu bileşeni. İki ince sayım sorgusu, satır döndürmüyor.
-  const alerts = await alertSummary(actor, { db: appDb() })
+  // Profil (ad + işletme adı) dar ekran menüsünün başlığı için; zille paralel.
+  // Okunamazsa sayfa düşmüyor: menü yalnız rolü gösteriyor, çıkış yine orada.
+  const [alerts, profile] = await Promise.all([
+    alertSummary(actor, { db: appDb() }),
+    currentProfile(actor, { db: appDb() }).catch(() => null),
+  ])
 
   return (
-    <Shell role={actor.role} alerts={alerts}>
+    <Shell
+      // Yetki listesi sunucuda, `actorCan` ile: yetkili çalışan bayrağı yalnız
+      // burada (veritabanından) biliniyor. İstemciye yalnız sonuç gidiyor.
+      allowed={PERMISSIONS.filter((p) => actorCan(actor, p))}
+      roleText={roleLabelFor(actor.role, actor.authorizedStaff === true)}
+      alerts={alerts}
+      account={profile ? { name: profile.name, tenantName: profile.tenantName } : null}
+    >
       {needsPersist ? <SessionKeepAlive /> : null}
       {children}
     </Shell>

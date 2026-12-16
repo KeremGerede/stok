@@ -1,9 +1,17 @@
 import 'server-only'
 import { AppError } from '@stok/shared'
-import { type Actor, TOKEN_TTL, actorFromAccessToken, login, refreshSession } from '@stok/core'
+import {
+  type Actor,
+  TOKEN_TTL,
+  actorFromAccessToken,
+  login,
+  refreshSession,
+  withCurrentAuthorization,
+} from '@stok/core'
 import { appDb } from '@stok/db'
 import { cookies } from 'next/headers'
 import { cache } from 'react'
+import { logUnexpected } from './safe-log'
 
 /**
  * ============================================================================
@@ -130,7 +138,7 @@ const resolveSession = cache(async function resolveSession(): Promise<Session> {
       if (err instanceof AppError && err.code === 'TOKEN_EXPIRED') return null
       return null
     })
-    if (actor) return { actor, persisted: true }
+    if (actor) return { actor: await currentAuthorization(actor), persisted: true }
   }
 
   const refresh = jar.get(REFRESH_COOKIE)?.value
@@ -174,8 +182,29 @@ const resolveSession = cache(async function resolveSession(): Promise<Session> {
 
   // Aktör yeni erişim belirtecinden: belirteç sürümü (`ver`) yalnız orada ve
   // erişim çereziyle gelen aktörle aynı biçimde kuruluyor (T257 temizlik kapısı).
-  return { actor: await actorFromAccessToken(renewed.tokens.accessToken), persisted }
+  return {
+    actor: await currentAuthorization(await actorFromAccessToken(renewed.tokens.accessToken)),
+    persisted,
+  }
 })
+
+/**
+ * Yetkili çalışan bayrağı belirteçte YOK; her istekte veritabanından okunur
+ * (`resolveSession` `cache()`'li, yani istek başına bir kez). Böylece yönetici
+ * yetkiyi kaldırınca bir sonraki istek reddedilir; 15 dk beklenmez.
+ *
+ * OKUMA BAŞARISIZSA EK YETKİ YOK: aktör düz çalışan olarak devam eder.
+ * Fırlatmak her sayfayı 500'e çevirirdi; varsayılanı true yapmak ise
+ * doğrulanamayan yetkiyi açmak olurdu. Hata yutulmuyor, log'a düşüyor.
+ */
+async function currentAuthorization(actor: Actor): Promise<Actor> {
+  try {
+    return await withCurrentAuthorization(actor, { db: appDb() })
+  } catch (err) {
+    logUnexpected('session.authorization', err)
+    return { ...actor, authorizedStaff: false }
+  }
+}
 
 /**
  * İsteğin sahibini çözer. `null` dönüyor, fırlatmıyor: çağıran yer

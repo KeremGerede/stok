@@ -35,10 +35,15 @@ sonra operasyonel kolaylık kazanır.
 |---|---|---|
 | İşletme sahibi / yönetici | `ADMIN` | "Bir sorun var mı?" sorusuna tek bakışta cevap, kasa açığının görünür olması, rapor, kullanıcı ve ürün yönetimi |
 | Depocu / tezgâhtar | `STAFF` | Hızlı mal girişi/çıkışı, ürün ve stok sorgusu. Alış fiyatını görmez, yalnız kendi hareketlerini görür |
+| Yetkili çalışan (vardiya sorumlusu, depo şefi) | `STAFF` + `authorized_staff` | Ürün ve fiyat yönetimi, sayım onayı, transfer, tedarikçi ve depo, Excel, bütün hareketler ve geri alma. Kullanıcı yönetimi, veri temizleme, negatif stok ve Sistem Sağlığı yok (`SEC-17`) |
 | Muhasebeci (dolaylı) | — | Excel çıktısı; maliyet yöntemi kararı onun (`DAT-15`) |
 
-Yalnız iki rol var. Rol matrisi kodda tek kaynak (`packages/shared/src/roles.ts`)
-ve sunucuda zorlanır; arayüzde düğmeyi gizlemek yetki kontrolü değildir.
+Yalnız iki rol var: `ADMIN` ve `STAFF`. Yetkili çalışan üçüncü bir rol değil: rol
+`STAFF` kalır, `users.authorized_staff` bayrağı sabit bir ek izin grubunu seçer
+(`AUTHORIZED_STAFF_PERMISSIONS`, ADR-011). Yetkili çalışan yönetici sayılmaz (son
+yönetici koruması, veri temizleme, cron). Rol matrisi ve izin grubu kodda tek kaynak
+(`packages/shared/src/roles.ts`) ve sunucuda zorlanır; arayüzde düğmeyi gizlemek yetki
+kontrolü değildir.
 
 ## 3. Temel kullanım senaryoları
 
@@ -234,12 +239,18 @@ Yenileme maliyeti (Adım 3) henüz yazılmadı (`PRC-08`, `PRC-11`).
    yazamadığı için kalıcı hâle getirme işini `/oturum/yenile` yapar.
 4. **Mobil taşıması** (planlı): `Authorization: Bearer`, aynı `actorFromAccessToken`.
 5. **Yetki**: `Actor { tenantId, userId, role }` token'dan gelir, istemciden asla.
-   - `requirePermission` ihlalde 403 fırlatır.
+   - `authorizedStaff` token'da yok: web her istekte bir kez (`resolveSession`, `cache()`)
+     veritabanından okur (`withCurrentAuthorization` → `readUserAuthorization`, FORCE RLS).
+     Yalnız aktif `STAFF` satırında açılır; okuma başarısızsa false. Bayrak kaldırma bir
+     sonraki istekte etkili; rol ve aktiflik değişikliği yukarıdaki 15 dk gecikmeyle (T284).
+   - Tek karar noktası `canWith(role, authorizedStaff, permission)`; `requirePermission`
+     ihlalde 403 fırlatır, `actorCan` ve `canSeePrices` aynı aktörü alır.
    - Fiyat gizleme ayrı bir katmandır (`redact*`). Ekran rolü ikinci kez
      yorumlamaz, cevabın şeklinden türetir.
-   - Çalışan yalnız kendi hareketlerini görür (`movementUserScope`).
+   - `movement:read:all` olmayan yalnız kendi hareketlerini görür (`movementUserScope`).
+   - Kuyruktaki iş (Excel) isteyenin çalışma anındaki yetkisiyle üretilir (`SEC-18`).
 
-Tehditler, korumalar ve bilinen açıklar: `docs/SECURITY_MODEL.md` (S1–S17).
+Tehditler, korumalar ve bilinen açıklar: `docs/SECURITY_MODEL.md` (S1–S23).
 
 ## 10. Arka plan işleri ve cron
 
@@ -273,7 +284,7 @@ Bunlardan birini bozan değişiklik, testler yeşil olsa bile bozuktur.
 | INV-7 | Liste fiyatından sapma sebepsiz kaydedilemez; liste fiyatı istemciden alınmaz | DB CHECK + sunucu çözümü; `prices.test.ts` |
 | INV-8 | Miktar/para hesabında kayan nokta yok | `numeric.ts`, `NUMERIC` sütunlar |
 | INV-9 | Sebep/rol/birim/barkod türü/iş türü listeleri tek kaynaktan; DB CHECK onlardan üretilir | `schema-sync.test.ts` |
-| INV-10 | Alış fiyatı çalışana hiçbir yoldan gitmez (cevap, hata metni, log, Excel) | `role-matrix.test.ts`, `prices.test.ts`, e2e |
+| INV-10 | Alış fiyatı `price:read` yetkisi olmayana (düz çalışan) hiçbir yoldan gitmez (cevap, hata metni, log, Excel). Yetki aktörden okunur (`canSeePrices(actor)`: rol + yetkili çalışan bayrağı); yetkili çalışan fiyatı görür (`SEC-17`) | `role-matrix.test.ts`, `prices.test.ts`, `authorized-staff.test.ts`, e2e |
 
 Depo miktarı ayrı bir kopya olarak tutulmadığı için INV-1'in depo düzeyinde bir eşi gerekmiyor:
 depolar + atanmamış = `current_stock`, aynı defter satırlarından hesaplanıyor (§6, ADR-008).

@@ -103,8 +103,39 @@ describe('otomatik tanıma korunuyor', () => {
       assignments: suggested(seen),
     })
     expect(viaScreen).toEqual(await parseInventoryFile(csv(lines), 'dosya.csv'))
-    expect(viaScreen.columns).toEqual(['sku', 'name', 'depot', 'qty'])
-    expect(viaScreen.unreadColumns).toEqual(['Ortalama Değer', 'Envanter Tutarı'])
+    // T279: "Malzeme Açıklaması" otomatik olarak Ürün Adı'na gitmiyor; okunmayanlarda görünüyor.
+    expect(viaScreen.columns).toEqual(['sku', 'depot', 'qty'])
+    expect(viaScreen.unreadColumns).toEqual(['Malzeme Açıklaması', 'Ortalama Değer', 'Envanter Tutarı'])
+    expect(seen.columns.find((c) => c.header === 'Malzeme Açıklaması')?.suggested).toBeNull()
+
+    // Eski dosyada ad o sütundaysa kullanıcı elle eşliyor; onay istenmiyor.
+    const manual = choose<InventoryField>(seen, {
+      'Malzeme Kodu': 'sku',
+      'Malzeme Açıklaması': 'name',
+      Ambar: 'depot',
+      'Envanter Miktarı': 'qty',
+    })
+    expect(reviewInventoryMapping(seen.columns, manual)).toMatchObject({ issues: [], consents: [] })
+    const byHand = parseInventoryMatrix(matrix, { headerRowNumber: seen.headerRowNumber, assignments: manual })
+    expect(byHand.columns).toEqual(['sku', 'name', 'depot', 'qty'])
+    expect(byHand.rows[0]!.cells.name).toBe('Vida')
+  })
+
+  it('T279: Ürün Adı, Ürün İsmi ve Malzeme İsmi ad olarak tanınıyor; Malzeme Açıklaması tanınmıyor', async () => {
+    for (const header of ['Ürün Adı', 'Ürün İsmi', 'Malzeme İsmi', 'Malzeme Adı']) {
+      const product = await parseProductFile(csv([`Stok Kodu;${header}`, 'A-1;Kalem']), 'd.csv')
+      expect(product.columns, header).toEqual(['sku', 'name'])
+      expect(product.rows[0]!.cells.name).toBe('Kalem')
+      const inventory = await parseInventoryFile(csv([`Malzeme Kodu;${header}`, 'A-1;Kalem']), 'd.csv')
+      expect(inventory.columns, header).toEqual(['sku', 'name'])
+    }
+    const product = await parseProductFile(csv(['Stok Kodu;Malzeme Açıklaması', 'A-1;Uzun açıklama']), 'd.csv')
+    expect(product.columns).toEqual(['sku'])
+    expect(product.unreadColumns).toEqual(['Malzeme Açıklaması'])
+    // İkisi birlikteyse isim ada gidiyor, açıklama okunmuyor.
+    const both = await parseProductFile(csv(['Stok Kodu;Malzeme Açıklaması;Malzeme İsmi', 'A-1;Uzun;Kalem']), 'd.csv')
+    expect(both.rows[0]!.cells.name).toBe('Kalem')
+    expect(both.unreadColumns).toEqual(['Malzeme Açıklaması'])
   })
 })
 
@@ -176,9 +207,12 @@ describe('eşleştirme engelleri', () => {
       'IMPORT_MAPPING_INVALID:DUPLICATE_FIELD',
     )
 
+    // T278: Mal Kabul'de yalnız Stok Kodu zorunlu; adsız eşleştirme geçiyor.
     const noName = choose<ImportField>(seen, { 'Kod A': 'sku' })
-    expect(reviewProductMapping(seen.columns, noName).issues).toEqual([{ code: 'MISSING_REQUIRED', field: 'name' }])
-    expect(codeOf(() => parseProductMatrix(matrix, { headerRowNumber: 1, assignments: noName }))).toBe(
+    expect(reviewProductMapping(seen.columns, noName).issues).toEqual([])
+    const noSku = choose<ImportField>(seen, { Tanım: 'name' })
+    expect(reviewProductMapping(seen.columns, noSku).issues).toEqual([{ code: 'MISSING_REQUIRED', field: 'sku' }])
+    expect(codeOf(() => parseProductMatrix(matrix, { headerRowNumber: 1, assignments: noSku }))).toBe(
       'IMPORT_MAPPING_INVALID:MISSING_REQUIRED',
     )
     // Envanterde yalnız kod zorunlu.
@@ -285,21 +319,39 @@ describe('fiyat eşleştirmesi (PRC-16)', () => {
     }
   })
 
-  it('anlamı belirsiz fiyat başlığı açık onay istiyor', async () => {
-    for (const header of ['Ortalama Değer', 'Birim Maliyet', 'Ort. Maliyeti']) {
-      const matrix = await matrixOf([`Stok Kodu;Ürün Adı;${header}`, 'A-1;Kalem;2,5'])
+  it('anlamı belirsiz fiyat başlığı fiyata hiç eşlenemiyor; onay yolu yok (KK1, T280); iki türde de', async () => {
+    for (const header of ['Ortalama Değer', 'Birim Maliyet', 'Ort. Maliyeti', 'Cost']) {
+      const matrix = await matrixOf([`Stok Kodu;Ürün Adı;Envanter Miktarı;${header}`, 'A-1;Kalem;3;2,5'])
       const seen = inspectProductMatrix(matrix)
-      const assignments = choose<ImportField>(seen, { [header]: 'purchasePrice' })
-      const review = reviewProductMapping(seen.columns, assignments)
-      expect(review.issues).toEqual([])
-      expect(review.consents.map((c) => c.key)).toEqual(['PRICE:purchasePrice:2'])
-      expect(review.manualPriceColumns).toEqual([2])
-      const mapping = { headerRowNumber: 1, assignments }
-      expect(codeOf(() => parseProductMatrix(matrix, mapping))).toBe('IMPORT_MAPPING_INVALID:CONSENT')
-      expect(
-        parseProductMatrix(matrix, { ...mapping, consents: ['PRICE:purchasePrice:2'] }).rows[0]!.cells.purchasePrice,
-      ).toBe('2,5')
+      for (const field of ['purchasePrice', 'salePrice'] as const) {
+        const assignments = choose<ImportField>(seen, { [header]: field })
+        const review = reviewProductMapping(seen.columns, assignments)
+        expect(review).toEqual({ issues: [{ code: 'AMBIGUOUS_AS_PRICE', field, index: 3 }], consents: [], manualPriceColumns: [] })
+        // Eski onay anahtarı da işe yaramıyor: ayrıştırıcı satır üretmiyor.
+        expect(
+          codeOf(() => parseProductMatrix(matrix, { headerRowNumber: 1, assignments, consents: [`PRICE:${field}:3`] })),
+        ).toBe('IMPORT_MAPPING_INVALID:AMBIGUOUS_AS_PRICE')
+      }
+      const inv = inspectInventoryMatrix(matrix)
+      for (const field of ['purchasePrice', 'salePrice'] as const) {
+        const assignments = choose<InventoryField>(inv, { [header]: field })
+        expect(reviewInventoryMapping(inv.columns, assignments).issues).toEqual([
+          { code: 'AMBIGUOUS_AS_PRICE', field, index: 3 },
+        ])
+        expect(
+          codeOf(() => parseInventoryMatrix(matrix, { headerRowNumber: 1, assignments, consents: [`PRICE:${field}:3`] })),
+        ).toBe('IMPORT_MAPPING_INVALID:AMBIGUOUS_AS_PRICE')
+      }
     }
+  })
+
+  it('belirsiz başlık fiyat dışında bırakılınca dosya ayrıştırılıyor; elle eşlenen açık fiyat başlığı uyarıyla geçiyor', async () => {
+    const matrix = await matrixOf(['Stok Kodu;Ürün Adı;Ortalama Değer;Fiyat', 'A-1;Kalem;2,5;4'])
+    const seen = inspectProductMatrix(matrix)
+    const assignments = choose<ImportField>(seen, { Fiyat: 'purchasePrice' })
+    const review = reviewProductMapping(seen.columns, assignments)
+    expect(review).toEqual({ issues: [], consents: [], manualPriceColumns: [3] })
+    expect(parseProductMatrix(matrix, { headerRowNumber: 1, assignments }).rows[0]!.cells.purchasePrice).toBe('4')
   })
 
   it('tanınan fiyat sütunu uyarı ve onay istemiyor', async () => {

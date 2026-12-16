@@ -1,4 +1,4 @@
-import { type Role, roleLabel } from '@stok/shared'
+import type { Permission } from '@stok/shared'
 import type { AlertSummary } from '@stok/core'
 import Link from 'next/link'
 import { revalidatePath } from 'next/cache'
@@ -41,14 +41,24 @@ import { readTheme, writeTheme } from '@/server/theme'
  */
 
 export async function Shell({
-  role,
+  allowed,
+  roleText,
   alerts,
+  account,
   title,
   children,
 }: {
-  role: Role
+  /**
+   * Aktörün yetkileri (`actorCan` ile, düzende). Kabuk rol GÖRMÜYOR: yetkili
+   * çalışan rol olarak STAFF, ekranları yetkiden açılıyor (C mimarisi, Dilim B).
+   */
+  allowed: readonly Permission[]
+  /** Ekrandaki rol adı (`roleLabelFor`): "Yönetici", "Çalışan", "Yetkili çalışan". */
+  roleText: string
   /** Bildirim zilinin sayısı. Düzen hesaplıyor, kabuk yalnızca basıyor. */
   alerts: AlertSummary
+  /** Dar ekran menüsünün başlığı. Profil okunamadıysa `null`: yalnız rol görünür. */
+  account: { name: string; tenantName: string } | null
   /** Menüde karşılığı olmayan ekranlar için başlık (ör. "Yeni ürün"). */
   title?: string
   children: React.ReactNode
@@ -156,7 +166,7 @@ export async function Shell({
             </span>
           </Link>
 
-          <SidebarNav role={role} />
+          <SidebarNav allowed={allowed} />
 
           {/*
             Referans görselde burada kullanıcının fotoğrafı var. `Actor` isim
@@ -179,7 +189,7 @@ export async function Shell({
                 <circle cx="12" cy="7" r="4" />
               </svg>
               <span className="ray-ipucu pointer-events-none absolute left-full z-50 ml-4 rounded-full bg-rail px-3 py-1.5 text-[13px] font-medium whitespace-nowrap text-band-ink shadow-lg">
-                {roleLabel(role)}
+                {roleText}
               </span>
             </span>
             <form action={logout}>
@@ -223,7 +233,7 @@ export async function Shell({
             bulanık görünüyor; cam efektinin en çok fark edildiği yer burası.
           */}
           <header className="cam-yogun sticky top-0 z-30 flex flex-wrap items-center gap-3 rounded-none border-x-0 border-t-0 px-4 py-3 lg:top-4 lg:h-17 lg:flex-nowrap lg:rounded-card lg:border-x lg:border-t lg:py-0">
-            <PageHeading role={role} fallback={title} />
+            <PageHeading allowed={allowed} fallback={title} />
 
             {/*
               ARAMA ÜST ŞERİTTE, HER SAYFADA (Kural 05).
@@ -296,11 +306,21 @@ export async function Shell({
           </main>
         </div>
 
-        <BottomNav role={role} />
+        {/* Masaüstü rayıyla AYNI `logout` eylemi: çıkışın iki ayrı yolu olsaydı
+            biri güvenlik düzeltmesi alıp diğeri unutulurdu. */}
+        <BottomNav
+          allowed={allowed}
+          account={{
+            name: account?.name ?? null,
+            tenantName: account?.tenantName ?? null,
+            roleText,
+          }}
+          logoutAction={logout}
+        />
 
         {/* Ctrl+K paleti (T86). Kabuğun içinde çünkü her ekrandan açılmalı;
             görünmez, yalnızca kısayolu dinliyor. */}
-        <CommandPalette canCreate={role === 'ADMIN'} />
+        <CommandPalette canCreate={allowed.includes('product:create')} />
 
         {/* v2 açılış perdesi. SAYFADA DEĞİL KABUKTA: sayfa, giriş animasyonu
             süresince `filter` taşıyan template sarmalayıcısının içinde ve

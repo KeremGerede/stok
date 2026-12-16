@@ -1,9 +1,11 @@
 'use client'
 
-import type { Role } from '@stok/shared'
+import type { Permission } from '@stok/shared'
 import Link from 'next/link'
 import { motion, useReducedMotion } from 'motion/react'
 import { usePathname } from 'next/navigation'
+import { useCallback, useRef, useState } from 'react'
+import { type MenuAccount, MobileMenu } from './mobile-menu'
 import { isActive, visibleNav } from './nav-items'
 import { useGecis } from './sayfa-gecisi'
 
@@ -31,7 +33,7 @@ import { useGecis } from './sayfa-gecisi'
  */
 
 /**
- * KENAR RAYI — v2 (design/v2/referans/01-ana-panel.png).
+ * KENAR RAYI — v2 (design/v2/ekran/ray-kayma.png).
  *
  * Yalnız ikon; etiket üzerine gelince ya da klavyeyle odaklanınca balonda
  * çıkıyor (H12). Etiket DOM'da her an duruyor (`opacity` ile gizli,
@@ -43,10 +45,10 @@ import { useGecis } from './sayfa-gecisi'
  * yanardı; video ise tek bir dairenin hareketini gösteriyor ve göz yeni
  * yeri bu hareketten buluyor.
  */
-export function SidebarNav({ role }: { role: Role }) {
+export function SidebarNav({ allowed }: { allowed: readonly Permission[] }) {
   const pathname = usePathname()
   const { gorunenYol, baslat } = useGecis()
-  const items = visibleNav(role)
+  const items = visibleNav(allowed)
   const reduce = useReducedMotion()
 
   return (
@@ -62,7 +64,7 @@ export function SidebarNav({ role }: { role: Role }) {
           <div key={item.href} className="contents">
             {/* Yönetici bölümünden önce ayırıcı: günlük işler ile yönetim
                 işleri farklı şeyler, göz bunu ayırt edebilmeli. */}
-            {item.adminOnly && !items[index - 1]?.adminOnly ? (
+            {item.permission !== null && items[index - 1]?.permission === null ? (
               <span aria-hidden className="my-1.5 h-px w-6 bg-rail-ink/25" />
             ) : null}
             <Link
@@ -114,19 +116,43 @@ export function SidebarNav({ role }: { role: Role }) {
 /**
  * Alt gezinme çubuğu (<1024px) — karar TD4.
  *
- * Dört sekme, her biri 64 px yüksekliğinde ve ekran genişliğinin dörtte
- * birinde: 390 px'lik bir telefonda 97×64 px'lik hedef. WCAG 2.5.5'in
- * istediği 44 px'in iki katından fazla, çünkü depoda eldiven var.
+ * Beş sekme, her biri 64 px yüksekliğinde ve ekran genişliğinin beşte
+ * birinde: 390 px'lik bir telefonda 78×64 px'lik hedef. WCAG 2.5.5'in
+ * istediği 44 px'in üstünde, çünkü depoda eldiven var. Ortadaki sekme Barkod
+ * Oku: telefonun asıl işi.
  *
- * Yalnızca `primary` maddeler burada. Kullanıcılar ve Sağlık günde bir
- * açılan yönetim ekranları; onları da sığdırmaya çalışmak dört hedefi de
- * daraltırdı. Onlara masaüstünden veya doğrudan adresle gidiliyor.
+ * Dört `primary` bağlantı + Menü. Geri kalan her ekran (yönetim dahil) ve
+ * hesap/çıkış Menü panelinde. Panel olmadan bu ekranlara ve çıkışa dar
+ * ekranda hiç ulaşılamıyordu.
  */
-export function BottomNav({ role }: { role: Role }) {
+export function BottomNav({
+  allowed,
+  account,
+  logoutAction,
+}: {
+  allowed: readonly Permission[]
+  account: MenuAccount
+  logoutAction: () => Promise<void>
+}) {
   const pathname = usePathname()
   const { gorunenYol, baslat } = useGecis()
-  const items = visibleNav(role).filter((item) => item.primary)
   const reduce = useReducedMotion()
+  const all = visibleNav(allowed)
+  const items = all.filter((item) => item.primary)
+  const menuItems = all.filter((item) => !item.primary)
+  const menuButton = useRef<HTMLButtonElement>(null)
+
+  // Panel hangi yolda açıldıysa yalnız o yolda açık. Gezinme (geri/ileri
+  // dahil) yolu değiştirince panel kendiliğinden kapanıyor; ayrı bir efekt
+  // ve ara durum gerekmiyor.
+  const [openAt, setOpenAt] = useState<string | null>(null)
+  const open = openAt === pathname
+  const leave = useCallback(() => setOpenAt(null), [])
+  const close = useCallback(() => {
+    setOpenAt(null)
+    menuButton.current?.focus()
+  }, [])
+  const menuCurrent = menuItems.some((item) => isActive(item, pathname))
 
   // v2: rayın telefondaki karşılığı. Altta yüzen espresso hap; etiketler
   // burada GÖRÜNÜR, çünkü dokunmatikte üzerine gelme yok ve balon çıkmaz.
@@ -166,6 +192,46 @@ export function BottomNav({ role }: { role: Role }) {
           </Link>
         )
       })}
+      <button
+        ref={menuButton}
+        type="button"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => setOpenAt(pathname)}
+        // v2 alt çubuğu koyu: Menü de öteki sekmelerin ray renklerini alıyor.
+        // Açık temanın `text-ink-3`'ü koyu rayda ~2,9:1 kalıp okunmuyordu.
+        className={`ray-baglanti relative flex flex-1 flex-col items-center justify-center gap-0.5 rounded-full text-[11.5px] font-semibold ${
+          menuCurrent ? 'bg-rail-active text-rail-active-ink' : 'text-rail-ink'
+        }`}
+      >
+        <span className="ray-ikon relative">
+          <svg
+            aria-hidden
+            width="19"
+            height="19"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+          >
+            <circle cx="5" cy="12" r="1" />
+            <circle cx="12" cy="12" r="1" />
+            <circle cx="19" cy="12" r="1" />
+          </svg>
+        </span>
+        Menü
+      </button>
+      {open ? (
+        <MobileMenu
+          items={menuItems}
+          pathname={pathname}
+          account={account}
+          logoutAction={logoutAction}
+          onClose={close}
+          onLeave={leave}
+        />
+      ) : null}
     </nav>
   )
 }
@@ -179,9 +245,9 @@ export function BottomNav({ role }: { role: Role }) {
  *
  * Menüde olmayan yollar (`/urunler/yeni` gibi) kendi başlıklarını veriyor.
  */
-export function PageHeading({ role, fallback }: { role: Role; fallback?: string }) {
+export function PageHeading({ allowed, fallback }: { allowed: readonly Permission[]; fallback?: string }) {
   const pathname = usePathname()
-  const match = visibleNav(role).find((item) => isActive(item, pathname))
+  const match = visibleNav(allowed).find((item) => isActive(item, pathname))
 
   return (
     <h1 className="font-display text-xl font-semibold tracking-tight">

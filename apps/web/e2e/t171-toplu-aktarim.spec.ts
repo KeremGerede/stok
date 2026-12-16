@@ -1,5 +1,5 @@
 import { type Locator, type Page, expect, test } from '@playwright/test'
-import { okuVeOnizle } from './aktarim-adimlari'
+import { aktarVeOnayla, okuVeOnizle } from './aktarim-adimlari'
 
 /**
  * ============================================================================
@@ -78,7 +78,7 @@ test('dosya tarayıcıda okunuyor, ilerleme görünüyor, sonuç ve rapor iniyor
       if (document.querySelector('[role="progressbar"]')) w.ilerlemeGorundu = true
     }).observe(document.body, { childList: true, subtree: true })
   })
-  await page.getByRole('button', { name: /satırı aktar/i }).click()
+  await aktarVeOnayla(page, page.getByRole('button', { name: /satırı aktar/i }))
 
   const sonuc = page.locator('section[aria-label="Sonuç"]')
   await expect(sonuc, 'sonuç paneli gelmedi').toBeVisible({ timeout: 60_000 })
@@ -103,7 +103,7 @@ test('boş fiyat hücresi fiyatı korur; fiyat ürün formundan temizlenir (PRC-
   await girisYap(page)
 
   async function uygula() {
-    await page.getByRole('button', { name: /satırı aktar/i }).click()
+    await aktarVeOnayla(page, page.getByRole('button', { name: /satırı aktar/i }))
     await expect(page.locator('section[aria-label="Sonuç"]')).toContainText('Aktarım tamamlandı.', { timeout: 60_000 })
   }
 
@@ -136,7 +136,7 @@ test('iptal: aktarım duruyor, işlenen satırlar kalıyor, kalanlar "işlenmedi
   await girisYap(page)
   await onizle(page, [BASLIK, ...satirlar(n, toplam)])
 
-  await page.getByRole('button', { name: /satırı aktar/i }).click()
+  await aktarVeOnayla(page, page.getByRole('button', { name: /satırı aktar/i }))
   const ilerleme = page.locator('section[aria-label="Aktarım"]')
   await expect(ilerleme.getByRole('progressbar')).toBeVisible()
   await ilerleme.getByRole('button', { name: 'İptal et' }).click()

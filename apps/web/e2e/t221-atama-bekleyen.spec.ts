@@ -1,5 +1,5 @@
 import { type Page, expect, test } from '@playwright/test'
-import { okuVeOnizle } from './aktarim-adimlari'
+import { aktarVeOnayla, okuVeOnizle } from './aktarim-adimlari'
 
 /**
  * ============================================================================
@@ -65,7 +65,7 @@ test.describe('depolu işletme', () => {
       mimeType: 'text/csv',
       buffer: Buffer.from(
         [
-          'Malzeme Kodu;Malzeme Açıklaması;Ambar;Envanter Miktarı;Birim',
+          'Malzeme Kodu;Malzeme Adı;Ambar;Envanter Miktarı;Birim',
           `ATB-${n};Atama Rozeti Ürünü;Rozet A ${n};1;AD`,
           `ATB-${n};Atama Rozeti Ürünü;Rozet B ${n};1;AD`,
         ].join('\n'),
@@ -74,7 +74,7 @@ test.describe('depolu işletme', () => {
     })
     await okuVeOnizle(page)
     await expect(page.locator('section[aria-label="Önizleme"]')).toBeVisible({ timeout: 30_000 })
-    await page.getByRole('button', { name: /satırı uygula/i }).click()
+    await aktarVeOnayla(page, page.getByRole('button', { name: /satırı uygula/i }), { yeniDepolar: true })
     await expect(page.locator('section[aria-label="Sonuç"]')).toBeVisible({ timeout: 60_000 })
   }
 

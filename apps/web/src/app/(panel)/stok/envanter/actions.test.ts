@@ -47,7 +47,13 @@ function unwrap<T>(result: { ok: true; value: T } | { ok: false; error: string }
   return result.value
 }
 
-const HEADER = 'Malzeme Kodu;Malzeme Açıklaması;Ambar;Envanter Miktarı;Birim;Ortalama Değer'
+const HEADER = 'Malzeme Kodu;Malzeme Adı;Ambar;Envanter Miktarı;Birim;Ortalama Değer'
+
+/**
+ * Ekranın yaptığı gibi: yeni depo kutusu işaretli önizleme (B4) ve başlatmada o
+ * önizlemenin kimliği. Onaysız yol core'daki B4 testlerinde.
+ */
+const depotConsent = new Map<string, { createNewDepots: true; depotConfirmation: string }>()
 
 /** Tarayıcının yaptığı: dosyayı oku, satırları gönder, önizle. */
 async function upload(lines: string[], fileName = 'envanter.csv') {
@@ -62,11 +68,13 @@ async function upload(lines: string[], fileName = 'envanter.csv') {
     }),
   )
   unwrap(await appendInventoryRowsAction(runId, file.rows))
-  return { runId, preview: unwrap(await previewInventoryAction(runId)) }
+  const preview = unwrap(await previewInventoryAction(runId, { createNewDepots: true }))
+  depotConsent.set(runId, { createNewDepots: true, depotConfirmation: preview.previewToken })
+  return { runId, preview }
 }
 
 async function drain(runId: string, confirmNewCount?: boolean) {
-  let progress = unwrap(await beginInventoryAction(runId, { confirmNewCount }))
+  let progress = unwrap(await beginInventoryAction(runId, { confirmNewCount, ...depotConsent.get(runId) }))
   while (progress.status === 'RUNNING') progress = unwrap(await processInventoryChunkAction(runId))
   return progress
 }
@@ -87,6 +95,16 @@ describe('envanter eylemleri', () => {
       { name: 'Eylem Şube', isNew: true },
     ])
     expect(preview.notices.join(' ')).toContain('Ortalama Değer')
+    expect(preview.newDepots).toEqual({
+      names: ['Eylem Merkez', 'Eylem Şube'],
+      opens: ['Eylem Merkez', 'Eylem Şube'],
+      skippedRows: 0,
+      confirmed: true,
+    })
+
+    // B4: eyleme elle gönderilen onay, önizlemenin kimliği olmadan depo açtırmıyor.
+    const refused = await beginInventoryAction(runId, { createNewDepots: true })
+    expect(refused.ok ? '' : refused.error).toContain('onaylanmadı')
 
     const progress = await drain(runId)
     expect(progress).toMatchObject({ status: 'DONE', rows: { created: 3, invalid: 0 } })
@@ -123,7 +141,7 @@ describe('envanter eylemleri', () => {
   it('fiyat seçenekleri eylemden taşınıyor; açık seçenek ekrandaki onay kimliği olmadan başlamıyor (PRD-26)', async () => {
     await login(tenant.adminEmail)
     const sku = `FY-${randomUUID().slice(0, 8)}`
-    const header = 'Malzeme Kodu;Malzeme Açıklaması;Envanter Miktarı;Birim;Alış Fiyatı'
+    const header = 'Malzeme Kodu;Malzeme Adı;Envanter Miktarı;Birim;Alış Fiyatı'
     const read = async (line: string, fileName: string) => {
       const file = await parseInventoryFile(new Uint8Array(Buffer.from([header, line].join('\n'), 'utf8')), fileName)
       const { runId } = unwrap(
@@ -168,7 +186,7 @@ describe('envanter eylemleri', () => {
       totalRows: 1,
       columns: ['sku', 'qty', 'depot'],
     })
-    expect(result).toEqual({ ok: false, error: 'Bu işlem için yetkiniz yok', retryable: false })
+    expect(result).toEqual({ ok: false, error: 'Bu işlemi gerçekleştirmek için gerekli yetkiye sahip değilsiniz. Yetkileriniz hakkında yöneticinizle iletişime geçebilirsiniz.', retryable: false })
   })
 
   it('oturumsuz çağrı fırlatmıyor, Türkçe hata dönüyor', async () => {
