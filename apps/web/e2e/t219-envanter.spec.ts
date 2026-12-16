@@ -243,6 +243,9 @@ test('çalışan envanter ekranını, bağlantısını ve raporunu göremiyor', 
   await girisYap(page, CALISAN)
   await page.goto('/stok')
   await expect(page.getByRole('link', { name: 'Dosyadan Aktar' })).toHaveCount(0)
+  // S5: üç rolde düğme görünürlüğü; çalışanda içeri/dışarı aktarım ve ürün tanımı yok.
+  await expect(page.getByRole('link', { name: '+ Yeni ürün' })).toHaveCount(0)
+  await expect(page.getByText(/Excel'e aktar|Raporu hazırla/)).toHaveCount(0)
 
   await page.goto('/stok/envanter')
   await expect.poll(() => new URL(page.url()).pathname).toBe('/stok')

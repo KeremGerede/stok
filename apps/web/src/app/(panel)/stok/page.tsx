@@ -188,6 +188,8 @@ export default async function StockPage({
   }
 
   const message = messageFrom(params)
+  // Eski kural aynen: yetki VE ekranda satır varsa. Boş sonucu indirmek anlamsız.
+  const showExport = canExport && page.rows.length > 0
 
   return (
     <div className="space-y-4">
@@ -197,9 +199,10 @@ export default async function StockPage({
         bantın altında ayrı bir şerit olsaydı arama ile onu daraltan kutular
         iki ayrı yerde dururdu.
 
-        Excel düğmesi bantta DEĞİL, tablonun başlığında: dosya ekrandaki
-        süzgeçlerle aynı satırları içeriyor, yani tabloya ait. Bantta açık
-        zemin varsayan yardım metni (`ExportControl`) de okunmazdı.
+        Excel düğmesi "Dosyadan Aktar"ın yanında (S5, kullanıcı kararı
+        2026-12-16): içeri ve dışarı aktarım tek eylem satırında. Tek yerde;
+        tablo başlığında ikinci bir düğme yok. `ExportControl` bant zemininde
+        `tone="band"` ile çiziliyor, açık zemin metni koyu bantta okunmazdı.
       */}
       <section
         className="bant kademe relative overflow-hidden rounded-card bg-band p-5 text-band-ink shadow-[0_18px_40px_-16px_rgb(43_29_20/0.55)] sm:p-6"
@@ -222,8 +225,20 @@ export default async function StockPage({
           {/* Her düğme kendi yetkisinden (C mimarisi, Dilim B): hedef sayfanın
               kontrolüyle aynı yetki. Tek bir rol kapısı, yetkili çalışana açık
               ekranları gizler ya da bir gün kapalı bir ekranı gösterirdi. */}
-          {canImport || canCreateProduct ? (
+          {canImport || canCreateProduct || showExport ? (
             <div className="flex flex-wrap gap-2">
+              {/* Sıra soldan sağa: Excel'e aktar, Dosyadan Aktar, + Yeni ürün
+                  (S5, kullanıcı kararı 2026-12-16). Birincil eylem en sağda. */}
+              {showExport ? (
+                <ExportControl
+                  href={exportHref('/api/rapor/stok', filters)}
+                  plan={exportPlan}
+                  error={exportError}
+                  queueAction={queueExport}
+                  tone="band"
+                  title="Excel dosyası ekrandaki süzgeçlerle aynı satırları içerir."
+                />
+              ) : null}
               {/* PRD-26: Mal Kabul ve Envanteri Güncelle tek ekranda; tür orada seçiliyor. */}
               {canImport ? (
                 <Link
@@ -377,17 +392,6 @@ export default async function StockPage({
         className="cam-yogun kademe overflow-hidden"
         style={{ '--i': 1 } as React.CSSProperties}
       >
-        {canExport && page.rows.length > 0 ? (
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
-            <p className="text-sm text-ink-2">Excel dosyası ekrandaki süzgeçlerle aynı satırları içerir.</p>
-            <ExportControl
-              href={exportHref('/api/rapor/stok', filters)}
-              plan={exportPlan}
-              error={exportError}
-              queueAction={queueExport}
-            />
-          </div>
-        ) : null}
         {page.rows.length === 0 ? (
           hasFilter ? (
             // FİLTRE BOŞ DÖNDÜ ile HİÇ ÜRÜN YOK farklı durumlar. Elinde 1.248
@@ -413,7 +417,12 @@ export default async function StockPage({
             />
           )
         ) : (
-          <div className="overflow-x-auto">
+          // `relative`: satırlardaki `sr-only` durum alanı (`stock-quick.tsx`)
+          // `position: absolute`. Konumlu bir atası olmayınca kutusu sayfanın
+          // kendisi oluyor, `overflow-x-auto` kırpmasından kaçıp BÜTÜN sayfayı
+          // genişletiyordu (T300: 1280 px'te 600 px yana kayma). Böylece
+          // tablo yalnız kendi kutusunda kayıyor.
+          <div className="relative overflow-x-auto">
             {/*
               `min-w-[1000px]`: sarmalayıcıda `overflow-x-auto` zaten vardı ama
               tablonun asgari genişliği olmadığı için tarayıcı kaydırmak
@@ -469,16 +478,33 @@ export default async function StockPage({
                             hareketlere hem düzenlemeye geçilebiliyor.
                             Doğrudan hareket loguna bağlansaydı, ürünü
                             düzenlemek için ayrı bir yol aramak gerekirdi. */}
-                        <ProductCell
-                          id={row.productId}
-                          name={row.name}
-                          sku={row.sku}
-                          brand={row.brand}
-                          imageUrl={row.imageUrl}
-                          archived={Boolean(row.archivedAt)}
-                        />
+                        {/* Üst sınır ve kelime içi kırma (S5, B2): tablo otomatik
+                            düzende; boşluksuz 200 karakterlik bir ad (Excel'den
+                            gelebilir) sütunu metnin tam genişliğine açıp diğer
+                            sütunları kutunun dışına itiyordu. Ad kırılıyor,
+                            kesilmiyor: bilgi kaybolmuyor. Sınır `td`'de değil iç
+                            öğede, çünkü tablo hücresinde `max-width` güvenilir
+                            uygulanmıyor.
+                            `min-w`: `anywhere` hücrenin asgari genişliğini TEK
+                            harfe indiriyor. Tablo `min-w`'ye sıkışınca (≤1024 px)
+                            otomatik düzen Ürün sütununu oraya kadar daraltıyor,
+                            "Beyaz Ataç" harf harf alt satıra düşüyordu (S5). Taban
+                            ve diğer sütunlar 1280 px kutusuna (1038) sığacak
+                            kadar; daha dar ekranda tablo kendi kutusunda kayıyor. */}
+                        <div className="min-w-[11rem] max-w-[22rem] [overflow-wrap:anywhere]">
+                          <ProductCell
+                            id={row.productId}
+                            name={row.name}
+                            sku={row.sku}
+                            brand={row.brand}
+                            imageUrl={row.imageUrl}
+                            archived={Boolean(row.archivedAt)}
+                          />
+                        </div>
                       </td>
-                      <td className="px-4 py-2.5 text-ink-2">{row.category ?? '—'}</td>
+                      <td className="px-4 py-2.5 text-ink-2">
+                        <span className="block min-w-[5rem] max-w-[14rem] [overflow-wrap:anywhere]">{row.category ?? '—'}</span>
+                      </td>
                       {HIDDEN_SECTIONS.locations ? null : (
                         <td className="tabular px-4 py-2.5 whitespace-nowrap text-ink-2">
                           {row.locationCode ?? '—'}

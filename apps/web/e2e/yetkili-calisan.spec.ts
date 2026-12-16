@@ -114,6 +114,14 @@ test.describe.serial('yetkili çalışan', () => {
 
     await calisan.goto('/depolar')
     await expect(calisan).toHaveURL(/\/depolar$/)
+
+    // Stok eylem satırı (S5): içeri ve dışarı aktarım ile ürün tanımı açık.
+    await calisan.goto('/stok')
+    const bant = calisan.locator('main section').first()
+    await expect(bant.getByRole('link', { name: 'Dosyadan Aktar' })).toBeVisible()
+    await expect(bant.getByText(/Excel'e aktar|Raporu hazırla/)).toBeVisible()
+    await expect(bant.getByRole('link', { name: '+ Yeni ürün' })).toBeVisible()
+
     await calisan.goto('/tedarikciler')
     await calisan.waitForURL('**/panel')
   })

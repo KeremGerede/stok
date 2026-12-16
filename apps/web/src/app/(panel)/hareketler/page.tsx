@@ -331,7 +331,11 @@ export default async function MovementsPage({
             />
           )
         ) : (
-          <div className="overflow-x-auto">
+          // `relative`: başlıktaki "Geri alma" `sr-only` alanı `absolute`.
+          // Konumlu ata yokken kutusu sayfanın kendisi oluyor, `overflow-x-auto`
+          // kırpmasından kaçıp dar ekranda sayfayı 939 px'e genişletiyordu (T303,
+          // `/stok`'taki T300 ile aynı kök neden). Tablo kendi kutusunda kayıyor.
+          <div className="relative overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="text-left text-ink-3">
                 <tr>

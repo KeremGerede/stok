@@ -11,8 +11,8 @@ import { type Page, expect, test } from '@playwright/test'
  * - Dar ekranda Giriş / Çıkış her sayfadan tek dokunuşla açılıyor.
  * - 320 ve 375 px'te kabuk yatay taşmıyor.
  *
- * `/stok` taşma ölçümünde YOK: tablo 375 px'te 461 px'e taşıyor, bilinen ve
- * ayrı kaydedilmiş bir sorun (T300), kabuktan değil tablodan.
+ * `/stok` da ölçülüyor (S5, T300): tablo kendi kutusunda kayıyor, sayfa kaymıyor.
+ * Uzun ve boşluksuz ürün adıyla sınama `stok-yerlesim.spec.ts`'te.
  *
  * Yalnız okuyor; demo verisine yazmıyor.
  * ============================================================================
@@ -132,9 +132,12 @@ test.describe('dar ekran: Giriş / Çıkış erişimi', () => {
     test(`${genislik} px: kabuk yatay taşmıyor`, async ({ page }) => {
       await page.setViewportSize({ width: genislik, height: 720 })
       await girisYap(page, YONETICI)
-      for (const yol of ['/panel', '/hareket', '/barkod', '/hareketler']) {
+      for (const yol of ['/panel', '/stok', '/hareket', '/barkod', '/hareketler']) {
         await page.goto(yol)
         await expect(page.locator('header').getByRole('link', { name: 'Giriş / Çıkış' })).toBeInViewport()
+        // Giriş animasyonları bitsin: sürerken `transform` taşan `absolute`
+        // alanları içine alıyor ve ölçüm taşmayı göremiyor (S5 dogrula).
+        await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => null))))
         const genis = await page.evaluate(() => document.documentElement.scrollWidth)
         expect(genis, yol).toBeLessThanOrEqual(genislik)
       }

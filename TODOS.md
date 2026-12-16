@@ -7,7 +7,7 @@ Gerçek iş listesi. **Güncel durum burada değil** (→ `CURRENT_STATE.md`),
 **Kurallar**
 
 - ID `T<n>`. Arşivdeki görevler numaralarını korur. Yeni görev en büyük
-  numaradan devam eder — **sıradaki boş numara: T303**. Numara yeniden
+  numaradan devam eder — **sıradaki boş numara: T304**. Numara yeniden
   kullanılmaz.
 - Biçim: `- [ ] **T<n> (P0–P3)** - <alan> - **Başlık**`. Altında kısa
   **Neden / Kanıt / Bağlı / Doğrula / Kaynak** satırları.
@@ -513,11 +513,25 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     tedarikçi kısayolları; veri ve altyapı korunur) — kod ve etkilenen E2E hazır (59 geçti,
     tedarikçi ekranının 4 senaryosu K2 ile atlandı), manuel kabul 2026-12-16, commit alındı; S4 panel
     (yalnız test: yetki kapıları ve hareket azaltma, `panel-yetki.spec.ts`; uygulama kodu değişmedi),
-    manuel kabul 2026-12-16, commit alındı; S5–S9 ayrı planla.
+    manuel kabul 2026-12-16, commit alındı; S5 Stok — Excel düğmesi bandın eylem satırına taşındı,
+    sıra Excel'e aktar, Dosyadan Aktar, + Yeni ürün (`ExportControl` `tone="band"`; davranış, süzgeç,
+    satır sayısı, kuyruk ve yetki aynı), T300 kök neden düzeltmesi, T303 (`/hareketler` aynı kök
+    neden), üç rol düğme testleri; manuel inceleme bulgusu B2: boşluksuz uzun ad ve kategori, otomatik
+    tablo düzeninde sütunu metnin tam genişliğine açıp diğer sütunları kutunun dışına itiyordu
+    (1280 px'te tablo 3479, kutu 1038; development ve v2'de de aynı). Düzeltme: Ürün ve Kategori iç
+    öğesine `max-w` ve `[overflow-wrap:anywhere]`; `stok-yerlesim.spec.ts` 1280/1920 px'te bütün
+    başlık ve satır değerlerinin kutuda olduğunu ölçüyor, sınır kaldırılınca kırmızı (dogrula). B2'nin
+    yan etkisi (manuel inceleme): `anywhere` hücrenin asgari genişliğini tek harfe indirdi; tablo
+    `min-w`'ye sıkışınca (320–1024 px) Ürün alanı 62 px'e düştü, "Beyaz Ataç" harf harf kırıldı (satır
+    380 px). Düzeltme: Ürün `min-w-[11rem]`, Kategori `min-w-[5rem]`; 1280 px kutuya sığıyor, daha
+    darda tablo kendi kutusunda kayıyor. Test süzgeçsiz listede yedi genişlikte; taban kaldırılınca
+    kırmızı (dogrula). Manuel kabul 2026-12-16, commit alındı (T300, T303 kapandı); S6–S9 ayrı planla.
   - Doğrula: her dilimde etkilenen E2E; birleştirme öncesi tam E2E izole veritabanında.
   - S9 doğrulama kapsamı:
     - Panel E2E toplu tekrarı (13 dosya): demo-yolu, t219, t244, t257, t127, t223, t232, t233,
       t263, prd26, t171, t109-tema, t258.
+    - Taşma taraması: diğer ekranlardaki 11 `sr-only` kullanımı aynı kaçışı yapabilir (T300/T303
+      kök nedeni). Ölçüm giriş animasyonları BİTTİKTEN sonra yapılmalı (T303, Kapananlar).
     - Başarısız iş uyarısı GERÇEK veriyle sınanmadı. Kanıt: `stok_test_v2_temel`'de
       `background_jobs` boş (salt okunur sayım, 2026-12-16); core testi (`stock.test.ts`
       "çalışana başarısız iş sayısı alanı HİÇ konulmuyor") da FAILED satırı eklemiyor, yalnız
@@ -526,15 +540,6 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
       `FAILED` iş varken yönetici panelde ve zilde uyarıyı (`/saglik`) görüyor, çalışan ve yetkili
       çalışan hiçbir yerde görmüyor. Veri hazırlığı ayrı onayla.
   - Kaynak: tasarım v2 temel planı ve kullanıcı onayları, 2026-12-16.
-
-- [ ] **T300 (P2)** - web - **`/stok` 375 px'te yatay taşıyor**
-  - Neden: dar telefonda sayfa yana kayıyor; alt çubuk ve üst şerit sabit kalırken içerik kayınca
-    kullanıcı tablonun sağ sütunlarını ve sayfa kenarını karıştırıyor.
-  - Kanıt: `feature/tasarim-v2-temel` 2026-12-16, 375 px `/stok`'ta `scrollWidth` 461; aynı ölçüm
-    development tabanında da görüldü (v2'ye özgü değil). `e2e/gezinme.spec.ts` taşma ölçümüne
-    `/stok` bu yüzden alınmadı.
-  - Doğrula: 320 ve 375 px'te `/stok` `scrollWidth ≤ genişlik`; tablo kendi kutusunda kayıyor.
-  - Kaynak: S2 planı (K5), 2026-12-16.
 
 - [ ] **T297 (P2)** - core - **Log sızıntısı testi süre 25 ms çıkınca sebepsiz kırmızı yanıyor**
   - Numara: tasarım dalında önce T283, sonra T286'ydı; `development` iki numarayı da paralelde
@@ -2979,6 +2984,27 @@ FIFO maliyet.
 ## Kapananlar
 
 _(Bu dosyada açılıp kapanan görevler buraya iner. T1–T119'un kapanış kayıtları arşivde.)_
+
+- [x] **T303 (P2)** - web - **`/hareketler` (Geçmiş) dar ekranda yatay taşıyor**
+  - Kapanış (2026-12-16, kullanıcı manuel kabulü): S5 commit'i, `feature/tasarim-v2-temel` (yerel,
+    push yok). Tablo kutusuna `relative`; `gezinme.spec.ts` 320/375 düzeltmesiz 939 ile kırmızı,
+    düzeltmeyle yeşil (son koşu 8/8). Diğer ekranlardaki `sr-only` kullanımları T299 S9 taramasında.
+  - Kök neden (T300 ile aynı): tablo başlığındaki "Geri alma" `sr-only` alanı `position: absolute`;
+    `overflow-x-auto` kutusu konumlu olmadığı için alanın kutusu sayfanın kendisi oluyor ve kırpmadan kaçıyor.
+  - Kanıt: 375 px'te `scrollWidth` 939, taşan tek öğe `SPAN.sr-only` ("Geri alma", `offsetParent`
+    BODY). Eski `gezinme.spec.ts` ölçümü animasyon bitmeden yapıldığı için görmüyordu.
+  - Kaynak: S5 BUILD dogrula, 2026-12-16.
+
+- [x] **T300 (P2)** - web - **`/stok` 375 px'te yatay taşıyor**
+  - Kapanış (2026-12-16, kullanıcı manuel kabulü): S5 commit'i, `feature/tasarim-v2-temel` (yerel,
+    push yok). Tablo kutusuna `relative`; 320–1920 px yedi genişlikte sayfa taşması 0.
+    `stok-yerlesim.spec.ts` 4/4, `gezinme.spec.ts` `/stok` ölçümü dahil 8/8; düzeltme kaldırılınca
+    ikisi de kırmızı (dogrula). Aynı işte B2 (uzun ad/kategori sütunu) ve onun yan etkisi (dar
+    ekranda harf harf kırılma) düzeltildi, ayrıntı T299 S5.
+  - Kök neden: satırlardaki `absolute` `sr-only` alanı (`stock-quick.tsx`) konumsuz `overflow-x-auto`
+    kutusundan kaçıp sayfayı genişletiyordu (375 px'te 461, 1280 px'te 600 px yana kayma; development
+    tabanında da aynı).
+  - Kaynak: S2 planı (K5), 2026-12-16.
 
 - [x] **T278 (P3)** - import - **Excel aktarımında zorunlu alanlar Mal Kabul ve Envanteri Güncelle'ye göre değerlendirilmeli (MK-007)**
   - Kapanış (2026-12-16, kullanıcı kararı): kod `52b5025`, belge `1732807`; ikisi de
