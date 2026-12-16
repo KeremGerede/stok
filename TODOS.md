@@ -511,8 +511,20 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - Dilimler: S2 gezinme (`PRD-34`) — manuel kabul 2026-12-16, yerel commit, push yok; S3 gizli bölümler
     (`PRD-33`: Raporlar, Tedarikçiler, Raf/Konum, ürün detayındaki Tedarikçi fiyatları kartı ve
     tedarikçi kısayolları; veri ve altyapı korunur) — kod ve etkilenen E2E hazır (59 geçti,
-    tedarikçi ekranının 4 senaryosu K2 ile atlandı), manuel kabul 2026-12-16, commit alındı; S4–S9 ayrı planla.
+    tedarikçi ekranının 4 senaryosu K2 ile atlandı), manuel kabul 2026-12-16, commit alındı; S4 panel
+    (yalnız test: yetki kapıları ve hareket azaltma, `panel-yetki.spec.ts`; uygulama kodu değişmedi),
+    manuel kabul 2026-12-16, commit alındı; S5–S9 ayrı planla.
   - Doğrula: her dilimde etkilenen E2E; birleştirme öncesi tam E2E izole veritabanında.
+  - S9 doğrulama kapsamı:
+    - Panel E2E toplu tekrarı (13 dosya): demo-yolu, t219, t244, t257, t127, t223, t232, t233,
+      t263, prd26, t171, t109-tema, t258.
+    - Başarısız iş uyarısı GERÇEK veriyle sınanmadı. Kanıt: `stok_test_v2_temel`'de
+      `background_jobs` boş (salt okunur sayım, 2026-12-16); core testi (`stock.test.ts`
+      "çalışana başarısız iş sayısı alanı HİÇ konulmuyor") da FAILED satırı eklemiyor, yalnız
+      alanın yokluğuna bakıyor. Bu yüzden `panel-yetki.spec.ts` ve `yetkili-calisan.spec.ts`'teki
+      "arka plan işi uyarısı yok" kontrolü veri olmadan da geçer. S9: izole veritabanında en az bir
+      `FAILED` iş varken yönetici panelde ve zilde uyarıyı (`/saglik`) görüyor, çalışan ve yetkili
+      çalışan hiçbir yerde görmüyor. Veri hazırlığı ayrı onayla.
   - Kaynak: tasarım v2 temel planı ve kullanıcı onayları, 2026-12-16.
 
 - [ ] **T300 (P2)** - web - **`/stok` 375 px'te yatay taşıyor**

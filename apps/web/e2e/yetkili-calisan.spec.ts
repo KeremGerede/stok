@@ -96,6 +96,13 @@ test.describe.serial('yetkili çalışan', () => {
     }
     await expect(calisan.locator('aside')).toContainText('Yetkili çalışan')
 
+    // Panel (S4): stok değeri `price:read` ile görünür; sağlık kapısı
+    // `user:manage` istediği için bağlantı ve başarısız iş uyarısı yok.
+    await expect(calisan.getByText('Stoktaki değer')).toBeVisible()
+    await expect(calisan.locator('a[href="/saglik"]')).toHaveCount(0)
+    await expect(calisan.getByText(/arka plan işi/)).toHaveCount(0)
+    expect(await calisan.content()).not.toContain('href="/saglik"')
+
     // Doğrudan adres: sayfanın kendi kontrolü yönlendiriyor.
     await calisan.goto('/kullanicilar')
     await calisan.waitForURL('**/panel')

@@ -318,7 +318,7 @@ değişmedi.**
 **Aktif iş (2026-12-16):** tasarım v2 temel dalı (T299). `feature/tasarim-v2-temel` = orijinal
 v2 `68f7245` + development `53a54ec` birleştirmesi (M, `bf67be6`; yerel, push yok). Temiz izole
 veritabanında E2E 134/134. S2 gezinme (`PRD-34`) manuel kabul 2026-12-16, yerel commit, push yok; etkilenen E2E 35/35. S3
-gizli bölümler (`PRD-33`) kod ve etkilenen E2E hazır, manuel kabul 2026-12-16, commit alındı; S4 salt okunur inceleme.
+gizli bölümler (`PRD-33`) kod ve etkilenen E2E hazır, manuel kabul 2026-12-16, commit alındı. S4 panel testleri commit alındı; S5 salt okunur inceleme.
 
 **Excel iyileştirmeleri — kapandı (2026-12-16, kullanıcı kararı):** T278, T279, T280 ve aynı işte
 B1, B2, B4 (Mal Kabul ve Envanteri Güncelle). Kararlar `PRD-30`–`PRD-32`, `PRC-17`,
