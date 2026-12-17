@@ -37,7 +37,7 @@ Gerçek iş listesi. **Güncel durum burada değil** (→ `CURRENT_STATE.md`),
 
 ## P1
 
-- [ ] **T290 (P1)** - mobil - **Barkod Oku ve Menü paneli Android gerçek cihazda kabul edilmedi**
+- [ ] **T290 (P1)** - mobil - **Barkod Oku gerçek cihaz kabulü tamamlanmadı (ölçülmemiş senaryolar)**
   - Neden: gerçek cihaz kabulü yalnız iPhone Safari'de yapıldı. Android Chrome'da kamera izni, arka
     kamera seçimi, yerleşik `BarcodeDetector` yolu (iOS ZXing WASM'a düşüyor) ve Menü yerleşimi
     denenmedi. E2E'deki kamera taklidi gerçek kamerayı sınamıyor. Doğrulanmadı.
@@ -53,8 +53,8 @@ Gerçek iş listesi. **Güncel durum burada değil** (→ `CURRENT_STATE.md`),
     `https://192.168.1.11:3443` → 3203; internete açılmadı, ön sunucu test sonunda durduruldu).
     iPhone Safari: kamera açıldı, okuma hızlı (gözlem; süre ölçülmedi), doğru okumada doğru ürün;
     küçük barkodlarda zaman zaman yanlış numara (T315), başka kayıtlı ürüne yönlendirme
-    gözlenmedi. Android: uygulama çalışıyor; kamera ve barkod okuma sonucu raporlanmadı, kabul
-    edilmedi. Raporda olmayan senaryolar geçmiş sayılmaz: ölçülmüş okuma süresi, izin reddi ve
+    gözlenmedi. Android (ek kabul, kullanıcı raporu, 2026-12-17): uygulama çalışıyor; kamera
+    erişimi ve gerçek barkod okuma çalıştı (süre ölçülmedi). Raporda olmayan senaryolar geçmiş sayılmaz: ölçülmüş okuma süresi, izin reddi ve
     yeniden izin, barkod türleri, ışık ve mesafe, çalışan rolünde okuma. Görev açık kalır.
   - Bağlı: T289, T169 (kamera yolu CI'da yok), T167, T315.
   - Kaynak: T289 manuel kabul, 2026-12-14.
@@ -663,7 +663,7 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - Yayın öncesi manuel kabul (kullanıcı raporu, 2026-12-17; 3203, izole `stok_test_v2_temel`):
     kontrol listesi A–F geçti (giriş/oturum, gezinme, panel, stok ve ürün, hareket ve geçmiş,
     yönetim). Depolar arası transfer ikinci depoyla çalıştı (T314: tek depoda açıklama yok).
-    Uygulama iPhone Safari ve Android'de çalışıyor. Barkod (G) yalnız iPhone'da: T290. Fiyat
+    Uygulama iPhone Safari ve Android'de çalışıyor. Barkod (G): iPhone ve Android'de kamera ve gerçek okuma çalıştı; ölçülmemiş senaryolar T290'da, küçük barkodlarda yanlış okuma T315'te açık. Fiyat
     geçmişi ve stok değeri davranışı onaylandı; gelecek işler T312, T313 (ilk yayın dışında).
   - Doğrula: her dilimde etkilenen E2E; birleştirme öncesi tam E2E izole veritabanında.
   - S9 doğrulama kapsamı:
