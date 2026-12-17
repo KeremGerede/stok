@@ -560,20 +560,6 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     dışına alınmaz.
   - Kaynak: T299 S9, 2026-12-17.
 
-- [ ] **T308 (P2)** - doküman - **Runbook'ta 0018 ve 0020–0023 migration kayıtları yok**
-  - Neden: `docs/uretim-runbook.md` L.3 yalnız 0016, 0017, 0019, 0024 ve 0025 için geri dönüş
-    sınırını yazıyor. Canlıda bildirilen sürüm `94e0f3d` (2026-11-29, `OPS-14`) migration 0019'a
-    kadar içeriyor; sonraki deploy 0020–0025'i birlikte uygulayacak. 0018 (fiyat aktarımı),
-    0020 (depo arşivi), 0021 (hareket geri alma), 0022 (ürün değişiklikleri), 0023 (transfer geri
-    alma) için eski web imajıyla geri dönüşün ne bozduğu yazılı değil. 0016 örneğinde (T223) ilk
-    yeni satırdan sonra eski imaj hata veriyordu; aynı risk bu migration'lar için bilinmiyor.
-  - Kanıt: `git ls-tree 94e0f3d packages/db/migrations/` son dosya `0019_tenant_reset.sql`;
-    runbook'ta "0018", "0020"–"0023" geçmiyor (S9, 2026-12-17).
-  - Bağlı: T299 (S9), T129 (geri yükleme tatbikatı), `OPS-13`, `OPS-14`.
-  - Doğrula: her migration için yalnız ekleme mi, eski imaj yeni şemayla açılıyor mu, ilk yeni
-    satırdan sonra eski imaj hangi ekranda bozuluyor; izole veritabanında ölçülüp runbook'a yazılır.
-  - Kaynak: T299 S9 belge senkronu, 2026-12-17.
-
 - [ ] **T299 (P2)** - tasarım - **Tasarım v2 temel dalı iş paketi (S2–S9)**
   - Neden: orijinal v2 görünümü (`68f7245`) development ile birleştirildi (M, `bf67be6`,
     `feature/tasarim-v2-temel`, push yok); ilk yayın öncesi gezinme ve gizli bölümler kalıyor.
@@ -3247,6 +3233,21 @@ FIFO maliyet.
 ## Kapananlar
 
 _(Bu dosyada açılıp kapanan görevler buraya iner. T1–T119'un kapanış kayıtları arşivde.)_
+
+- [x] **T308 (P2)** - doküman - **Runbook'ta 0018 ve 0020–0023 migration kayıtları yok**
+  - Kapanış (2026-12-17, Aşama 0, yalnız belge): `docs/uretim-runbook.md` L.3'e 0018 ve 0020–0023
+    kayıtları, "Geri dönüş ölçümü" ve "Web'i geri alma kriterleri" (K0 yetki, K1 ters hareket, K2
+    arşivli depo, K3 arşivden sonra hareket; salt okunur sorgular, önce `stokc stop web`, sahip
+    rolüyle) eklendi.
+  - Ölçüm (yerel, izole `stok_test_asama0`; `94e0f3d` web'i ve `16bffde` migration'ları):
+    0020–0025 tek transaction'da 3,6 sn, veri özetleri aynı. Eski web yeni şemada, yeni özellik
+    verisi yokken çalıştı.
+    İlk `REVERSAL_*` satırından sonra eski web panelde ve Geçmiş'te "Bu ekran yüklenemedi",
+    hareket Excel'i HTTP 500 (eski `reasonLabel`). Eski web arşivlenmiş depoya hareket yazdı.
+    0022/0024/0025 verisi eski ekranları bozmadı. Yeni web aynı veriyle çalıştı. Migration öncesi
+    döküm boş veritabanına geri yüklendi, 0019 durumuyla aynı geldi.
+  - Bağlı: T299 (S9), T129 (canlı geri yükleme tatbikatı açık), `OPS-13`, `OPS-14`.
+  - Kaynak: T299 S9 belge senkronu, 2026-12-17.
 
 - [x] **T304 (P2)** - import - **Aktarım sonucunda "Kaydedilen değişiklikler"**
   - Kapanış (2026-12-17, kullanıcı manuel kabulü): S6 commit'i, `feature/tasarim-v2-temel` (yerel,

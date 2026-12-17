@@ -142,6 +142,10 @@ gunzip -c stok-<etiket>.tar.gz | docker load    # .env.production'da STOK_IMAGE_
   satır üretmiyor. İndeks oluşturma kısa bir yazma kilidi alır; tablolar küçük. Eski web imajı tabloyu kullanmıyor; geri dönüşte
   o süredeki fiyat değişiklikleri geçmişe girmez. Eski imajın 0017 şemasıyla açıldığı ayrıca
   ölçülmedi (beklenen: açılır, çünkü kod yeni tabloya hiç dokunmuyor). Geçmiş satırları silinmez.
+- **0018 (Excel'den fiyat aktarımı):** `import_runs`'a iki `DEFAULT false NOT NULL` bayrak ve iki
+  NULL sütun, `product_price_changes`'e NULL `import_run_id`, kiracılı FK, kısmi indeks ve iki
+  CHECK ekler. Satırlara dokunmaz; mevcut aktarımlar fiyat güncellemesiz sayılır. Canlıdaki
+  `94e0f3d` bu migration'ı içeriyor (sunucuda doğrulanmadı).
 - **0019 (tüm verileri temizleme, T257, ADR-010):** küme düzeyinde NOLOGIN `stok_reset` rolünü açar
   (`CREATE ROLE`: migration'ı çalıştıran rol superuser ya da CREATEROLE olmalı; Docker ve Lightsail'de
   `postgres`), `tenant_resets` tablosunu ekler, defter tetikleyicisine tek DELETE istisnası ve
@@ -149,6 +153,25 @@ gunzip -c stok-<etiket>.tar.gz | docker load    # .env.production'da STOK_IMAGE_
   çağırmaz; geri dönüşte yalnız ekran kaybolur. **Canlıda temizlik geri alınamaz:** yedekten yalnız
   bütün veritabanı geri yüklenir, tek işletmenin verisi geri getirilemez; canlıda kullanmadan önce
   güncel yedek alınmalı.
+- **0020 (depo arşivi):** `depots`'a NULL `archived_at` ekler; bütün depolar etkin kalır. Geri dönüş
+  sınırı (ölçüldü, aşağıda): eski web imajı arşivi bilmez; arşivlenmiş depoyu hareket formunda
+  seçtirir ve o depoya yazar. Defter bozulmaz, ama arşiv kuralı geri dönüş süresince uygulanmaz.
+- **0021 (hareketi geri alma):** `movements_reason_ck`'yı `REVERSAL_IN`/`REVERSAL_OUT` ile yeniden
+  kurar; tekil `movements_reverses_uq`, `movements_reversal_ck` ve `movements_reversal_guard`
+  tetikleyicisini ekler. Satırlara dokunmaz. **Ön koşul:** `select count(*) from stock_movements
+  where reverses_id is not null` 0 olmalı; değilse migration hata verir ve tek transaction olduğu
+  için 0020–0025'in hiçbiri uygulanmaz. CHECK ve indeks tabloyu tarar ve kısa yazma kilidi alır.
+  **Geri dönüş sınırı (ölçüldü):** ilk ters hareket yazıldıktan sonra 0021 öncesi web imajı panelde
+  ve Geçmiş'te "Bu ekran yüklenemedi" gösterir, hareket Excel'i HTTP 500 döner (eski
+  `reasonLabel` yeni sebebi tanımıyor). Bu noktadan sonra web geri alınmaz, ileri düzeltilir; ters
+  hareketler silinmez (INV-2).
+- **0022 (ürün değişiklik geçmişi):** boş `product_changes` tablosunu (RLS + FORCE, `stok_app`'te
+  UPDATE/DELETE yok) ekler ve `tenant_reset_data`'yı bu tabloyu da temizleyecek biçimde yeniden
+  tanımlar. Fonksiyondaki silme ifadeleri migration sırasında çalışmaz. Geri dönüşte eski imaj
+  tabloyu kullanmaz; o süredeki ürün değişiklikleri geçmişe girmez.
+- **0023 (transfer geri alma):** `guard_movement_reversal`'ı yeniden tanımlar ve ertelenmiş
+  `movements_transfer_reversal_pair` tetikleyicisini ekler. Satır okumaz, yazmaz. Geri dönüş
+  sınırı 0021 ile aynıdır (transfer geri alma da `REVERSAL_*` satırı yazar).
 - **0024 (yetkili çalışan, T292, `SEC-17`):** `users`'a `authorized_staff boolean NOT NULL DEFAULT
   false` ve `users_authorized_staff_ck` kısıtını ekler. Sabit varsayılanlı sütun tabloyu yeniden
   yazmaz; her kullanıcı `false` ile başlar, hiçbir yetki değişmez. Geri dönüş: eski web imajı sütunu
@@ -162,7 +185,25 @@ gunzip -c stok-<etiket>.tar.gz | docker load    # .env.production'da STOK_IMAGE_
   tatbikatının (T129) yerini tutmaz.
 - Canlıda bildirilen sürüm `94e0f3d` (2026-11-29, `OPS-14`) migration 0019'a kadar içeriyor;
   0020–0025 orada yok (sunucuda doğrulanmadı). Hepsi aşağıdaki sırayla, önce yedek alınarak
-  uygulanır. 0018 ve 0020–0023 için bu listede henüz kayıt yok (T308).
+  uygulanır.
+- **Geri dönüş ölçümü (Aşama 0, 2026-12-17, yalnız yerel izole test veritabanı):** `94e0f3d`
+  web'i 0019 şemasında, 0020–0025 uygulandıktan sonra ve yeni özelliklerin yazdığı veriyle
+  sınandı; `16bffde` (development) ile 0020–0025 uygulandı.
+  - Migration: 20 → 26 kayıt, 3,6 sn; kayıt sayıları, satır özetleri ve defter–projeksiyon
+    tutarlılığı önce ve sonra aynı.
+  - Eski web, yeni şemada ve yeni özellik verisi yokken: bütün ekranlar, hareket Excel'i, giriş
+    hareketi ve çalışan girişi çalıştı. **Bu durumda web geri alınabilir.**
+  - Ters hareket, transfer geri alma, depo arşivi, yetkili çalışan, panel düzeni ve ürün
+    değişikliği yazıldıktan sonra: 0020, 0021 ve 0023 sınırları yukarıdaki gibi ölçüldü; 0022, 0024 ve
+    0025 verisi eski ekranları bozmadı.
+  - İleri dönüş: yeni web aynı veriyle (eski imajın arşivli depoya yazdığı hareket dahil) bütün
+    ekranlarda çalıştı.
+  - Migration öncesi `pg_dump -Fc` boş bir veritabanına geri yüklendi: migration kaydı, sayılar,
+    satır özetleri ve RLS bayrakları 0019 durumuyla aynı; eski web (`stok_app`) çalıştı.
+  - Sonuç: duman testinde hareket geri alma, transfer geri alma ve depo arşivleme yapılmaz. Duman
+    testi geçene kadar kullanıcılar bu üç işlemi kullanmamalı. Web'i geri almadan önce aşağıdaki
+    "Web'i geri alma kriterleri" uygulanır. Bu bir test veritabanı ölçümüdür; canlı geri yükleme
+    tatbikatının (T129) yerini tutmaz.
 
 ```bash
 cd /opt/citech/stok
@@ -176,9 +217,55 @@ stokc up -d web
 ```
 
 - §2'deki geriye uyumluluk kuralı geçerli: migration'lar yalnız ekleme yapar; eski
-  `web` imajı yeni şemayla çalışabilmeli.
-- **Web'i geri alma:** `.env.production`'da `STOK_IMAGE_TAG`'ı önceki etikete
-  çevir, `stokc up -d web`. Şema geri alınmaz (§7).
+  `web` imajı yeni şemayla çalışabilmeli. İstisna: yeni özelliğin yazdığı ilk satırdan sonra eski
+  imaj bozulabilir (0016, 0020, 0021/0023). Bu yüzden web aşağıdaki kriterlerle geri alınır.
+- **Web'i geri alma kriterleri (0020–0025 sonrası `94e0f3d` ya da daha eski imaja dönüş):**
+  Sorgular salt okunur oturumla, `STOK_IMAGE_TAG` değiştirilmeden hemen önce çalışır. İki koşul
+  zorunludur:
+  - **Yazma trafiği önce durur.** Sorgu ile imaj değişimi arasında yazılan bir ters hareket ya da
+    depo arşivi kriteri geçersiz kılar. Bu kurulumda veritabanına yazan tek servis `web`
+    (web arayüzü, mobil API ve cron aynı süreçte; cron kurulmadı, T112). Bu yüzden önce
+    `stokc stop web` çalışır; kriterler bundan sonra okunur. Web, yeni ya da eski imajla
+    `stokc up -d web` ile açılır.
+  - **Sorgu bütün işletmeleri görür.** `stok_app` RLS'e tabidir: kiracı bağlamı olmadan 0 satır
+    görür ve K1/K2 yanlış biçimde 0 çıkar. Sorgular sahip rolüyle (`postgres`, RLS'i atlar) çalışır.
+    Önce K0 doğrulanır.
+
+  ```bash
+  stokc stop web
+  RO="stokc exec -T -e PGOPTIONS=-cdefault_transaction_read_only=on db psql -X -U postgres -d stok -v ON_ERROR_STOP=1"
+  # K0 — oturum: postgres, rolsuper ya da rolbypassrls 't', read_only 'on' olmalı
+  $RO -Atc "select current_user, rolsuper, rolbypassrls, current_setting('default_transaction_read_only') from pg_roles where rolname = current_user"
+  # K0 — bütün işletmeler görünüyor: hareket satırı ve hareketi olan işletme sayısı 0'dan büyük olmalı
+  $RO -Atc "select count(*), count(distinct tenant_id) from stock_movements"
+  # K1 — ters hareket (0021/0023): 0 olmalı
+  $RO -Atc "select count(*) from stock_movements where reason in ('REVERSAL_IN','REVERSAL_OUT')"
+  # K2 — arşivlenmiş depo (0020): 0 olmalı
+  $RO -Atc "select count(*) from depots where archived_at is not null"
+  ```
+
+  - **K1 = 0 ve K2 = 0:** web geri alınabilir (Aşama 0'da ölçülen durum).
+  - **K1 > 0:** web geri alınmaz. Eski imajda panel ve Geçmiş "Bu ekran yüklenemedi" gösterir,
+    hareket Excel'i HTTP 500 döner. Çözüm ileri düzeltmedir. Ters hareketler silinmez (INV-2).
+  - **K2 > 0:** web varsayılan olarak geri alınmaz. Eski imaj arşivlenmiş depoyu hareket formunda
+    seçtirir ve o depoya yazar; defter bozulmaz, ama "arşivli depoda stok yok" kuralı bozulabilir.
+    Geri dönüş yine gerekirse bu ayrı bir karar ister: kullanıcılara arşivli depoların adları
+    bildirilir ve yeni sürüme dönünce K3 çalışır.
+  - **K3 — yeni sürüme dönünce (K2 > 0 iken geri dönüldüyse):** 0 satır olmalı.
+
+    ```bash
+    $RO -Atc "select d.tenant_id, d.name, count(m.id), sum(m.delta) from depots d join stock_movements m on m.depot_id = d.id and m.created_at > d.archived_at where d.archived_at is not null group by 1, 2"
+    ```
+
+    Satır çıkarsa o depolar arşivliyken hareket almıştır. Kayıtlar silinmez. Önerilen düzeltme:
+    yeni sürümde depoyu arşivden geri al (`restoreDepot`), stoğu transferle taşı, sonra yeniden
+    arşivle. Bu düzeltme yolu Aşama 0'da ölçülmedi. Sorgular Aşama 0 test veritabanında salt
+    okunur sınandı: K0 `postgres|t|t|on`, 2 işletme; K1 = 3, K2 = 1, K3 = 1 satır (eski imajın
+    arşivli depoya yazdığı hareket). Aynı veritabanında `stok_app` rolüyle K1 = 0 ve K2 = 0 çıktı:
+    yanlış rolle çalışan kriter geri dönüşü yanlışlıkla güvenli gösterir.
+- **Web'i geri alma:** web durdurulmuş ve K0–K2 uygunsa `.env.production`'da `STOK_IMAGE_TAG`'ı
+  önceki etikete çevir, `stokc up -d web`. Kriter uygun değilse yeni imajla `stokc up -d web`
+  açılır ve sorun ileri düzeltilir. Şema geri alınmaz (§7).
 - `db/init` değişirse (nadir): `stokc run --rm tools pnpm --filter @stok/db run init`
   (idempotent).
 - **Elle alınan döküm, doğrulanmış yedek değildir.** Geri yükleme tatbikatı yapılmadı
