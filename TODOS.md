@@ -7,7 +7,7 @@ Gerçek iş listesi. **Güncel durum burada değil** (→ `CURRENT_STATE.md`),
 **Kurallar**
 
 - ID `T<n>`. Arşivdeki görevler numaralarını korur. Yeni görev en büyük
-  numaradan devam eder — **sıradaki boş numara: T312**. Numara yeniden
+  numaradan devam eder — **sıradaki boş numara: T316**. Numara yeniden
   kullanılmaz.
 - Biçim: `- [ ] **T<n> (P0–P3)** - <alan> - **Başlık**`. Altında kısa
   **Neden / Kanıt / Bağlı / Doğrula / Kaynak** satırları.
@@ -49,7 +49,14 @@ Gerçek iş listesi. **Güncel durum burada değil** (→ `CURRENT_STATE.md`),
   - Doğrula: Android Chrome'da iPhone senaryolarının aynısı (yönetici ve çalışan): kamera izni verme
     ve reddetme, arka kamera, kayıtlı ve kayıtsız barkod, kameranın kapanması, Menü, yetki, çıkış.
     Yalnız sentetik veri, erişimi parolayla sınırlı geçici ortam; tünel ayrı kullanıcı onayıyla.
-  - Bağlı: T289, T169 (kamera yolu CI'da yok), T167.
+  - Durum (v2 yayın öncesi kabulü, kullanıcı raporu, 2026-12-17): yerel HTTPS ile (test CA, LAN
+    `https://192.168.1.11:3443` → 3203; internete açılmadı, ön sunucu test sonunda durduruldu).
+    iPhone Safari: kamera açıldı, okuma hızlı (gözlem; süre ölçülmedi), doğru okumada doğru ürün;
+    küçük barkodlarda zaman zaman yanlış numara (T315), başka kayıtlı ürüne yönlendirme
+    gözlenmedi. Android: uygulama çalışıyor; kamera ve barkod okuma sonucu raporlanmadı, kabul
+    edilmedi. Raporda olmayan senaryolar geçmiş sayılmaz: ölçülmüş okuma süresi, izin reddi ve
+    yeniden izin, barkod türleri, ışık ve mesafe, çalışan rolünde okuma. Görev açık kalır.
+  - Bağlı: T289, T169 (kamera yolu CI'da yok), T167, T315.
   - Kaynak: T289 manuel kabul, 2026-12-14.
 
 - [ ] **T248 (P1)** - güvenlik - **Next.js 16.3.4'teki kritik ve yüksek açıklar: `next@16.4.5`'e yükselt**
@@ -505,6 +512,27 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
 
 ## P2
 
+- [ ] **T315 (P2)** - mobil - **Küçük barkodlarda kamera zaman zaman yanlış numara okuyor**
+  - Neden: iPhone Safari gerçek cihaz kabulünde küçük barkodlarda zaman zaman etikettekinden farklı
+    bir numara ekrana düştü (kullanıcı raporu, 2026-12-17). Başka bir kayıtlı ürüne yönlendirme
+    gözlenmedi; ama yanlış değer kayıtlı bir barkoda denk gelirse yanlış ürün açılır ve o ürüne
+    hareket yazılabilir. Kayıtsız değerde yönetici yanlış barkodla "Yeni ürün oluştur"a gidebilir.
+  - Kanıt (kod incelemesi; neden gerçek cihazda kanıtlanmadı): kabul iki ardışık çözümlemenin aynı
+    değeri vermesine bağlı (`nextScanState`, `apps/web/src/app/tara/scan-logic.ts:68`), ardışık
+    kareler neredeyse aynı görüntü; barkodsuz kare adayı silmiyor. Biçimler EAN-13, EAN-8, UPC-A,
+    UPC-E, Code 128 (`scan-logic.ts:14`); EAN-8 ve UPC-E kısmi EAN-13 okumasının bilinen kaynağı.
+    ZXing (iPhone her zaman WASM) varsayılanlarla: `tryHarder`, `tryRotate`, `tryInvert` açık,
+    `minLineCount: 2` (barcode-detector 3.2.2). `/barkod` okunan biçimi göstermiyor ve
+    kaydetmiyor; yanlış okumanın biçimi bilinmiyor. Yanlış okuma örneği (beklenen/okunan) yok.
+  - Seçenekler (karar değil): teyit sayısını ya da teyitler arası süreyi artırmak; kullanılmayan
+    biçimleri kapatmak; `tryInvert`/`tryRotate`'i sınamak; okunan biçimi ekranda göstermek;
+    bilinmeyen barkodda "Yeni ürün oluştur"dan önce barkodu teyit ettirmek.
+  - Bağlı: T290 (gerçek cihaz kabulü), T168, WS-SCAN.
+  - Doğrula: küçük ve normal boy etiketlerle gerçek cihazda yanlış okuma örnekleri (beklenen,
+    okunan, hane sayısı, sonuç) toplanır; düzeltmeden sonra aynı etiketlerle tekrar; okuma hızı
+    ölçülerek gerilemediği gösterilir.
+  - Kaynak: v2 yayın öncesi manuel kabul (kullanıcı), 2026-12-17.
+
 - [ ] **T311 (P2)** - test - **`cron.test.ts` "bütün tenant listesi (T34)" grubu tam paket yükünde 30 sn sınırını aşıyor**
   - Neden: yerel `pnpm test`'te core paketi bu gruptaki testlerde 30 sn'de zaman aşımına düşüyor;
     `pnpm -r` ilk hatada durduğu için web paketi hiç koşmuyor. Gerçek bir cron kırmızısı bu
@@ -632,6 +660,11 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     Bağımlılık denetimi 4 orta, yüksek ve kritik yok (T310). Telefonda barkod kabul senaryosu depo
     dışında hazır; HTTPS kurulumu ayrı onay bekliyor (T290). Bulgular T307–T311. Belge:
     TEKNIK_SARTNAME v2 kayıtları, runbook 0024/0025. Push, CI, PR ve merge yok.
+  - Yayın öncesi manuel kabul (kullanıcı raporu, 2026-12-17; 3203, izole `stok_test_v2_temel`):
+    kontrol listesi A–F geçti (giriş/oturum, gezinme, panel, stok ve ürün, hareket ve geçmiş,
+    yönetim). Depolar arası transfer ikinci depoyla çalıştı (T314: tek depoda açıklama yok).
+    Uygulama iPhone Safari ve Android'de çalışıyor. Barkod (G) yalnız iPhone'da: T290. Fiyat
+    geçmişi ve stok değeri davranışı onaylandı; gelecek işler T312, T313 (ilk yayın dışında).
   - Doğrula: her dilimde etkilenen E2E; birleştirme öncesi tam E2E izole veritabanında.
   - S9 doğrulama kapsamı:
     - Bilinen test sınırları korunur, kapı dışına alınmaz: T122 (00:00–03:00 arası yerel saatle
@@ -2156,6 +2189,19 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
 
 ## P3
 
+- [ ] **T314 (P3)** - web - **Tek depolu işletmede depolar arası transferin neden görünmediği anlatılmıyor**
+  - Neden: transfer bölümü yalnız en az iki depo ve depoda artı stok varken çiziliyor; tek depolu
+    işletmede Depolar sekmesinde hiçbir açıklama yok. Kullanıcı özelliğin olmadığını sanıyor:
+    v2 kabulünde transfer önce bulunamadı (Yılmaz'da tek depo), ikinci depoyla çalıştı (2026-12-17).
+  - Kanıt: `apps/web/src/app/(panel)/urunler/[id]/page.tsx:185–189` (`canTransfer`: `count:approve`,
+    arşivsiz ürün, ≥ 2 depo, bir depoda artı stok), `:649` (bölüm yalnız `canTransfer`'da).
+    Deposuz işletme için açıklama var ("Depo tanımlı değil"), tek depolu için yok.
+  - Öneri (karar değil): yetkili kullanıcıya tek depoda kısa açıklama ve `/depolar` bağlantısı;
+    çalışana gösterilmez (yapamayacağı işlem söylenmez, T221 deseni). Davranış ve yetki değişmez.
+  - Doğrula: tek depolu, iki depolu ve deposuz işletmede Depolar sekmesi (yönetici, yetkili,
+    çalışan); demo-testi.
+  - Kaynak: v2 yayın öncesi manuel kabul (kullanıcı), 2026-12-17. Kod değişikliği yapılmadı.
+
 - [ ] **T307 (P3)** - tasarım - **375 px'te panelde "Hareket hacmi" açıklaması kesiliyor**
   - Neden: dar ekranda "Hareket hacmi" kartının grafik açıklaması (lejant) kartın sağ kenarında
     kırpılıyor ("Çıkış (çizginin a…"); son eksen etiketi de "11/1…" diye kesiliyor. Kullanıcı
@@ -2979,6 +3025,44 @@ yaklaşımı onaylı; teknik plan ve BUILD onayı yok.
   - Kaynak: T211 BUILD, 2026-12-06.
 
 ## Product / Future
+
+- [ ] **T312 (P3)** - web - **Geçmiş ekranında stok hareketleri ve fiyat değişiklikleri birlikte (yetkiye uygun)**
+  - Neden: yönetici bir ürünün fiyatını değiştirince bunu Geçmiş'te (`/hareketler`) arıyor ama
+    göremiyor; değişiklik yalnız ürünün Fiyat Geçmişi sekmesinde. "Bu üründe ne oldu?" sorusu iki
+    ekrana bölünüyor. Bugünkü davranış kullanıcıca onaylandı (2026-12-17); bu bir hata değil,
+    gelecek geliştirme.
+  - Kanıt: Geçmiş yalnız `stock_movements` okuyor (`listMovements`, `packages/core/src/movements.ts:2695`);
+    fiyat değişiklikleri `product_price_changes`'te (`recordPriceChanges`, `products.ts:107`;
+    `listProductPriceChanges`, `products.ts:823`; `DAT-29`). Örnek: "Beyaz Ataç" alış fiyatı
+    191,46 → 211,00 (2026-12-17 14:13) Fiyat Geçmişi'nde var, Geçmiş'te yok (`stok_test_v2_temel`, salt okunur).
+  - Sınırlar (tasarlanırken korunacak): fiyat satırları yalnız `price:read` sahibine (INV-10;
+    çalışan ne satırı ne "fiyat değişti" bilgisini görür); çalışanın yalnız kendi hareketleri kuralı
+    (`movementUserScope`) aynen; defter ve fiyat geçmişi ayrı tablolar olarak kalır (INV-1/2,
+    `DAT-29`), yalnız okuma birleşir; Geçmiş'in Excel dışa aktarımı ekranla aynı kapsamı izler.
+    Fiyat dışı ürün değişikliklerinin (`product_changes`, `DAT-35`) de girip girmeyeceği ayrıca
+    karar.
+  - Bağlı: T255 (Fiyat Geçmişi ekranı), T245 (Değişiklikler), `PRC-12`, `DAT-29`, `DAT-35`.
+  - Doğrula: yönetici aynı listede hareket ve fiyat satırını tarih sırasıyla görür; çalışan aynı
+    adreste fiyat satırı görmez (HTML ve RSC yükünde de yok); sayfalama ve süzgeçler bozulmaz.
+  - Kaynak: kullanıcı kararı, S9 sonrası salt okunur inceleme, 2026-12-17. İlk yayın kapsamında değil.
+
+- [ ] **T313 (P3)** - core - **Eksi stokların envanter değeri hesabına etkisinin değerlendirilmesi**
+  - Neden: panel ve kategori "Stoktaki değer"i fiyatı bilinen her ürün için `stok × alış fiyatı`
+    topluyor; stok eksiye düşmüşse (eksi stoğa izinli çıkış) bu ürün toplamı DÜŞÜRÜYOR. Eksi stok
+    çoğu zaman kaydı gecikmiş bir giriştir; değerden düşmek mi, 0 saymak mı, ayrıca göstermek mi
+    doğru, karar verilmedi. Bugünkü hesap kullanıcıca onaylandı (2026-12-17).
+  - Kanıt: `VALUE_SQL` (`packages/core/src/stock.ts:510`) `SUM(COALESCE(cs.qty, 0) * p.purchase_price)`,
+    miktara alt sınır yok. Test yalnız birim toplamında eksi stoğu sınıyor
+    (`stock.test.ts:737`); değer testinde (`stock.test.ts:660–686`) eksi stoklu ürün yok.
+    `PRC-12` eksi stoktan söz etmiyor. Bugünkü veride etkisi yok: `stok_test_v2_temel`'de eksi
+    stoklu fiyatlı ürün 0; panel 19.905.103,02 ₺ = SQL hesabı.
+  - Seçenekler (karar değil): (a) bugünkü gibi düş, kartta eksi stoklu ürün sayısını göster;
+    (b) değere 0 kat, ayrıca say (fiyatsız ürün deseni); (c) eksi katkıyı ayrı satırda göster.
+    Hangisi seçilirse panel ve kategori özeti aynı ifadeden (`VALUE_SQL`) kalır; değer taşıyan
+    başka ekran ya da dışa aktarım varsa aynı karara bağlanır (doğrulanmadı).
+  - Bağlı: `PRC-12` (karar gerekirse yeni satır ya da ek), T221, F-07.
+  - Doğrula: eksi stoklu fiyatlı ürünle değer testi; panel toplamı kategori toplamlarına eşit kalır.
+  - Kaynak: kullanıcı kararı, S9 sonrası salt okunur inceleme, 2026-12-17. İlk yayın kapsamında değil.
 
 - [ ] **T305 (P3)** - güvenlik - **Çalışan → Yönetici yükseltmesi için onay penceresi**
   - Neden: K13 (S7) yalnız yetkili çalışan bayrağını onaya bağladı. Rol seçiminden Yönetici'ye
