@@ -1,7 +1,7 @@
 'use client'
 
 import { animate, useReducedMotion } from 'motion/react'
-import { useEffect, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useRef, useState } from 'react'
 
 /**
  * ============================================================================
@@ -38,6 +38,15 @@ export interface SayacSayi {
 
 type Durum = 'bekliyor' | 'sayiyor' | 'bitti'
 
+/**
+ * S8c: "Paneli düzenle" açılış bittikten sonra `false` veriyor. Kart sütun
+ * değiştirince ya da geri eklenince React onu yeniden takıyor; bağlam olmasa
+ * sayaç her düzenlemede 0'dan sayardı (açılış animasyonu tekrar oynardı).
+ * `false`ken sayaç ilk karede gerçek sayıyla başlıyor, gizli kare yok.
+ * Varsayılan `true`: başka hiçbir ekranda davranış değişmiyor.
+ */
+export const SayacHareket = createContext(true)
+
 export function Sayac({
   sayi,
   className,
@@ -53,7 +62,8 @@ export function Sayac({
   children: React.ReactNode
 }) {
   const reduce = useReducedMotion()
-  const [durum, setDurum] = useState<Durum>('bekliyor')
+  const hareket = useContext(SayacHareket)
+  const [durum, setDurum] = useState<Durum>(() => (hareket ? 'bekliyor' : 'bitti'))
   const katman = useRef<HTMLSpanElement>(null)
 
   const { to, minFraction = 0, maxFraction = 0 } = sayi
@@ -63,8 +73,8 @@ export function Sayac({
   })
 
   useEffect(() => {
-    setDurum(reduce || to === 0 ? 'bitti' : 'sayiyor')
-  }, [reduce, to])
+    setDurum(reduce || !hareket || to === 0 ? 'bitti' : 'sayiyor')
+  }, [reduce, to, hareket])
 
   useEffect(() => {
     if (durum !== 'sayiyor') return

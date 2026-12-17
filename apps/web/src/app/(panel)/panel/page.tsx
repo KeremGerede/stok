@@ -1,20 +1,40 @@
-import { type DashboardCardId, type Unit, UNITS, formatQty, reasonLabel } from '@stok/shared'
+import {
+  type DashboardCardId,
+  dashboardLayoutSchema,
+  type Unit,
+  UNITS,
+  AppError,
+  errorText,
+  formatQty,
+  reasonLabel,
+} from '@stok/shared'
 import type { MovementReason } from '@stok/shared'
-import { type StockPage, actorCan, dashboardSummary, getDashboardLayout, listMovements, listStock } from '@stok/core'
+import {
+  type StockPage,
+  actorCan,
+  dashboardSummary,
+  getDashboardLayout,
+  listMovements,
+  listStock,
+  resetDashboardLayout,
+  saveDashboardLayout,
+} from '@stok/core'
 import { appDb } from '@stok/db'
 import Link from 'next/link'
-import { Fragment } from 'react'
 import { redirect } from 'next/navigation'
 import { ActivityChart } from '@/components/activity-chart'
 import { Badge, stockStatus } from '@/components/badge'
 import { CategoryDonut } from '@/components/category-donut'
 import { EmptyState } from '@/components/empty-state'
+import { Notice } from '@/components/field'
 import { HarfHarf, harfSayisi } from '@/components/harf-harf'
 import { KpiCard } from '@/components/kpi-card'
 import { ProductThumb } from '@/components/product-cell'
 import { formatMoney } from '@/lib/format'
 import { currentActor } from '@/server/session'
 import { ResetDoneNotice } from '../ayarlar/reset-data'
+import { PanelEditor, type SaveResult } from './panel-editor'
+import { BODY_COLUMN, PanelGrid, arrangePanel, defaultOrder } from './panel-layout'
 
 /**
  * ============================================================================
@@ -199,31 +219,11 @@ const UyariIkon = (
   </svg>
 )
 
-/**
- * S8b — özet ızgarası görünen kart sayısına göre (DAT-40). Beş kartın dizgesi
- * bugünküyle birebir aynı; daha az kartta her kırılımda satır dolu kalıyor.
- * nth-child kuralları beş karta göre yazılmıştı: kart gizlenince ızgarada
- * kart boyunda delik açılırdı.
- */
-const KPI_GRID: Record<number, string> = {
-  5: 'mb-4 grid gap-4 sm:grid-cols-2 sm:[&>*:last-child]:col-span-2 lg:grid-cols-6 lg:[&>*]:col-span-2 lg:[&>*:nth-child(n+4)]:col-span-3 2xl:grid-cols-5 2xl:[&>*]:col-span-1 2xl:[&>*:nth-child(n+4)]:col-span-1',
-  4: 'mb-4 grid gap-4 sm:grid-cols-2 2xl:grid-cols-4',
-  3: 'mb-4 grid gap-4 sm:grid-cols-2 sm:[&>*:last-child]:col-span-2 lg:grid-cols-3 lg:[&>*:last-child]:col-span-1',
-  2: 'mb-4 grid gap-4 sm:grid-cols-2',
-  1: 'mb-4 grid gap-4',
-}
-
-type BodyColumn = 'left' | 'rail'
-/** Gövde kartlarının sütunu; sıra `DASHBOARD_CARDS` sırası (bilgi sırası). */
-const BODY_COLUMN: [DashboardCardId, BodyColumn][] = [
-  ['hareket-hacmi', 'left'],
-  ['son-hareketler', 'left'],
-  ['kritik-stok', 'rail'],
-  ['stok-yok', 'rail'],
-  ['kategori', 'rail'],
-]
-
-export default async function DashboardPage() {
+export default async function DashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ duzenle?: string; kaydedildi?: string }>
+}) {
   const actor = await currentActor()
   if (!actor) redirect('/giris')
 
@@ -239,8 +239,10 @@ export default async function DashboardPage() {
     // Kullanıcının kendi düzeni (DAT-40); kayıt yoksa bugünkü panel.
     getDashboardLayout(actor, { db }),
   ])
-  const hidden = new Set<DashboardCardId>(layout.hidden)
-  const wide = new Set<DashboardCardId>(layout.wide)
+  const params = await searchParams
+  // S8c: düzenleme modu adres durumunda (`?duzenle=1`): sayfa yenilenince ya
+  // da geri tuşunda kullanıcı nerede olduğunu kaybetmiyor.
+  const editing = params.duzenle === '1'
 
   // Rol değil yetki (C mimarisi, Dilim B). Sağlık kapısı `user:manage`'e bağlı
   // (U6: yetkili çalışana kapalı). Sayıların kapsamı `dashboardSummary`'de
@@ -249,9 +251,6 @@ export default async function DashboardPage() {
   const seesAllMovements = actorCan(actor, 'movement:read:all')
   const totals = stockTotalParts(summary.stockTotals)
 
-  // Başlığın tek kelimelik cevabı. Uyarı şeridiyle AYNI iki koşuldan
-  // türüyor; ayrı bir kural yazılsaydı başlık "sakin" derken altında
-  // kırmızı bir hap durabilirdi.
   // ── S8b: düzen (DAT-40) ──────────────────────────────────────
   // Kartlar bugünkü sırada; gizli kart çizilmiyor. `--i` yalnız görünen
   // kartlardan sayılıyor: varsayılan düzende sayılar bugünküyle aynı (özet
@@ -400,7 +399,6 @@ export default async function DashboardPage() {
           ),
         },
   ]
-  const visibleKpis = kpis.filter((k) => !hidden.has(k.id))
 
   const bodyCards: Record<string, (i: number) => React.ReactNode> = {
     'hareket-hacmi': (i) => (
@@ -516,20 +514,49 @@ export default async function DashboardPage() {
             </section>
           ) : null,
   }
-  const bodyStart = 1 + visibleKpis.length
-  const shown = BODY_COLUMN.filter(([id]) => !hidden.has(id))
-  const left = shown.filter(([id, col]) => col === 'left' && !wide.has(id))
-  const rail = shown.filter(([id, col]) => col === 'rail' && !wide.has(id))
-  const wideCards = shown.filter(([id]) => wide.has(id))
-  const column = (cards: typeof shown) => (
-    <div className="flex min-w-0 flex-col gap-4">
-      {cards.map(([id], n) => (
-        <Fragment key={id}>{bodyCards[id]?.(bodyStart + n)}</Fragment>
-      ))}
-    </div>
-  )
-  const wideStart = bodyStart + Math.max(left.length, rail.length)
+  const kpiIds = kpis.map((k) => k.id)
+  const kpiRender = new Map(kpis.map((k) => [k.id, k.render]))
+  const renderCard = (id: DashboardCardId, i: number) => kpiRender.get(id)?.(i) ?? bodyCards[id]?.(i) ?? null
 
+  // Düzenleme önizlemesi için bütün kartlar (gizliler dahil) varsayılan
+  // yerlerindeki `--i` ile bir kez çiziliyor; istemci yalnız yerlerini
+  // değiştiriyor. Listede yalnız bu kullanıcının görebileceği kartlar var.
+  const order = defaultOrder(kpiIds)
+  const editorCards = editing
+    ? [...kpiIds, ...BODY_COLUMN.map(([id]) => id)].map((id) => ({
+        id,
+        node: renderCard(id, order.get(id) ?? 0),
+      }))
+    : []
+
+  async function saveLayout(json: string): Promise<SaveResult> {
+    'use server'
+    const owner = await currentActor()
+    if (!owner) redirect('/giris')
+    // Sonuç döndürülüyor, yönlendirilmiyor: hatada istemcideki taslak sayfa
+    // yenilenmeden yerinde kalsın (S8c kabul ölçütü); başarıda istemci panele
+    // dönüyor. Burada `redirect` istemcide bir istisna olarak da gelebilirdi
+    // ve başarılı kayıt hata gibi görünürdü.
+    try {
+      // Asıl doğrulama core'da (`saveDashboardLayout` şeması); burada yalnız
+      // "boş düzen mi" sorusu için okunuyor. Varsayılan düzen kayıt silinerek
+      // saklanıyor (NULL): "Varsayılana dön" ancak Kaydet'le yazılıyor.
+      const parsed = dashboardLayoutSchema.safeParse(JSON.parse(json))
+      if (parsed.success && parsed.data.hidden.length === 0 && parsed.data.wide.length === 0) {
+        await resetDashboardLayout(owner, { db: appDb() })
+      } else {
+        await saveDashboardLayout(owner, parsed.success ? parsed.data : JSON.parse(json), { db: appDb() })
+      }
+    } catch (err) {
+      const code = err instanceof AppError ? err.code : 'INTERNAL'
+      return { error: errorText(code) }
+    }
+    return { ok: true }
+  }
+
+  // Başlığın tek kelimelik cevabı. Uyarı şeridiyle AYNI iki koşuldan
+  // türüyor; ayrı bir kural yazılsaydı başlık "sakin" derken altında
+  // kırmızı bir hap durabilirdi.
   const sorunVar = summary.criticalCount > 0 || Boolean(summary.failedJobCount)
   const onEk = 'Depo bugün '
   const durum = sorunVar ? 'dikkat istiyor' : 'sakin'
@@ -541,6 +568,11 @@ export default async function DashboardPage() {
           önce okunmalı; bandın içine konsaydı koyu zeminde Notice renkleri
           okunmuyor, altına konsaydı ilk ekranın dışına düşebiliyordu. */}
       <ResetDoneNotice />
+      {params.kaydedildi && !editing ? (
+        <div className="mb-4">
+          <Notice>Panel düzeni kaydedildi.</Notice>
+        </div>
+      ) : null}
 
       {/* ── 1. UYARILAR — koyu bant ─────────────────────────────── */}
       <div
@@ -572,15 +604,30 @@ export default async function DashboardPage() {
             </p>
           </div>
 
-          <Link
-            href="/hareket"
-            className="inline-flex h-12 items-center gap-2 rounded-full bg-accent px-5 font-semibold text-accent-ink shadow-[0_8px_24px_-8px_rgb(156_99_50/0.8)] transition hover:brightness-110"
-          >
-            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
-              <path d="M12 5v14M5 12h14" />
-            </svg>
-            Hareket gir
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            {/* S8c: bandın nötr hap biçiminde; birincil eylem "Hareket gir" ile
+                yarışmasın. Düzenleme modunda gizli: çıkış Vazgeç ve Kaydet. */}
+            {editing ? null : (
+              <Link
+                href="/panel?duzenle=1"
+                className="inline-flex h-12 items-center gap-2 rounded-full bg-white/10 px-4 text-[14px] font-semibold text-band-ink-2 ring-1 ring-white/15 transition hover:bg-white/15 hover:text-band-ink"
+              >
+                <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" />
+                </svg>
+                Paneli düzenle
+              </Link>
+            )}
+            <Link
+              href="/hareket"
+              className="inline-flex h-12 items-center gap-2 rounded-full bg-accent px-5 font-semibold text-accent-ink shadow-[0_8px_24px_-8px_rgb(156_99_50/0.8)] transition hover:brightness-110"
+            >
+              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+              Hareket gir
+            </Link>
+          </div>
         </div>
 
         <section aria-label="Uyarılar" className="relative mt-5 flex flex-wrap gap-2">
@@ -634,42 +681,11 @@ export default async function DashboardPage() {
         </section>
       </div>
 
-      {/* ── 2. ÖZET ─────────────────────────────────────────────── */}
-      {/* Beş kart: geniş ekranda tek satır. Arada 6 sütunlu ızgarada 3 + 2
-          (ilk üçü 2'şer, son ikisi 3'er sütun): 3 sütunda ikinci satırın
-          sonunda kart boyunda bir delik kalıyordu. Daha az kartta `KPI_GRID`. */}
-      {visibleKpis.length > 0 ? (
-        <section aria-label="Özet" className={KPI_GRID[visibleKpis.length]}>
-          {visibleKpis.map((k, n) => (
-            <Fragment key={k.id}>{k.render(n + 1)}</Fragment>
-          ))}
-        </section>
-      ) : null}
-
-      {/* ── 3–4. GÖVDE ve SAĞ RAY ──────────────────────────────── */}
-      {/* İki bağımsız sütun; biri boşalırsa öbürü tam genişlikte. Geniş kartlar
-          sütunların altında tam genişlikte: iki sütuna yayılan kart sütunları
-          birbirine bağlar, varsayılan görünüm bozulurdu (K-S8b-1). */}
-      {left.length > 0 && rail.length > 0 ? (
-        <div className="grid gap-4 xl:grid-cols-[2fr_1fr] xl:items-start">
-          {column(left)}
-
-          {/* ── SAĞ RAY ───────────────────────────────────────────── */}
-          {column(rail)}
-        </div>
-      ) : left.length > 0 || rail.length > 0 ? (
-        column(left.length > 0 ? left : rail)
-      ) : null}
-
-      {wideCards.length > 0 ? (
-        // Üstte sütun yoksa özet ya da bant zaten alt boşluğunu bırakıyor; çift
-        // boşluk kalmasın.
-        <div className={`${left.length + rail.length > 0 ? 'mt-4 ' : ''}flex min-w-0 flex-col gap-4`}>
-          {wideCards.map(([id], n) => (
-            <Fragment key={id}>{bodyCards[id]?.(wideStart + n)}</Fragment>
-          ))}
-        </div>
-      ) : null}
+      {editing ? (
+        <PanelEditor cards={editorCards} kpiIds={kpiIds} saved={layout} save={saveLayout} />
+      ) : (
+        <PanelGrid arrangement={arrangePanel(layout, kpiIds)} card={renderCard} />
+      )}
     </>
   )
 }

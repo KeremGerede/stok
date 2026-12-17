@@ -565,6 +565,20 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     geniş "Son hareketler"de grafiğin altında boş alan (ray uzun); kullanıcı kararıyla şimdilik
     dokunulmadı. Manuel kabul 2026-12-17 (üç örnek düzen, `s8b-kabul-*` test hesapları), commit
     alındı. Açılış ve kart animasyonları korunacak (kullanıcı notu). Sıradaki S8c (düzenleme modu).
+  - S8c ("Paneli düzenle", yerinde düzenleme, `DAT-40`): bantta "Hareket gir" yanında nötr hap;
+    `/panel?duzenle=1`. Yerleşim tek yerde (`panel/panel-layout.tsx` `arrangePanel`, normal panel
+    ve önizleme ortak); istemci `panel/panel-editor.tsx` taslak tutuyor: Gizle, Geniş/Normal,
+    "Gizli kartlar" çipleriyle geri ekleme, Varsayılana dön (yalnız taslak), Vazgeç, Kaydet
+    (değişiklik yokken pasif). Kart içeriği `inert`. Kayıt hatası döndürülüyor, taslak duruyor;
+    kayıt sürerken denetimler kapalı. Açılış animasyonu düzenleme açılırken bir kez; sonra
+    `.kademe` kapsayıcıdan bastırılıyor, sayaç `SayacHareket` bağlamıyla (varsayılan açık, başka
+    ekran değişmiyor). Varsayılan düzen NULL yazılıyor. Normal modda panel yapısı yönetici,
+    çalışan ve yetkili çalışanda BUILD öncesiyle birebir; tek fark bant düğmesi. Testler:
+    `panel-layout.test.ts`, `s8c-panel-duzenleme.spec.ts` 8/8 (dogrula: `inert`, değişiklik
+    denetimi, animasyon bastırma, çift gönderim, taslak koruma; beşi de kırmızı), regresyon ile
+    38/38; web birim 257/257. Bilinen: düzenlemede kart denetimleri "Tümü" bağlantısının üstüne
+    biniyor (bağlantı zaten `inert`). Manuel kabul 2026-12-17, commit alındı. Açılış animasyonu
+    karar olarak kayıtlı (`UX-11`). Sıradaki S9 (final doğrulama), önce plan.
   - Doğrula: her dilimde etkilenen E2E; birleştirme öncesi tam E2E izole veritabanında.
   - S9 doğrulama kapsamı:
     - Bilinen test sınırları korunur, kapı dışına alınmaz: T122 (00:00–03:00 arası yerel saatle
