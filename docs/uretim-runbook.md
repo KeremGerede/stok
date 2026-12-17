@@ -241,7 +241,8 @@ stokc up -d --no-deps web
   zorunludur:
   - **Yazma trafiği önce durur.** Sorgu ile imaj değişimi arasında yazılan bir ters hareket ya da
     depo arşivi kriteri geçersiz kılar. Bu kurulumda veritabanına yazan tek servis `web`
-    (web arayüzü, mobil API ve cron aynı süreçte; cron kurulmadı, T112). Bu yüzden önce
+    (web arayüzü, `/api` uçları ve `/api/cron` aynı süreçte; ayrı mobil API yok, `/api/v1`
+    altında yalnız sağlık ucu var; cron kurulmadı, T112). Bu yüzden önce
     `stokc stop web` çalışır; kriterler bundan sonra okunur. Web, yeni ya da eski imajla
     `stokc up -d web` ile açılır.
   - **Sorgu bütün işletmeleri görür.** `stok_app` RLS'e tabidir: kiracı bağlamı olmadan 0 satır
