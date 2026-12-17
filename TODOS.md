@@ -7,7 +7,7 @@ Gerçek iş listesi. **Güncel durum burada değil** (→ `CURRENT_STATE.md`),
 **Kurallar**
 
 - ID `T<n>`. Arşivdeki görevler numaralarını korur. Yeni görev en büyük
-  numaradan devam eder — **sıradaki boş numara: T307**. Numara yeniden
+  numaradan devam eder — **sıradaki boş numara: T312**. Numara yeniden
   kullanılmaz.
 - Biçim: `- [ ] **T<n> (P0–P3)** - <alan> - **Başlık**`. Altında kısa
   **Neden / Kanıt / Bağlı / Doğrula / Kaynak** satırları.
@@ -505,6 +505,36 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
 
 ## P2
 
+- [ ] **T311 (P2)** - test - **`cron.test.ts` "bütün tenant listesi (T34)" grubu tam paket yükünde 30 sn sınırını aşıyor**
+  - Neden: yerel `pnpm test`'te core paketi bu gruptaki testlerde 30 sn'de zaman aşımına düşüyor;
+    `pnpm -r` ilk hatada durduğu için web paketi hiç koşmuyor. Gerçek bir cron kırmızısı bu
+    gürültünün içinde gözden kaçabilir ve web testlerinin koşmadığı fark edilmeyebilir. Cron
+    davranışı bozulmuyor: dosya tek başına yeşil.
+  - Kanıt: S8a (2026-12-17) ve S9 (2026-12-17, saat 12:32–12:45, T122 penceresi dışında) tam
+    koşuda "deneme hakkı bitince tur BAŞARISIZ dönüyor" ve "düşen tenant hatası cron yanıtına sorgu
+    değerlerini taşımıyor (T204)" 30,0 sn'de kırmızı; `pnpm exec vitest run src/cron.test.ts`
+    20/20 yeşil (12,9 sn). `packages/core/src/cron.test.ts:289`. CI sonucu bu dalda yok.
+  - Bağlı: T207 (aynı makinede aynı sınır), T122 (00:00–03:00 cron kırmızısı, ayrı neden), T109
+    (kararsız test kapı dışına alınmaz).
+  - Doğrula: tam `pnpm --filter @stok/core run test` koşusunda grubun süresi ölçülür; darboğaz
+    (paylaşılan veritabanı yükü mü, `seedTestTenant` mı) belirlenmeden sınır gevşetilmez, test kapı
+    dışına alınmaz.
+  - Kaynak: T299 S9, 2026-12-17.
+
+- [ ] **T308 (P2)** - doküman - **Runbook'ta 0018 ve 0020–0023 migration kayıtları yok**
+  - Neden: `docs/uretim-runbook.md` L.3 yalnız 0016, 0017, 0019, 0024 ve 0025 için geri dönüş
+    sınırını yazıyor. Canlıda bildirilen sürüm `94e0f3d` (2026-11-29, `OPS-14`) migration 0019'a
+    kadar içeriyor; sonraki deploy 0020–0025'i birlikte uygulayacak. 0018 (fiyat aktarımı),
+    0020 (depo arşivi), 0021 (hareket geri alma), 0022 (ürün değişiklikleri), 0023 (transfer geri
+    alma) için eski web imajıyla geri dönüşün ne bozduğu yazılı değil. 0016 örneğinde (T223) ilk
+    yeni satırdan sonra eski imaj hata veriyordu; aynı risk bu migration'lar için bilinmiyor.
+  - Kanıt: `git ls-tree 94e0f3d packages/db/migrations/` son dosya `0019_tenant_reset.sql`;
+    runbook'ta "0018", "0020"–"0023" geçmiyor (S9, 2026-12-17).
+  - Bağlı: T299 (S9), T129 (geri yükleme tatbikatı), `OPS-13`, `OPS-14`.
+  - Doğrula: her migration için yalnız ekleme mi, eski imaj yeni şemayla açılıyor mu, ilk yeni
+    satırdan sonra eski imaj hangi ekranda bozuluyor; izole veritabanında ölçülüp runbook'a yazılır.
+  - Kaynak: T299 S9 belge senkronu, 2026-12-17.
+
 - [ ] **T299 (P2)** - tasarım - **Tasarım v2 temel dalı iş paketi (S2–S9)**
   - Neden: orijinal v2 görünümü (`68f7245`) development ile birleştirildi (M, `bf67be6`,
     `feature/tasarim-v2-temel`, push yok); ilk yayın öncesi gezinme ve gizli bölümler kalıyor.
@@ -579,6 +609,29 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     38/38; web birim 257/257. Bilinen: düzenlemede kart denetimleri "Tümü" bağlantısının üstüne
     biniyor (bağlantı zaten `inert`). Manuel kabul 2026-12-17, commit alındı. Açılış animasyonu
     karar olarak kayıtlı (`UX-11`). Sıradaki S9 (final doğrulama), önce plan.
+  - S9 (final doğrulama, 2026-12-17; uygulama kodu değişmedi): statik kapılar yeşil (lint,
+    typecheck, `git diff --check`, `check-pnpm-filter`, drizzle "No schema changes", build).
+    `pnpm test`: shared 120/120, db 327/327, core 1248/1251, web 257/257; core kırmızıları bilinen
+    yük zaman aşımları: T207 `invariant.test.ts` (120 sn ile 2/2, test 34,6 sn) ve T34
+    `cron.test.ts` ×2 (tek başına 20/20; T311). İlk koşu bilgisayar uykusunda bozuldu, yeniden koşuldu.
+    Migration 0025 üç test veritabanında yerinde (sütun, CHECK, 26. kaydın hash'i dosyayla aynı).
+    Yedek ve geri yükleme: `stok_test_v2_temel` `pg_dump -Fc` → yeni `stok_test_s9_geri`;
+    84 kullanıcı, 14 düzen, düzen özeti, `s8b-kabul-2`/`-3` düzenleri, 19 tablonun satır sayısı,
+    119 kısıt, 19 politika ve RLS bayrakları aynı; CHECK geri yüklenen veritabanında da reddediyor.
+    Döküm silindi; `stok_test_s9_geri` yerinde bırakıldı. Tam E2E seed sonrası izole veritabanında
+    `E2E_IZOLE_DB=1` ile 171 geçti, 4 atlandı (`b2b-tedarikci`, `PRD-33`), 0 kırmızı (bayraksız
+    ilk koşu 43 izole testi atlıyordu, kanıt sayılmadı). Başarısız iş gerçek satırla (Yılmaz, bir
+    `FAILED`): yönetici bantta, zilde (24 = 23 kritik + 1) ve `/saglik`'ta görüyor; çalışan ve
+    yetkili çalışan görmüyor (zil 23, `/saglik` → `/panel`). `UX-11` tarayıcıda: ilk yüklemede
+    `oynuyor`, yenilemede `goruldu`; kademe `kart-giris` 560 ms, gecikme `--i` × 60 ms, sıra 0–8;
+    harf `harf-giris` 480 ms; sayaç `bekliyor` → `bitti`; hareket azaltılınca kademe ve harf
+    `none`, sayaç `bitti`. `sr-only` taraması (320/375/768/1280; 8 ekran ve Menü): sayfa taşması
+    yok; görünüm dışındaki `sr-only` öğeleri tablo kaydırma kabında. Ürün detayı altı sekmede
+    (`bilgi`, `stok`, `depolar`, `gecmis`, `degisiklik`, `fiyat`) aynı dört genişlikte: taşma 0,
+    görünüm dışında `sr-only` yok.
+    Bağımlılık denetimi 4 orta, yüksek ve kritik yok (T310). Telefonda barkod kabul senaryosu depo
+    dışında hazır; HTTPS kurulumu ayrı onay bekliyor (T290). Bulgular T307–T311. Belge:
+    TEKNIK_SARTNAME v2 kayıtları, runbook 0024/0025. Push, CI, PR ve merge yok.
   - Doğrula: her dilimde etkilenen E2E; birleştirme öncesi tam E2E izole veritabanında.
   - S9 doğrulama kapsamı:
     - Bilinen test sınırları korunur, kapı dışına alınmaz: T122 (00:00–03:00 arası yerel saatle
@@ -2102,6 +2155,50 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - Kaynak: T204 PLAN, 2026-11-26.
 
 ## P3
+
+- [ ] **T307 (P3)** - tasarım - **375 px'te panelde "Hareket hacmi" açıklaması kesiliyor**
+  - Neden: dar ekranda "Hareket hacmi" kartının grafik açıklaması (lejant) kartın sağ kenarında
+    kırpılıyor ("Çıkış (çizginin a…"); son eksen etiketi de "11/1…" diye kesiliyor. Kullanıcı
+    çıkış serisinin açıklamasını tam okuyamıyor. Sayfa taşmıyor,
+    yalnız kart içi metin kesiliyor. Düzenleme modunda da normal modda da aynı.
+  - Kanıt: S8c manuel inceleme ekran görüntüleri `normal-375.png`, `duzenle-375.png` (depo dışı,
+    oturum scratchpad'i, 2026-12-17). Kart `apps/web/src/app/(panel)/panel/page.tsx:406`, grafik
+    `components/activity-chart.tsx`. S9 taramasında `/panel` 375 px `scrollWidth` farkı 0.
+  - Sınır: v2 görünümü kullanıcıca onaylı; düzeltme görünümü değiştirir, ayrı onayla. `UX-11`
+    (kart animasyonları) korunur.
+  - Doğrula: 320 ve 375 px'te açıklamanın bütün metni görünür, kart ve sayfa taşmaz.
+  - Kaynak: T299 S8c manuel inceleme, S9'da kaydedildi, 2026-12-17.
+
+- [ ] **T309 (P3)** - web - **Bildirim zilinin erişilebilirlik rolü doğrulanmalı (`<summary>`)**
+  - Neden: zil bir `<details>/<summary>`; Playwright'ın hesapladığı rol "button" değil "generic"
+    (`getByRole('button', { name: /^Bildirimler/ })` bulamıyor). Ekran okuyucu zili açılır düğme
+    olarak duyurmuyorsa, kör kullanıcı uyarı sayısını duyar ama açabileceğini anlamaz. Tahmini
+    bulgu: Chromium `summary`'yi kendi açılır rolüyle sunuyor olabilir; ekran okuyucuyla
+    doğrulanmadı. Bu dalda değişmedi (son değişiklik T95).
+  - Kanıt: S9 geçici testi, `error-context.md` erişilebilirlik ağacında
+    `generic "Bildirimler: 24 uyarı"` (2026-12-17); `apps/web/src/components/alert-bell.tsx:33`.
+  - Doğrula: NVDA (Windows) ve VoiceOver'da zil "düğme, daraltılmış" gibi duyuruluyor ve
+    klavyeyle açılıyor; duyurulmuyorsa rol düzeltmesi ayrı onayla.
+  - Kaynak: T299 S9, 2026-12-17.
+
+- [ ] **T310 (P3)** - güvenlik - **Bağımlılık denetimindeki 4 orta bulgu (yüksek ve kritik yok)**
+  - Neden: `pnpm audit` 4 orta bulgu veriyor. Üretim yolunda üçü var; kod incelemesine göre bu
+    uygulamadan ulaşılmıyor, ama üst paket güncellenince kendiliğinden kapanmazlarsa sonraki
+    denetimde yeniden sorulur.
+    - uuid <11.1.1 (GHSA-w5hq-g745-h8pq), `core › exceljs › uuid` 8.3.2: açık v3/v5/v6'nın
+      `buf` argümanında; exceljs yalnız `uuidv4` kullanıyor.
+    - glob <=14.0.5 (GHSA-c6wh-w8c3-cv3g), `core › exceljs › archiver › archiver-utils › glob`
+      7.2.3: exceljs archiver'ın `glob`/`directory` çağrılarını kullanmıyor (0 çağrı).
+    - semver <7.8.6 (GHSA-rfgr-cjwv-66j6, ReDoS), `web › next › sharp › semver` 7.8.5 ve
+      vitest kapsam araçları: sharp yalnız kendi `package.json` aralıklarını ve
+      `process.versions`'ı ayrıştırıyor, kullanıcı girdisi yok.
+    - Geliştirme: esbuild <=0.24.2 (GHSA-67mh-4wv8-2f99), `db › drizzle-kit › @esbuild-kit`;
+      yalnız geliştirme sunucusu açıkken, uygulama bunu çalıştırmıyor.
+  - Kanıt: `pnpm audit --json` (2026-12-17, 368 bağımlılık; yalnız paket adı ve sürümü
+    gönderildi). Ulaşılabilirlik yalnız kod incelemesi; çalışma zamanında ölçülmedi.
+  - Doğrula: exceljs, next ve drizzle-kit güncellemesinden sonra `pnpm audit`; paket güncellemesi
+    ayrı onay ister.
+  - Kaynak: T299 S9 bağımlılık denetimi, 2026-12-17.
 
 - [ ] **T306 (P3)** - web - **JavaScript kapalı tarayıcıda panel görünmüyor (açılış perdesi ve akış kabı)**
   - Neden: iki kabuk davranışı JS'siz tarayıcıda paneli kapatıyor. (1) Açılış perdesini (`.acilis-perde`)

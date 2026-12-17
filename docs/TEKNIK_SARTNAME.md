@@ -31,6 +31,11 @@ Güncelleme kuralı: `CLAUDE.md` → "Doküman senkronu".
 
 Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelliğe özgü teknoloji yazılır.
 
+Bütün ekranlar için (`feature/tasarim-v2-temel`, T299; push yok): görsel dil v2 `UX-10`
+(`design/v2/TASARIM.md`); açılış perdesi, kart, başlık ve sayaç animasyonları açık onaysız
+değişmez (`UX-11`); gezinme rayı ve alt çubuk `PRD-34` (`nav-items.tsx`); ilk yayında gizli
+bölümler `PRD-33` (tek kaynak `apps/web/src/lib/release.ts`).
+
 ## Katalog
 
 | ID | Özellik | Durum |
@@ -40,8 +45,8 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
 | F-03 | Stok hareketleri ve append-only defter | Uygulandı (ürün sayfasından giriş/çıkış/sayım T262 Aşama 1: Geliştiriliyor, `development`'ta `b069781`, CI #172; manuel kabul ertelendi) |
 | F-04 | Fiyat defteri ve kasa açığı | Uygulandı (kısmi) |
 | F-05 | Çok kiracılılık ve RLS | Uygulandı |
-| F-06 | Giriş, oturum, roller ve kullanıcı yönetimi | Uygulandı |
-| F-07 | Panel, stok listesi, kritik stok ve bildirim | Uygulandı (listeden fiyat güncelleme T260: Geliştiriliyor, `development`'ta `6025c87`, CI #170; manuel kabul ertelendi. Listeden hızlı stok işlemi T262 Aşama 2: Geliştiriliyor, `development`'ta `3a54183`, CI #174; manuel kabul ertelendi. Yazarken arama T258: Geliştiriliyor, yerelde, commit yok) |
+| F-06 | Giriş, oturum, roller ve kullanıcı yönetimi | Uygulandı (yetkili çalışan `SEC-17`, migration 0024) |
+| F-07 | Panel, stok listesi, kritik stok ve bildirim | Uygulandı (listeden fiyat güncelleme T260: Geliştiriliyor, `development`'ta `6025c87`, CI #170; manuel kabul ertelendi. Listeden hızlı stok işlemi T262 Aşama 2: Geliştiriliyor, `development`'ta `3a54183`, CI #174; manuel kabul ertelendi. Yazarken arama T258: Geliştiriliyor, yerelde, commit yok. Panel düzeni `DAT-40`: `feature/tasarim-v2-temel` S8a–S8c, manuel kabul 2026-12-17, migration 0025, push yok) |
 | F-08 | Raporlar ve Excel dışa aktarma | Uygulandı |
 | F-09 | Arka plan işleri, cron, e-posta ve sistem sağlığı | Uygulandı (kısmi) |
 | F-10 | Telefonla barkod okutma köprüsü (pilot) | Uygulandı (pilot, varsayılan kapalı) |
@@ -192,6 +197,8 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
   açılır; önizleme bunu "yeni depo" diye gösterir.
   Mal kabulü satırının ürün yazımı ile hareketi ayrı transaction: arada kira kaybedilirse ürün
   yazılmış, stok eklenmemiş kalır ve sonuç bunu söyler.
+  Aktarım sonucundaki "Kaydedilen değişiklikler" yalnız aktarıma bağlı kayıtlardan okunur; önizleme
+  tahmini gerçekleşen değişiklik sayılmaz (`DAT-39`).
   20.000 satır ~25 dk sürüyor (T235). Deftere bağlı aktarım kaydı 30 günde silinmez
   (`DAT-25`); başlamış mal kabulünün başlığı kalır, ham satırları 30 gün sonra silinir.
 
@@ -269,7 +276,11 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
 - **Neden böyle:** 15 dakikalık access token yalnız imzadan doğrulanır (her istekte DB yok);
   refresh her kullanımda DB'den denetlenir: hız ile oturum iptali arasında bilinçli takas.
   Yetki istemciden değil token'dan; arayüzde düğme gizlemek yetki sayılmaz.
-- **Kararlar:** `PRD-06`, `SEC-14` (Open); ayrıntı `PROJECT_BRAIN` §9; S5, S6, S9.
+- **Yetkili çalışan:** üçüncü rol yok; rol `STAFF` kalır, `users.authorized_staff` sabit bir izin
+  grubunu açar (`SEC-17`, migration 0024). Bayrağı açmak ve çalışan kalan kişide kaldırmak
+  yöneticinin açık onayını ister (rol yükseltme ve pasifleştirme hariç); kuyruktaki Excel işi
+  çalıştığı andaki yetkiyle üretilir (`SEC-18`).
+- **Kararlar:** `PRD-06`, `SEC-14` (Open), `SEC-17`, `SEC-18`; ayrıntı `PROJECT_BRAIN` §9; S5, S6, S9.
 - **Dosyalar:** `packages/core/src/auth.ts`, `authz.ts`, `users.ts`, `packages/shared/src/roles.ts`, `apps/web/src/server/session.ts`.
 - **Sınırlar:** aynı e-posta birden çok kiracıda (T123); parola kurtarma yok (T163); refresh rotasyonu yok (T134).
 
@@ -315,10 +326,18 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
   GET formu aynı. Bekleyen arama gönderimde, sayfadan ayrılınca ve adres dışarıdan değişince
   (Temizle, geri tuşu) iptal olur; form adresten yeniden doldurulur (`stok/search-field.tsx`).
   Barkodla arama yok (T211). Kanıt e2e `t258-anlik-arama`.
+  Panel düzeni (`DAT-40`, S8a–S8c): her kullanıcı kendi panelinde özet kartlarını gizler, gövde
+  ve ray kartlarını gizler ya da geniş yapar; sıra sabit, sürükle-bırak yok; koyu bant sabit.
+  "Paneli düzenle" (`/panel?duzenle=1`) yerinde düzenleme açar: taslak yalnız Kaydet'te yazılır
+  ("Varsayılana dön" dahil), kayıt sürerken ikinci gönderim yok, hata olursa taslak kalır, kart
+  içeriği `inert`. Düzen yetki vermez (fiyat kartı `price:read`'e bağlı). Açılış ve kart
+  animasyonları `UX-11`; düzenlemede yeniden oynamaz. Kanıt `dashboard-layout.test.ts`,
+  `panel-layout.test.ts`, e2e `s8-panel-duzeni`, `s8c-panel-duzenleme`.
 - **Neden böyle:** yönetici önce sorunu görmeli, sonra tabloyu; tasarım ilkeleri `PROJECT_BRAIN` §13.
 - **Dosyalar:** `apps/web/src/app/(panel)/panel/`, `stok/`, `apps/web/src/components/alert-bell.tsx`,
   `components/badge.tsx`, `urunler/[id]/` (eşik formu), `packages/core/src/products.ts`
-  (`setProductThreshold`).
+  (`setProductThreshold`); panel düzeni `panel/panel-layout.tsx`, `panel/panel-editor.tsx`,
+  `packages/core/src/dashboard-layout.ts`, `packages/shared/src/dashboard.ts`.
 - **Sınırlar:** push bildirimi yok; tükenme tahmini ertelendi (T179). Panel ve kategori değeri
   yalnız alış fiyatı bilinen ürünleri topluyor, fiyatı olmayan stoklu ürün sayısını gösteriyor
   (`PRC-12`; `7fe8770`, T221). Stok listesi yalnız toplamı gösteriyor; depo dağılımı ürün

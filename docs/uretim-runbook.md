@@ -149,6 +149,20 @@ gunzip -c stok-<etiket>.tar.gz | docker load    # .env.production'da STOK_IMAGE_
   çağırmaz; geri dönüşte yalnız ekran kaybolur. **Canlıda temizlik geri alınamaz:** yedekten yalnız
   bütün veritabanı geri yüklenir, tek işletmenin verisi geri getirilemez; canlıda kullanmadan önce
   güncel yedek alınmalı.
+- **0024 (yetkili çalışan, T292, `SEC-17`):** `users`'a `authorized_staff boolean NOT NULL DEFAULT
+  false` ve `users_authorized_staff_ck` kısıtını ekler. Sabit varsayılanlı sütun tabloyu yeniden
+  yazmaz; her kullanıcı `false` ile başlar, hiçbir yetki değişmez. Geri dönüş: eski web imajı sütunu
+  bilmez ve yetkili çalışanı düz çalışan sayar (yetki daralır, genişlemez); veri bozulmaz.
+- **0025 (panel düzeni, `DAT-40`):** `users`'a NULL ve varsayılansız `dashboard_layout jsonb` ve
+  `users_dashboard_layout_ck` kısıtını (NULL ya da en çok 2000 karakterlik nesne) ekler. Satırlara
+  dokunmaz; herkes varsayılan panelle başlar. Geri dönüş: eski web imajı sütunu okumaz, panel
+  varsayılan düzende açılır, kayıtlı düzenler yerinde kalır. Yerel denetim (S9, 2026-12-17): test
+  veritabanının `pg_dump -Fc` dökümü boş bir veritabanına geri yüklendi; kısıt, RLS bayrakları,
+  satır sayıları ve düzenler aynı geldi. Bu bir test veritabanı denetimidir; canlı geri yükleme
+  tatbikatının (T129) yerini tutmaz.
+- Canlıda bildirilen sürüm `94e0f3d` (2026-11-29, `OPS-14`) migration 0019'a kadar içeriyor;
+  0020–0025 orada yok (sunucuda doğrulanmadı). Hepsi aşağıdaki sırayla, önce yedek alınarak
+  uygulanır. 0018 ve 0020–0023 için bu listede henüz kayıt yok (T308).
 
 ```bash
 cd /opt/citech/stok
