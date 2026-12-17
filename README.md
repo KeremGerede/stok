@@ -3,6 +3,17 @@
 Küçük ve orta ölçekli depolar ve perakende işletmeler için barkod tabanlı stok
 takip sistemi. Türkçe arayüz, çok kiracılı (multi-tenant), değiştirilemez
 (append-only) stok defteri: stok bir sayı olarak tutulmaz, hareketlerin toplamıdır.
+Hatalı bir hareket silinmez; ters hareketle düzeltilir.
+
+## Ortamlar ve yayın durumu
+
+| Ortam | Durum |
+|---|---|
+| Yerel demo (bu README) | Geliştirme ve deneme içindir. Örnek veri ve demo parolaları kullanır. |
+| Demo / staging sunucusu | `main` `51793e2` sürümü 2026-12-17'de dağıtıldı ve elle kabul edildi. Müşteri üretim ortamı değildir, gerçek müşteri verisi için kullanılmaz (`OPS-14`). Kurulum yöntemi: `docs/uretim-runbook.md` bölüm L. |
+| Ticari yayın | **Hazır değil (NO-GO).** Açık engeller: depo, lisans ve hesap sahipliği (T120), ayrı üretim ve test ortamı (T42, `OPS-01`, `OPS-12`), harici izleme (T129) ve `CURRENT_STATE.md`'deki P0 / P1 listesi. |
+
+Güncel durum, sürüm ve açık işler için `CURRENT_STATE.md` ve `TODOS.md` esastır.
 
 ## Hızlı başlangıç (Windows)
 
@@ -31,12 +42,34 @@ Yerel geliştirme ve demo içindir; gerçek işletme verisi olan bir bilgisayard
 | Çalışan | `ahmet@yilmazkirtasiye.example` | `calisan123` |
 | Başka işletme | `admin@demir.example` | `admin123` |
 
+Örnek veride yetkili çalışan hesabı yoktur. Bir çalışana yetkili çalışan izinlerini yönetici
+**Kullanıcılar** ekranından verir.
+
 Veri silen işlemler normal başlatmanın parçası değildir, yalnız elle çalıştırılır: örnek
 veriyi baştan yüklemek için `pnpm demo --seed`, Docker veritabanını tamamen sıfırlamak için
 `pnpm db:reset` (ikisi de "Kurulum ayrıntıları" bölümünde). macOS ve Linux'ta aynı akış
 proje klasöründe `pnpm demo` komutudur.
 
-## Telefon kamerasıyla barkod okutma (pilot)
+## Barkod ve mobil kullanım
+
+Uygulama bir web uygulamasıdır; ayrı bir mobil uygulama yoktur. Arayüz telefonda ve tablette
+çalışır: dar ekranda alt çubukta Panel, Stok, Barkod, Geçmiş ve Menü bulunur. 2026-12-17 elle
+kabulünde iPhone Safari ve Android'de çalıştı.
+
+Barkodu okutmanın üç yolu var:
+
+| Yol | Nasıl çalışır | Durum |
+|---|---|---|
+| USB barkod okuyucu | Okuyucu klavye gibi yazar; Giriş / Çıkış ekranında ürün açılır. | Kullanımda |
+| **Barkod Oku** (`/barkod`) | Telefonun ya da tabletin kamerası barkodu aynı cihazda okur. Ürün, stoğu ve ürün sayfası bağlantısı görünür; ürün açma yetkisi olan kullanıcı bilinmeyen barkoddan yeni ürün açabilir. Yönetici ve çalışan kullanır. Kamera ve çözücü tarayıcıda çalışır; sunucuya yalnız barkod metni gider. | iPhone ve Android'de kamera ve okuma çalıştı. Okuma süresi, izin reddi, barkod türleri, ışık ve mesafe ölçülmedi (T290); küçük barkodlarda yanlış okuma açık (T315). |
+| Telefon → bilgisayar köprüsü (`/tara`) | Telefonda okunan barkod bilgisayardaki Giriş / Çıkış formunda açılır. Aşağıda anlatılıyor. | Pilot, varsayılan kapalı |
+
+**Kamera yalnız güvenli adreste açılır:** `https://` ya da aynı cihazdaki `http://localhost`.
+Telefon, bilgisayardaki yerel sunucuya `http://192.168…` gibi bir adresle bağlanırsa kamera
+açılmaz. Yerelde telefonla denemek için HTTPS adres gerekir; aşağıdaki tünel yöntemi bunu verir
+ve aynı uyarılar geçerlidir.
+
+### Telefon → bilgisayar köprüsü (pilot)
 
 Telefonun kamerasıyla okunan barkod, bilgisayardaki giriş/çıkış ekranında (`/hareket`)
 açılır. Telefon yalnız barkodu iletir; stok hareketini bilgisayarda **Kaydet**'e basan
@@ -54,7 +87,7 @@ kullanıcı kaydeder. Özellik varsayılan olarak kapalıdır.
   Sunucu ayrıca yerel ağdan HTTP ile erişilebilir (T183).
 - Eşleşmeler sunucunun belleğinde tutulur: sunucu yeniden başlarsa düşer. Çok örnekli bulut
   dağıtımında (ör. Vercel) bu köprü doğru çalışmaz, orada kapalı kalmalıdır (`ARC-14`).
-- iPhone Safari'de sınandı; Android henüz denenmedi.
+- Köprü iPhone Safari'de sınandı; Android'de köprünün ayrıca sınandığına dair kayıt yok.
 
 **Bir kez:** Cloudflare Tunnel'ı kurun, sonra yeni bir PowerShell ya da Komut İstemi (CMD)
 penceresi açın. Proje bir kez `BASLAT.bat` ile kurulmuş olmalı (paketler, `.env`, veritabanı);
@@ -129,47 +162,86 @@ Ctrl+C ile kapatın.
 
 ## Temel özellikler
 
+- **Arayüz (v2)**: krem, karamel ve espresso renkli "Kraft" palet, cam yüzeyler ve hareketli
+  geçişler (`UX-10`). Masaüstünde sabit koyu yan ray; dar ekranda alt çubuk ve Menü (`PRD-34`).
+  Açılış animasyonu oturumda bir kez oynar; sistemde "hareketi azalt" açıksa animasyonlar
+  kapanır (`UX-11`). Tema Ayarlar'dan seçilir.
+- **Panel**: özet kartları (toplam ürün, toplam stok, kritik seviye, bugünkü giriş ve çıkış,
+  stoktaki değer), hareket hacmi, son hareketler, kritik stok, stok yok ve kategori dağılımı. **Paneli düzenle** ile her kullanıcı kendi panelinde kartları gizler ya da genişletir;
+  **Varsayılana dön** varsayılan düzeni geri getirir. Kart sırası sabittir, sürükle-bırak yoktur.
+  Düzen kullanıcıya bağlıdır ve yetki vermez: fiyat kartları yalnız fiyat görme yetkisiyle görünür
+  (`DAT-40`).
 - **Giriş / çıkış**: barkod (USB okuyucu ya da elle) → ürün ve mevcut stok →
-  miktar + sebep; koli barkodunda çarpan uygulanır
-- **Telefonla okutma (pilot, varsayılan kapalı)**: telefon kamerasıyla okunan barkod
-  laptopta aynı giriş/çıkış ekranında açılır; stok yalnız laptopta Kaydet'le değişir
-- **Kasa açığı kontrolü**: liste fiyatından sapan satışta sebep zorunlu; fark gün
-  sonu raporunda kullanıcı bazında
-- **Stok tablosu**: Türkçe arama (`ısıtıcı` → `Isıtıcı Şerit`), kategori / kritik / arşiv filtreleri
-- **Hareket logu**: kim, ne zaman, neden; çalışan yalnız kendi kayıtlarını görür
-- **Ürün yönetimi**: çoklu barkod, arşivleme
-- **Toplu ürün aktarma** (Excel/CSV, yalnız yönetici): en fazla 20.000 satır ve 100 MB. Dosya
-  tarayıcıda okunur, sunucuya yalnız hücre verisi gider (görseller açılmaz). Akış: önizleme
-  (hiçbir şey yazılmaz) → onay → ilerleme çubuğu ve **İptal et** → sonuç ve indirilebilir rapor
-  (hatalı, yazılamayan, çakışan, belirsiz, işlenmeyen satırlar). "Açılış Stoğu" sütunu devir
-  yazar; aynı dosyayı yeniden yüklemek ikinci devri yazmaz. Belirsiz sayı ("1.234") satır hatası
-  sayılır; "1.234,56" ya da Excel'in sayı hücresi kullanın.
+  miktar + sebep; koli barkodunda çarpan uygulanır. Birden çok depo varsa depo seçilir.
+- **Kasa açığı kontrolü**: liste fiyatından sapan satışta sebep zorunlu
+- **Stok tablosu**: Türkçe arama (`ısıtıcı` → `Isıtıcı Şerit`), kategori / kritik / stok yok /
+  fiyatı eksik / arşiv süzgeçleri, listeden alış ve satış fiyatı güncelleme, Excel'e aktarma
+- **Ürün yönetimi**: çoklu barkod, kategori, arşivleme. Ürün sayfası sekmeli: Ürün Bilgileri,
+  Stok, Depolar, Geçmiş; yönetici ve yetkili çalışana Değişiklikler (fiyat dışı alanlar) ve
+  Fiyat Geçmişi (`PRD-27`, `DAT-35`)
+- **Hareketler (Geçmiş)**: kim, ne zaman, neden; çalışan yalnız kendi kayıtlarını görür
+- **Hareket geri alma**: hatalı hareket silinmez ve değiştirilmez. **Geri al**, zorunlu bir
+  nedenle tam ters miktarda yeni bir satır yazar (`DAT-33`). Giriş/çıkış, açılış, dosyadan gelen
+  tekil hareket ve tekil sayım düzeltmesi geri alınır. Bir hareket yalnız bir kez geri alınır;
+  stoğu ya da depoyu eksiye düşürecek geri alma reddedilir. Yönetici ve yetkili çalışan kullanır.
+- **Depo yönetimi** (**Depolar** ekranı, yönetici ve yetkili çalışan): depo açma, yeniden
+  adlandırma, arşivleme ve yeniden etkinleştirme; kalıcı silme yok. Stoğu olan depo ve son aktif
+  depo arşivlenemez; arşivli depoya yeni hareket yazılmaz, geçmişi korunur (`PRD-29`).
+- **Depolar arası transfer**: kaynaktan çıkış ve hedefe giriş tek işlemde yazılır; toplam stok
+  değişmez, eksi kaynaktan transfer yok. Depoya atanmamış stok bir depoya atanabilir. Transfer ve
+  atama iki bacağıyla birlikte geri alınır (`DAT-27`, `DAT-33` T271 eki).
+- **Dosyadan Aktar** (Excel/CSV): tek ekranda iki işlem. **Mal Kabul** dosyadaki Gelen Miktar'ı
+  mevcut stoğa ekler; **Envanteri Güncelle** stoğu dosyadaki miktara eşitler (`PRD-26`). Her
+  aktarımda sütun eşleştirme, önizleme ve son onay penceresi; fiyat güncellemesi ve dosyadaki yeni
+  depolar yalnız açık onayla. Sonuçta "Kaydedilen değişiklikler" ve indirilebilir rapor.
+  En fazla 20.000 satır ve 100 MB. Dosya tarayıcıda okunur, sunucuya yalnız hücre verisi gider
+  (görseller açılmaz). Belirsiz sayı ("1.234") satır hatası sayılır; "1.234,56" ya da Excel'in
+  sayı hücresi kullanın.
   - **Aktarım bitene kadar sekme açık kalmalı.** Sekme kapanırsa aktarım durur; işlenen satırlar
     kalır, kalanlar için dosya yeniden yüklenir. İptal işlenenleri geri almaz.
   - **Süre:** geliştirme bilgisayarında ölçüm (Windows + Docker, 2026-10-23): satır başına
     devirsiz ~35–43 ms, devirli ~68–80 ms. 2.000 satır ~1,5 (devirsiz) / ~2,7 dk (devirli),
     20.000 satır ~11,5 / ~22,6 dk. Önizleme 20.000 satırda ~2 sn. Sunucu ve veritabanı farklıysa
     süre değişir; ayrıntı `CURRENT_STATE.md`.
-- **Tedarikçi verisi** (V1, yalnız yönetici): tedarikçinin ürün, fiyat ve stok bilgisi dosyadan
-  (Excel/CSV ya da JSON örnek API verisi, en fazla 5.000 satır, 4 MB) **Verileri Getir** ile
-  önizlenip kaydedilir. Barkodla otomatik eşleşme, elle bağlama ve yok sayma; fiyat ve koşul
-  değişim geçmişi; ürün sayfasında tedarikçi teklifleri ve karşılaştırma. Tedarikçi verisi ürünün
-  fiyatını ve stoğunu değiştirmez, hareket üretmez. Gerçek bir tedarikçi API bağlantısı henüz yok
-  (T201); sipariş ve otomatik senkron yok
-- **Raporlar**: stok ve hareket Excel'i, 20.000 satıra kadar anında iner. Daha büyük rapor
-  kuyruğa alınıyor ve ekran "e-posta ile gönderilir" diyor, ama kuyruk bu işi bugün işlemiyor:
-  e-posta gelmez (T216). Büyük rapor için süzgeçle satır sayısını 20.000'in altına indirin
-- **Kullanıcılar ve roller**: yönetici / çalışan; alış fiyatı çalışana gösterilmez
-- **Sistem sağlığı**: defter tutarlılığı, iş kuyruğu, hareketsizlik
+- **Excel indirmeleri**: Stok, Hareketler ve aktarım sonuçları 20.000 satıra kadar anında iner.
+  Daha büyük rapor kuyruğa alınıyor ve ekran "e-posta ile gönderilir" diyor, ama kuyruk bu işi
+  bugün işlemiyor: e-posta gelmez (T216). Büyük rapor için süzgeçle satır sayısını 20.000'in
+  altına indirin
+- **Kullanıcılar ve roller**: yönetici, çalışan ve **yetkili çalışan**. Yetkili çalışan ayrı bir
+  rol değil, yöneticinin bir çalışana verdiği sabit izin grubudur (`SEC-17`): ürün açma ve
+  düzenleme, fiyat görme, Excel, depo yönetimi, sayım onayı ve Envanteri Güncelle, transfer,
+  bütün hareketleri görme ve hareket geri alma. Kullanıcı yönetimi, veri temizleme ve Sistem
+  Sağlığı yalnız yöneticidedir. Yönetici izni verirken onay penceresi açılan izinleri listeler.
+  Alış fiyatı ve stok değeri fiyat görme yetkisi olmayana gösterilmez.
+- **Tüm Verileri Temizle** (Ayarlar, yalnız yönetici, parola ile): işletmenin bütün stok
+  verisini siler; geri alınamaz (`DAT-30`). Silme yasağının tek istisnasıdır.
+- **Sistem sağlığı** (yönetici): defter tutarlılığı, iş kuyruğu, başarısız işler, hareketsizlik
 - **Kiracı izolasyonu**: PostgreSQL Row Level Security ile veritabanı seviyesinde
 
-Mobil uygulama ve dış REST API henüz yok.
+**İlk yayında gizli bölümler** (`PRD-33`): Raporlar ekranı, Tedarikçiler ve ürün
+sayfasındaki tedarikçi fiyatları kartı menüde görünmez ve adresle de açılmaz. Veri, servisler ve
+Excel indirmeleri korunur; hiçbir şey silinmez. Tedarikçi verisi altyapısı (dosyadan tedarikçi
+fiyatı, eşleşme, değişim geçmişi) kodda durur; gerçek tedarikçi API bağlantısı yoktur (T201).
+
+Mobil uygulama ve dış entegrasyon için REST API henüz yok; `/api/v1` altında yalnız sağlık ucu
+(`/api/v1/health`) var.
+
+## Sonraki geliştirme hedefleri
+
+- **Otomatik gün sonu raporu**: işletmeye her gün e-postayla gün özeti ve kasa açığının
+  kullanıcı bazında dökümü. Rapor kodu var (`packages/core/src/cron.ts`), ama zamanlayıcı
+  kurulmadı (T112) ve e-posta gönderimi SMTP ayarına bağlı. Bugün otomatik rapor gelmez.
+  Kritik stok ve sistem sağlığı e-postaları da aynı zamanlayıcıya bağlıdır.
 
 ## Teknoloji
 
 pnpm monorepo · TypeScript · Next.js 16 (App Router, Turbopack) · React 19 ·
-Tailwind 4 · PostgreSQL 17 + RLS · Drizzle ORM · zod · jose (JWT) · exceljs ·
-nodemailer · Vitest (gerçek PostgreSQL ile) · Playwright · Biome.
+Tailwind 4 · motion (arayüz hareketleri) · PostgreSQL 17 + RLS · Drizzle ORM · zod · jose (JWT) ·
+exceljs · nodemailer · barcode-detector + zxing-wasm (kamerayla barkod çözme, tarayıcıda) ·
+Vitest (gerçek PostgreSQL ile) · Playwright · Biome.
+
+Yazı tipleri `next/font` ile derleme sırasında Google Fonts'tan indirilir ve uygulamayla birlikte
+sunulur: `next build` internet bağlantısı ister, çalışan uygulama dış yazı tipi adresine gitmez.
 
 ```
 packages/shared   sözleşme: zod şemaları, sebep/rol/birim/fiyat sözlükleri, hata kodları
@@ -272,7 +344,8 @@ için normal bir terminal kullanın.
 `--filter` ile çağırırken **`run` kelimesi zorunlu**: onsuz pnpm, Windows'ta
 `'migrate' is not recognized` hatası verir.
 
-**Gün sonu turunu elle tetiklemek** (`.env`'de `CRON_SECRET` tanımlı olmalı):
+**Gün sonu turunu elle tetiklemek** (`.env`'de `CRON_SECRET` tanımlı olmalı; otomatik
+zamanlama yok, bkz. "Sonraki geliştirme hedefleri"):
 
 ```bash
 curl -X POST -H "Authorization: Bearer <CRON_SECRET>" http://localhost:3000/api/cron
@@ -317,7 +390,9 @@ Tam liste ve açıklamalar `.env.example`'da.
 ## Dokümantasyon
 
 - [`PROJECT_BRAIN.md`](PROJECT_BRAIN.md): amaç, mimari, veri modeli, invariant'lar
-- [`CURRENT_STATE.md`](CURRENT_STATE.md): güncel durum
+- [`CURRENT_STATE.md`](CURRENT_STATE.md): güncel durum, sürüm ve dağıtım kaydı
+- [`docs/TEKNIK_SARTNAME.md`](docs/TEKNIK_SARTNAME.md): özellik kataloğu (ne çözer, nasıl çalışır, sınırlar)
+- [`design/v2/TASARIM.md`](design/v2/TASARIM.md): v2 görsel dil (renk, cam, hareket)
 - [`DECISIONS.md`](DECISIONS.md): geçerli kararlar · [`docs/ADR/`](docs/ADR/): karar gerekçeleri
 - [`docs/SECURITY_MODEL.md`](docs/SECURITY_MODEL.md): tehdit modeli ve korumalar
 - [`docs/designs/`](docs/designs/): henüz uygulanmamış özelliklerin aktif tasarımları

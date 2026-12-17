@@ -662,6 +662,10 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     yönetim). Depolar arası transfer ikinci depoyla çalıştı (T314: tek depoda açıklama yok).
     Uygulama iPhone Safari ve Android'de çalışıyor. Barkod (G): iPhone ve Android'de kamera ve gerçek okuma çalıştı; ölçülmemiş senaryolar T290'da, küçük barkodlarda yanlış okuma T315'te açık. Fiyat
     geçmişi ve stok değeri davranışı onaylandı; gelecek işler T312, T313 (ilk yayın dışında).
+  - Yayın (2026-12-17): PR #30 → `development` `8001c82`, PR #31 → `main` `51793e2`; üç CI
+    koşusu yeşil (1.955/1.955 test, E2E 171 geçti ve 4 atlandı). Lightsail demo/staging'e dağıtıldı,
+    migration 0020–0025 uygulandı, canlı manuel kabul GO (kullanıcı raporu; `CURRENT_STATE.md`
+    "Deploy"). Kapanış kullanıcı kararı bekliyor.
   - Doğrula: her dilimde etkilenen E2E; birleştirme öncesi tam E2E izole veritabanında.
   - S9 doğrulama kapsamı:
     - Bilinen test sınırları korunur, kapı dışına alınmaz: T122 (00:00–03:00 arası yerel saatle
@@ -2005,6 +2009,8 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
   - Durum (2026-11-29, kullanıcı bildirimi): Lightsail'de (`94e0f3d`) `CRON_SECRET` yapılandırılmadı;
     `/api/cron` tetiklenemiyor, zamanlanmış işler (gün sonu raporu, kritik stok e-postası, sağlık
     alarmı) canlıda çalışmıyor. Yapılandırma runbook §5 ve L bölümünde; adı tam `CRON_SECRET`.
+  - Durum (2026-12-17, kullanıcı raporu): `51793e2` dağıtımından sonra da aynı; web günlüğündeki
+    tek uyarı `CRON_SECRET`.
 
 - [ ] **T90 (P2)** - fiyat - **Yenileme maliyeti (son alış → Yİ-ÜFE endeksli → alış fiyatı)**
   - BLOKE: T91, `PRC-11`. Tasarım: `docs/designs/fiyat-defteri.md` Adım 3 (uyarı,

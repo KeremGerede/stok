@@ -144,8 +144,9 @@ gunzip -c stok-<etiket>.tar.gz | docker load    # .env.production'da STOK_IMAGE_
   ölçülmedi (beklenen: açılır, çünkü kod yeni tabloya hiç dokunmuyor). Geçmiş satırları silinmez.
 - **0018 (Excel'den fiyat aktarımı):** `import_runs`'a iki `DEFAULT false NOT NULL` bayrak ve iki
   NULL sütun, `product_price_changes`'e NULL `import_run_id`, kiracılı FK, kısmi indeks ve iki
-  CHECK ekler. Satırlara dokunmaz; mevcut aktarımlar fiyat güncellemesiz sayılır. Canlıdaki
-  `94e0f3d` bu migration'ı içeriyor (sunucuda doğrulanmadı).
+  CHECK ekler. Satırlara dokunmaz; mevcut aktarımlar fiyat güncellemesiz sayılır. Canlıda
+  uygulandı (2026-11-29); 2026-12-17 ön kontrolünde migration kaydının hash'i Git'teki LF kaynağıyla
+  eşleşti.
 - **0019 (tüm verileri temizleme, T257, ADR-010):** küme düzeyinde NOLOGIN `stok_reset` rolünü açar
   (`CREATE ROLE`: migration'ı çalıştıran rol superuser ya da CREATEROLE olmalı; Docker ve Lightsail'de
   `postgres`), `tenant_resets` tablosunu ekler, defter tetikleyicisine tek DELETE istisnası ve
@@ -183,9 +184,11 @@ gunzip -c stok-<etiket>.tar.gz | docker load    # .env.production'da STOK_IMAGE_
   veritabanının `pg_dump -Fc` dökümü boş bir veritabanına geri yüklendi; kısıt, RLS bayrakları,
   satır sayıları ve düzenler aynı geldi. Bu bir test veritabanı denetimidir; canlı geri yükleme
   tatbikatının (T129) yerini tutmaz.
-- Canlıda bildirilen sürüm `94e0f3d` (2026-11-29, `OPS-14`) migration 0019'a kadar içeriyor;
-  0020–0025 orada yok (sunucuda doğrulanmadı). Hepsi aşağıdaki sırayla, önce yedek alınarak
-  uygulanır.
+- **Canlı (Lightsail, `OPS-14`), 2026-12-17:** 0020–0025 `51793e2` ile aşağıdaki sırayla
+  uygulandı (kullanıcı raporu): ilk döküm web çalışırken alındı ve izole geri yükleme ile
+  doğrulandı; yazma durduruldu; son döküm alındı ve yalnız SHA-256 ve `pg_restore --list` ile
+  doğrulandı (geri yüklenmedi); migration 2,978 sn,
+  26 kayıt, RLS 18/18, sayılar önce ve sonra aynı. Kayıt: `CURRENT_STATE.md` "Deploy".
 - **Geri dönüş ölçümü (Aşama 0, 2026-12-17, yalnız yerel izole test veritabanı):** `94e0f3d`
   web'i 0019 şemasında, 0020–0025 uygulandıktan sonra ve yeni özelliklerin yazdığı veriyle
   sınandı; `16bffde` (development) ile 0020–0025 uygulandı.
@@ -205,15 +208,29 @@ gunzip -c stok-<etiket>.tar.gz | docker load    # .env.production'da STOK_IMAGE_
     "Web'i geri alma kriterleri" uygulanır. Bu bir test veritabanı ölçümüdür; canlı geri yükleme
     tatbikatının (T129) yerini tutmaz.
 
+Sıra 2026-12-17 Lightsail dağıtımında böyle uygulandı. Lightsail'de Docker `sudo` ister:
+`alias stokc='sudo docker compose -f compose.production.yml --env-file .env.production'`.
+`<eski>` çalışan etiket, `<yeni>` kısa commit.
+
 ```bash
 cd /opt/citech/stok
-git fetch && git checkout <yeni-commit>
-# STOK_IMAGE_TAG'ı yeni commit'e çek: eski imaj geri dönüş için yerinde kalır
-stokc --profile tools build
-# Önce yedek (S6 zamanlanmış yedeği kurulana kadar elle; dizin repo dışında):
-stokc exec -T db pg_dump -U postgres -Fc stok > /opt/citech/yedek/stok-$(date +%Y%m%d-%H%M).dump
-stokc run --rm tools pnpm --filter @stok/db run migrate
-stokc up -d web
+# 1) Geri dönüş etiketi: çalışan imajlar yerinde kalır
+sudo docker tag stok-web:<eski>   stok-web:rollback-<tarih>-<eski>
+sudo docker tag stok-tools:<eski> stok-tools:rollback-<tarih>-<eski>
+# 2) Kaynak
+git fetch origin && git checkout --detach <yeni-commit>
+# 3) Derleme: etiket yalnız bu komuta verilir, .env.production değişmez. Araya giren bir
+#    `up` yeni web'i migration'sız eski şemayla açamaz.
+sudo env STOK_IMAGE_TAG=<yeni> docker compose -f compose.production.yml --env-file .env.production --profile tools build web tools
+# 4) Yazma durur, sonra yedek (S6 zamanlanmış yedeği kurulana kadar elle; dizin repo dışında,
+#    /opt/citech/backups, 700 root:root). Döküm SHA-256 ve `pg_restore --list` ile doğrulanır.
+stokc stop web
+sudo sh -c "docker compose -f /opt/citech/stok/compose.production.yml --env-file /opt/citech/stok/.env.production exec -T db pg_dump -U postgres -d stok -Fc > /opt/citech/backups/stok-$(date -u +%Y%m%d-%H%M%SZ)-pre-<migration>.dump"
+# 5) Migration: etiket verilmezse eski tools imajı çalışır ve yeni migration'ları içermez
+sudo env STOK_IMAGE_TAG=<yeni> docker compose -f compose.production.yml --env-file .env.production --profile tools run --rm tools pnpm --filter @stok/db run migrate
+# 6) Etiketi kalıcı yap (önce dosyanın yedeği), yalnız web'i aç
+sudo sed -i.bak-<tarih>-<eski> 's/^STOK_IMAGE_TAG=.*/STOK_IMAGE_TAG=<yeni>/' .env.production
+stokc up -d --no-deps web
 ```
 
 - §2'deki geriye uyumluluk kuralı geçerli: migration'lar yalnız ekleme yapar; eski
@@ -224,7 +241,8 @@ stokc up -d web
   zorunludur:
   - **Yazma trafiği önce durur.** Sorgu ile imaj değişimi arasında yazılan bir ters hareket ya da
     depo arşivi kriteri geçersiz kılar. Bu kurulumda veritabanına yazan tek servis `web`
-    (web arayüzü, mobil API ve cron aynı süreçte; cron kurulmadı, T112). Bu yüzden önce
+    (web arayüzü, `/api` uçları ve `/api/cron` aynı süreçte; ayrı mobil API yok, `/api/v1`
+    altında yalnız sağlık ucu var; cron kurulmadı, T112). Bu yüzden önce
     `stokc stop web` çalışır; kriterler bundan sonra okunur. Web, yeni ya da eski imajla
     `stokc up -d web` ile açılır.
   - **Sorgu bütün işletmeleri görür.** `stok_app` RLS'e tabidir: kiracı bağlamı olmadan 0 satır
@@ -264,12 +282,15 @@ stokc up -d web
     arşivli depoya yazdığı hareket). Aynı veritabanında `stok_app` rolüyle K1 = 0 ve K2 = 0 çıktı:
     yanlış rolle çalışan kriter geri dönüşü yanlışlıkla güvenli gösterir.
 - **Web'i geri alma:** web durdurulmuş ve K0–K2 uygunsa `.env.production`'da `STOK_IMAGE_TAG`'ı
-  önceki etikete çevir, `stokc up -d web`. Kriter uygun değilse yeni imajla `stokc up -d web`
+  önceki etikete çevir (6. adımdaki `.bak-<tarih>-<eski>` kopyası: `sudo cp -p`), `stokc up -d --no-deps web`. Kriter uygun değilse yeni imajla `stokc up -d web`
   açılır ve sorun ileri düzeltilir. Şema geri alınmaz (§7).
 - `db/init` değişirse (nadir): `stokc run --rm tools pnpm --filter @stok/db run init`
   (idempotent).
-- **Elle alınan döküm, doğrulanmış yedek değildir.** Geri yükleme tatbikatı yapılmadı
-  (T129, WS-1.4); gerçek veriden önce zorunlu.
+- **Elle alınan döküm, geri yüklenmeden doğrulanmış yedek sayılmaz.** 2026-12-17'nin ilk dökümü
+  (`…-162217Z-…`) ağsız, tek kullanımlık PostgreSQL 17.11 konteynerine geri yüklendi; sayılar, RLS
+  ve son migration hash'i aynı geldi (kullanıcı raporu). Web durduktan sonra alınan son döküm
+  (`…-164942Z-…-son`) yalnız SHA-256 ve `pg_restore --list` ile doğrulandı; geri yüklenmedi. Her dağıtımda yeniden yapılır. Harici izleme ve zamanlanmış
+  yedeğin kalanı T129'da açık.
 
 ### L.4 Henüz yok (sonraki işler)
 
