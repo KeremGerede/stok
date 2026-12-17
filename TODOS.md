@@ -33,7 +33,18 @@ Gerçek iş listesi. **Güncel durum burada değil** (→ `CURRENT_STATE.md`),
     hesap/secret sahipliği listesi (GitHub; ileride Vercel, Supabase, SMTP, domain).
   - Durum (2026-11-03): repo `KeremGerede/stok`'a taşındı (aynı depo kimliği); hâlâ public.
     Kararlı dal `main` korumalı (T140). Kalan maddeler açık.
-  - Bağlı: T140. Kaynak: devralma denetimi 2026-10-08.
+  - Durum (2026-12-17, kullanıcı kararı): repo şimdilik public kalır; T120 ticari yayın görevi
+    olarak açık kalır.
+  - Referans görseller public Git geçmişinde (doğrulandı 2026-12-17): `design/v2/referans/`
+    altındaki 7 PNG (3.713.045 bayt; bir tanıtım videosundan çıkarılmış kareler, kaynak ve kullanım
+    izni belgelenmemiş, `design/v2/TASARIM.md` "Kaynak") `14ea424`'te eklendi. Bu commit public
+    `origin/feature/tasarim-v2` dalında (uç `68f7245`), yani kareler bugün GitHub'da herkese
+    açık. `bf67be6`'da ağaçtan silindi ama geçmişte duruyor; `feature/tasarim-v2-temel`
+    geçmişinde de var. Lisans ve kullanım izni ÇÖZÜLMEDİ. Geçmiş yeniden yazılmadı (kullanıcı
+    kararı); kaldırmak geçmiş yeniden yazma, force push ve önbellek için GitHub desteği ister,
+    ayrı karar.
+  - Bağlı: T140. Kaynak: devralma denetimi 2026-10-08; referans görsel bulgusu: push öncesi
+    geçmiş taraması, 2026-12-17.
 
 ## P1
 
