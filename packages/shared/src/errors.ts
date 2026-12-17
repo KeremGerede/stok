@@ -113,6 +113,82 @@ export const ERROR_CODES = {
         ? 'Bu işletmede depo var; stok düzeltmesi için depo seçilmeli'
         : 'Bu işletmede birden fazla depo var; hareket için depo seçilmeli',
   },
+  // T226 — depo yönetimi. Depo silinmiyor, arşivleniyor; adlar arşivliler dahil tekil.
+  DEPOT_ARCHIVED: {
+    http: 409,
+    retryable: false,
+    tr: (d) => `"${d.name ?? 'Depo'}" deposu arşivde; bu depoya stok hareketi yazılamaz`,
+  },
+  DEPOT_NAME_INVALID: {
+    http: 400,
+    retryable: false,
+    tr: (d) => (typeof d.reason === 'string' ? d.reason : 'Depo adı geçersiz'),
+  },
+  DEPOT_NAME_TAKEN: {
+    http: 409,
+    retryable: false,
+    // `String(...)`: form hataları adres çubuğunda taşınıyor ve ayrıntı metne dönüyor;
+    // yalnız `=== true` sınansaydı ekranda arşiv bilgisi kaybolurdu.
+    tr: (d) =>
+      String(d.archived) === 'true'
+        ?`"${d.name ?? ''}" adında arşivlenmiş bir depo var. Yeni depo açmak yerine onu yeniden etkinleştirin`
+        : `"${d.name ?? ''}" adında bir depo zaten var`,
+  },
+  DEPOT_HAS_STOCK: {
+    http: 409,
+    retryable: false,
+    // Arşivli depoya hareket yazılamıyor: stok orada kalsaydı çıkışı da transferi de yapılamazdı.
+    tr: (d) =>
+      `Bu depoda stoğu olan ${d.products ?? ''} ürün var. Önce stoğu başka bir depoya aktarın ya da sayımla sıfırlayın`,
+  },
+  DEPOT_LAST_ACTIVE: {
+    http: 409,
+    retryable: false,
+    // Aktif depo kalmasaydı yeni hareketler depoya atanmamış stoğa yazılırdı (DAT-23).
+    tr: () => 'Son aktif depo arşivlenemez. Önce başka bir depo açın ya da etkinleştirin',
+  },
+  // T127 — ters hareket. Özgün hareket silinmiyor; geri alma yeni bir satır.
+  MOVEMENT_ALREADY_REVERSED: {
+    http: 409,
+    retryable: false,
+    tr: () => 'Bu hareket zaten geri alınmış',
+  },
+  MOVEMENT_NOT_REVERSIBLE: {
+    http: 409,
+    retryable: false,
+    tr: (d) =>
+      d.reason === 'REVERSAL'
+        ? 'Geri alma hareketi geri alınamaz. Gerekirse hareketi yeniden girin'
+        : // T271: transferin iki kaydı (kaynak ve hedef) birlikte geri alınır.
+          // Çift eksik ya da uyumsuzsa yalnız birini geri almak toplamı bozardı.
+          'Bu transferin kaynak ve hedef kayıtları birbiriyle uyuşmuyor; geri alınamaz',
+  },
+  REVERSAL_INSUFFICIENT_STOCK: {
+    http: 409,
+    retryable: false,
+    // Girişin geri alınması stoğu düşürür; mal sonradan satıldıysa kova eksiye
+    // inerdi. `allowNegative` yok: eksi stok bir düzeltme hareketiyle üretilmez.
+    tr: (d) => {
+      const where =
+        d.source === 'UNASSIGNED'
+          ? 'Atanmamış Stokta '
+          : typeof d.depotName === 'string'
+            ? `${d.depotName} deposunda `
+            : 'Elde '
+      return `Geri alma stoğu eksiye düşürür: ${where}${trNumber(d.available)} var, ${trNumber(d.requested)} gerekiyor`
+    },
+  },
+  REVERSAL_CONFIRM_REQUIRED: {
+    http: 409,
+    retryable: false,
+    // Kullanıcı onay penceresinde başka bir sonuç gördü; hareket yazılmadı.
+    tr: (d) =>
+      d.reason === 'LATER_COUNT'
+        ? d.kind === 'TRANSFER'
+          ? 'Bu transferden sonra ilgili depolardan birinde sayım yapılmış. Uyarıyı okuyup onay kutusunu işaretleyin'
+          : 'Bu sayımdan sonra aynı ürün için başka bir sayım yapılmış. Uyarıyı okuyup yeniden onaylayın'
+        : 'Stok, pencere açıldıktan sonra değişti. Güncel miktarı kontrol edip yeniden onaylayın',
+  },
   UNASSIGNED_OUT_ONLY: {
     http: 400,
     retryable: false,
@@ -163,7 +239,12 @@ export const ERROR_CODES = {
   FORBIDDEN: {
     http: 403,
     retryable: false,
-    tr: () => 'Bu işlem için yetkiniz yok',
+    // Yetkili çalışan yetkisi kaldırılınca bir sonraki istek buraya düşer
+    // (C mimarisi, Dilim B). "Yetkiniz yok" tek başına bir hata gibi okunuyor;
+    // kişi neyin değiştiğini ve kime soracağını bilmeli. Sebep (hangi izin)
+    // bilerek yazılmıyor: yetki matrisini dışarıya anlatmanın gereği yok.
+    tr: () =>
+      'Bu işlemi gerçekleştirmek için gerekli yetkiye sahip değilsiniz. Yetkileriniz hakkında yöneticinizle iletişime geçebilirsiniz.',
   },
   NOT_FOUND: {
     http: 404,
@@ -257,6 +338,23 @@ export const ERROR_CODES = {
     // sonraki sayfa yenilemesinde dışarıda kalır.
     tr: () => 'Kendi rolünüzü düşüremez veya kendinizi pasifleştiremezsiniz',
   },
+  AUTHORIZED_STAFF_UNCONFIRMED: {
+    http: 409,
+    retryable: false,
+    // K13 (S7): yetkili çalışan yetkisi fiyat, ürün ve stok yönetimini açar;
+    // kutucuğun yanlışlıkla işaretlenip kaydedilmesi yeterli olmasın. Kontrol
+    // core'da: ekrandaki onay penceresi atlanabilirdi.
+    tr: () =>
+      'Yetkili çalışan yetkisi kaydedilmedi. Verilecek yetkileri okuyup onaylayın, sonra yeniden kaydedin.',
+  },
+  AUTHORIZED_STAFF_REVOKE_UNCONFIRMED: {
+    http: 409,
+    retryable: false,
+    // K13 eki: yetkiyi kaldırmak çalışanın açık ekranlarını bir sonraki istekte
+    // kapatır; kutunun yanlışlıkla boşaltılması yeterli olmasın.
+    tr: () =>
+      'Yetkili çalışan yetkisi kaldırılmadı. Kaybedilecek yetkileri okuyup onaylayın, sonra yeniden kaydedin.',
+  },
 
   // --- Toplu içe aktarma (T23 / E1) ---
   // Başlık ilk `scanned` satırda aranıyor (`findHeaderRow`); metin bunu söylüyor,
@@ -277,7 +375,7 @@ export const ERROR_CODES = {
     // hangi adı yazdığını görmeden düzeltemez. "Bulunanlar", zorunlu sütunlara
     // en yakın satırın başlıkları.
     tr: (d) =>
-      `Dosyada "Stok Kodu" (ya da "Malzeme Kodu") ve "Ürün Adı" (ya da "Malzeme Açıklaması") sütunları olmalı.${scannedNote(d)} Bulunanlar: ${d.found ?? '—'}`,
+      `Dosyada "Stok Kodu" (ya da "Malzeme Kodu") sütunu olmalı.${scannedNote(d)} Bulunanlar: ${d.found ?? '—'}`,
   },
   IMPORT_TOO_LARGE: {
     http: 413,
@@ -309,6 +407,14 @@ export const ERROR_CODES = {
     // Aktarım bu adıma uygun değil: önizleme tamamlanmadan onay, eksik satırla
     // önizleme, iptal edilmiş aktarıma satır ekleme gibi.
     tr: () => 'Aktarım bu adıma uygun durumda değil. Dosyayı yeniden yükleyip tekrar deneyin.',
+  },
+  IMPORT_PREVIEW_NOT_DISCARDABLE: {
+    http: 409,
+    retryable: false,
+    // T229: "Eşleştirmeyi değiştir" yalnız önizlemedeki kaydı bırakır. Kayıt başka
+    // sekmede başlatıldıysa kullanıcı aktarımın sürdüğünü bilmeli; kesilmedi.
+    tr: () =>
+      'Bu aktarım başlamış, tamamlanmış ya da iptal edilmiş; eşleştirmesi değiştirilemez. Aktarım etkilenmedi.',
   },
   IMPORT_RUN_BUSY: {
     http: 409,
@@ -363,6 +469,15 @@ export const ERROR_CODES = {
     // da hiç yok. Kontrol sunucuda: ekrandaki onay penceresi atlanabilirdi.
     tr: () => 'Fiyat değişikliklerini bu önizleme için onaylamanız gerekiyor. Önizlemeyi yenileyip yeniden onaylayın.',
   },
+  IMPORT_DEPOT_UNCONFIRMED: {
+    http: 409,
+    retryable: false,
+    // B4 (KK2): dosya yeni depo açacak ama onay bu önizlemeye ait değil ya da
+    // hiç yok. Kontrol depoyu açan tek yolda (`resolveRunDepots`): ekrandaki
+    // kutu istek doğrudan gönderilerek atlanabilirdi. Hiçbir depo açılmadı.
+    tr: (d) =>
+      `Yeni depo${typeof d.depot === 'string' ? ` ("${d.depot}")` : ''} oluşturulması bu önizleme için onaylanmadı. Hiçbir depo açılmadı. Önizlemeyi yenileyip yeniden onaylayın.`,
+  },
   DATA_RESET_IMPORT_RUNNING: {
     http: 409,
     retryable: false,
@@ -377,6 +492,40 @@ export const ERROR_CODES = {
     // T257: işletmede süren bir işlem kilidi bırakmadı (lock_timeout) ya da
     // eşzamanlı bir işlemle kilitlenme oldu. Temizlik tek transaction: hiçbir şey silinmedi.
     tr: () => 'İşletmede süren işlemler var. Birkaç saniye sonra yeniden deneyin. Hiçbir veri silinmedi.',
+  },
+  DATA_RESET_PASSWORD_INVALID: {
+    http: 401,
+    retryable: false,
+    // T257 MK-006: temizlik hesabın kendi parolasını istiyor; açık bırakılmış bir
+    // ekran geri alınamaz silmeye yetmesin. Yanlış parola girişle ortak sayacı artırır.
+    // Kalan hak sunucudaki sayaçtan (`remainingAttempts`); istemci kendisi saymıyor,
+    // yoksa başka sekmedeki ya da girişteki hatalı denemeleri görmezdi.
+    tr: (d) =>
+      typeof d.remainingAttempts === 'number'
+        ? `Parola hatalı. Hiçbir veri silinmedi.\nKalan deneme hakkınız: ${d.remainingAttempts}`
+        : 'Parola hatalı. Hiçbir veri silinmedi.',
+  },
+  DATA_RESET_LOCKED: {
+    http: 429,
+    // Otomatik tekrar kilidi uzatmaz ama boşuna istek; kullanıcı beklemeli.
+    retryable: false,
+    // T257 MK-006 (K1-A): kilit girişle ORTAK. Genel `TOO_MANY_ATTEMPTS` metni ne
+    // verinin silinmediğini ne de girişin de kilitlendiğini söylüyordu. Süre
+    // sunucudaki gerçek kilit bitişinden (`retryAfterSeconds`).
+    tr: (d) => {
+      const s = typeof d.retryAfterSeconds === 'number' ? d.retryAfterSeconds : 15 * 60
+      const dk = Math.max(1, Math.ceil(s / 60))
+      return `Çok fazla hatalı parola denemesi. Hiçbir veri silinmedi. Hesabınıza giriş ve veri temizleme işlemleri geçici olarak kilitlendi. ${dk} dakika sonra tekrar deneyin.`
+    },
+  },
+  DATA_RESET_STALE: {
+    http: 409,
+    // Otomatik tekrar YOK: bu onay, pencere açıldıktan sonra yapılmış bir temizlikten
+    // önceki duruma aitti; tekrar göndermek o temizlikten sonra girilen veriyi silerdi.
+    retryable: false,
+    // T257 MK-006: pencere açıldıktan sonra başka bir temizlik yapıldı.
+    tr: () =>
+      'Bu pencere açıldıktan sonra işletmenin verileri zaten temizlendi. Hiçbir veri silinmedi. Ekranı kontrol edip gerekirse yeniden onaylayın.',
   },
   IMPORT_PREVIEW_OUTDATED: {
     http: 409,
@@ -407,13 +556,13 @@ export const ERROR_CODES = {
     // tekrar anahtarı ve aynı içerik onayı olmadan stok ikilenebilirdi.
     tr: () => 'Gelen Miktar sütunu olan dosya yalnız aktarım ekranından aktarılabilir.',
   },
-  IMPORT_RECEIPT_COLUMN_INVALID: {
+  IMPORT_MAPPING_INVALID: {
     http: 400,
     retryable: false,
-    // PRD-26: yalnız okunmayan "Miktar" ya da "Adet" sütunu bilerek Gelen Miktar
-    // seçilebilir; mevcut stok ve envanter miktarı eklenecek miktar değildir.
-    tr: (d) =>
-      `"${d.header ?? '—'}" sütunu Gelen Miktar olarak seçilemez. Yalnız Miktar ya da Adet sütunu seçilebilir; dosyada Gelen Miktar sütunu varsa seçim gerekmez.`,
+    // T229: eşleştirme ekranı engeli ve eksik onayı zaten gösteriyor ve "Devam"ı
+    // kapatıyor; bu metin yalnız ekran atlanırsa görünür. Ayrıştırıcı onaysız
+    // miktar ya da toplam tutar eşleştirmesiyle satır üretmiyor.
+    tr: () => 'Sütun eşleştirmesi geçersiz. Eşleştirme ekranındaki uyarıları giderip tekrar deneyin.',
   },
   PRODUCT_CHANGED: {
     http: 409,

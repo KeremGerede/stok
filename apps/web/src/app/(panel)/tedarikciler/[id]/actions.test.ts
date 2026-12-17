@@ -21,6 +21,13 @@ import { previewRefreshAction, saveRefreshAction } from './actions'
  */
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 
+// Tedarikçiler ilk yayında gizli (PRD-33) ve eylemler o yüzden reddediyor.
+// Buradaki testler gizlenen ama KORUNAN altyapıyı (önizleme, kayıt, sınırlar)
+// sınıyor: bölüm açıkmış gibi koşuyorlar. Gizliyken reddi en alttaki test
+// gerçek değerle sabitliyor.
+const release = vi.hoisted(() => ({ HIDDEN_SECTIONS: { reports: true, suppliers: false, locations: true } }))
+vi.mock('@/lib/release', () => release)
+
 const admin = testAdminDb(TEST_DB_NAME)
 let tenant: TestTenant
 let boss: Actor
@@ -161,7 +168,23 @@ describe('yetki', () => {
     resetCookieJar()
     await startSession(tenant.staffEmail, TEST_PASSWORD)
 
-    expect((await previewRefreshAction({}, uploadForm(csv()))).error).toBe('Bu işlem için yetkiniz yok')
-    expect((await saveRefreshAction({}, saveForm('{}'))).error).toBe('Bu işlem için yetkiniz yok')
+    expect((await previewRefreshAction({}, uploadForm(csv()))).error).toBe('Bu işlemi gerçekleştirmek için gerekli yetkiye sahip değilsiniz. Yetkileriniz hakkında yöneticinizle iletişime geçebilirsiniz.')
+    expect((await saveRefreshAction({}, saveForm('{}'))).error).toBe('Bu işlemi gerçekleştirmek için gerekli yetkiye sahip değilsiniz. Yetkileriniz hakkında yöneticinizle iletişime geçebilirsiniz.')
+  })
+})
+
+describe('ilk yayında gizli (PRD-33)', () => {
+  it('bölüm gizliyken yönetici de önizleyemez ve kaydedemez; hiçbir şey yazılmaz', async () => {
+    resetCookieJar()
+    await startSession(tenant.adminEmail, TEST_PASSWORD)
+    const before = (await listSupplierItems(boss, supplierId)).total
+    release.HIDDEN_SECTIONS.suppliers = true
+    try {
+      expect((await previewRefreshAction({}, uploadForm(csv()))).error).toBe('Bu işlemi gerçekleştirmek için gerekli yetkiye sahip değilsiniz. Yetkileriniz hakkında yöneticinizle iletişime geçebilirsiniz.')
+      expect((await saveRefreshAction({}, saveForm('{}'))).error).toBe('Bu işlemi gerçekleştirmek için gerekli yetkiye sahip değilsiniz. Yetkileriniz hakkında yöneticinizle iletişime geçebilirsiniz.')
+    } finally {
+      release.HIDDEN_SECTIONS.suppliers = false
+    }
+    expect((await listSupplierItems(boss, supplierId)).total).toBe(before)
   })
 })

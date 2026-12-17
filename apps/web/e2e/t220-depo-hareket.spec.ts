@@ -1,4 +1,5 @@
 import { type Locator, type Page, expect, test } from '@playwright/test'
+import { aktarVeOnayla, okuVeOnizle } from './aktarim-adimlari'
 
 /**
  * ============================================================================
@@ -28,7 +29,7 @@ const CALISAN = { email: 'fatma@demirhirdavat.example', parola: 'calisan123' }
 /** Seed'in Demir ürünü: depo kavramından önce girilmiş stok, deposu yok. */
 const ESKI_STOKLU = 'DEM-0001'
 const ek = () => Date.now().toString().slice(-7)
-const BASLIK = 'Malzeme Kodu;Malzeme Açıklaması;Ambar;Envanter Miktarı;Birim'
+const BASLIK = 'Malzeme Kodu;Malzeme Adı;Ambar;Envanter Miktarı;Birim'
 
 async function girisYap(page: Page, hesap: { email: string; parola: string }) {
   await page.goto('/giris')
@@ -49,9 +50,9 @@ async function kurulum(page: Page, kod: string, depoA: string, depoB: string) {
       'utf-8',
     ),
   })
-  await page.getByRole('button', { name: /oku ve önizle/i }).click()
+  await okuVeOnizle(page)
   await expect(page.locator('section[aria-label="Önizleme"]')).toBeVisible({ timeout: 30_000 })
-  await page.getByRole('button', { name: /satırı uygula/i }).click()
+  await aktarVeOnayla(page, page.getByRole('button', { name: /satırı uygula/i }), { yeniDepolar: true })
   await expect(page.locator('section[aria-label="Sonuç"]')).toBeVisible({ timeout: 60_000 })
 }
 
@@ -76,7 +77,8 @@ async function kaydet(form: Locator, secim: { sebep: string; depo: RegExp; mikta
 async function depoMiktari(page: Page, kod: string, satir: string): Promise<string> {
   await page.goto(`/stok?ara=${encodeURIComponent(kod)}`)
   const href = await page.locator('table a[href^="/urunler/"]').first().getAttribute('href')
-  await page.goto(href!)
+  // Depo dağılımı ürün sayfasının "Depolar" sekmesinde (T262).
+  await page.goto(`${href!}?sekme=depolar`)
   const bolum = page.locator('section[aria-label="Depolara göre stok"]')
   return (await bolum.getByRole('row', { name: new RegExp(`^${satir}`) }).locator('td').innerText()).trim()
 }
@@ -108,7 +110,9 @@ test('iki depolu işletmede yalnız seçilen depo değişiyor; depoda yetmeyen �
   await expect(form).toContainText('Barkodsuz Somun')
   await expect(form.getByRole('radio', { name: new RegExp(depoA) })).not.toBeChecked()
   await kaydet(form, { sebep: 'Kullanım', depo: new RegExp(depoA), miktar: '3' })
-  await expect(page.getByRole('status').filter({ hasText: 'Barkodsuz Somun' })).toContainText('14 → 11')
+  await expect(page.getByRole('status').filter({ hasText: 'Barkodsuz Somun' })).toContainText(
+    'Stok 14 birimden 11 birime değişti',
+  )
 
   expect(await depoMiktari(page, kod, depoA)).toBe('7 adet')
   expect(await depoMiktari(page, kod, depoB)).toBe('4 adet')
@@ -121,14 +125,18 @@ test('iki depolu işletmede yalnız seçilen depo değişiyor; depoda yetmeyen �
   await expect(form.locator('input[name="miktar"]')).toHaveValue('5')
   await expect(form.getByRole('radio', { name: new RegExp(depoB) })).toBeChecked()
 
-  // Mal kabulü seçilen depoya; ürün sayfasındaki "Hareket gir" barkodsuz ürünü açıyor.
+  // Mal kabulü seçilen depoya; ürün sayfasının Stok sekmesindeki detaylı
+  // hareket ekranı bağlantısı barkodsuz ürünü açıyor (T262).
   await page.goto(`/stok?ara=${encodeURIComponent(kod)}`)
   await page.goto((await page.locator('table a[href^="/urunler/"]').first().getAttribute('href'))!)
-  await page.getByRole('link', { name: 'Hareket gir' }).click()
+  await page.getByRole('tab', { name: 'Stok' }).click()
+  await page.getByRole('link', { name: /Detaylı hareket ekranı/ }).click()
   form = page.locator('form', { has: page.getByRole('button', { name: 'Kaydet' }) })
   await expect(form).toContainText('Barkodsuz Somun')
   await kaydet(form, { sebep: 'Diğer giriş', depo: new RegExp(depoB), miktar: '6' })
-  await expect(page.getByRole('status').filter({ hasText: 'Barkodsuz Somun' })).toContainText('11 → 17')
+  await expect(page.getByRole('status').filter({ hasText: 'Barkodsuz Somun' })).toContainText(
+    'Stok 11 birimden 17 birime değişti',
+  )
   expect(await depoMiktari(page, kod, depoA)).toBe('7 adet')
   expect(await depoMiktari(page, kod, depoB)).toBe('10 adet')
   expect(await depoMiktari(page, kod, 'Toplam')).toBe('17 adet')
@@ -193,7 +201,9 @@ test('çalışan depo seçerek çıkış yapabiliyor; yönetici barkodsuz ürün
   await girisYap(calisan, CALISAN)
   const form = await urunAc(calisan, kod)
   await kaydet(form, { sebep: 'Kullanım', depo: new RegExp(depoA), miktar: '2' })
-  await expect(calisan.getByRole('status').filter({ hasText: 'Barkodsuz Somun' })).toContainText('14 → 12')
+  await expect(calisan.getByRole('status').filter({ hasText: 'Barkodsuz Somun' })).toContainText(
+    'Stok 14 birimden 12 birime değişti',
+  )
   await calisan.close()
 
   expect(await depoMiktari(page, kod, depoA)).toBe('8 adet')

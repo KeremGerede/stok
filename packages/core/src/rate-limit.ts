@@ -11,25 +11,35 @@ import { sql } from 'drizzle-orm'
  * sayaç deposunu kullanıyor; kuralı SQL'e gömmek ikinci kural geldiğinde
  * migration yazmayı gerektirirdi.
  *
- * KİLİT EĞRİSİ (LOGIN_EMAIL):
+ * KİLİT (LOGIN_EMAIL, kullanıcı kararı 2026-12-12, T257 MK-006):
  *
- *   hata:  1  2  3  4   5     6     7     8     9    10+
- *   kilit: -  -  -  -  1dk   2dk   4dk   8dk   15dk  15dk
- *                      └─ eşik            tavan ─┘
+ *   hata:  1  2  3  4    5     | kilit bitti → sayaç sıfır → yeniden 1…5
+ *   kilit: -  -  -  -  15dk    |
  *
  * İlk dördü serbest: depoda eldiven takan, telefonu ıslak elle tutan
- * çalışan parolayı yanlış yazar ve her seferinde bir dakika beklemesi
- * onu sisteme düşman eder. Beşinciden sonra maliyet üstel olarak artıyor.
+ * çalışan parolayı yanlış yazar. Beşinci hatada hesap 15 dakika kilitli;
+ * aynı sayaç geri alınamaz veri temizliğinin parolasını da koruyor ve
+ * eskiden 1 dakikayla başlayan üstel eğri o işlem için fazla gevşekti.
+ * Kilitliyken gelen deneme sayılmıyor (aşağıda `assertNotLocked`), yani
+ * kilidi uzatmıyor. Tekrarlanan kilitlenmede süre artmıyor (kullanıcı
+ * kararı). Saldırganın hızı en fazla 15 dakikada 5 tahmin, saatte 20.
  *
  * Tavan neden var: sınırsız artış, saldırganın MEŞRU kullanıcıyı kalıcı
  * olarak dışarıda bırakmasına izin verirdi (hesap kilitleme, bir hizmet
- * reddi biçimidir). 15 dakika, kaba kuvveti anlamsız kılmaya yetiyor:
- * saatte dört deneme.
+ * reddi biçimidir). Üstel eğri (`lockSecondsFor`) adres sınırında
+ * (LOGIN_IP) hâlâ işliyor; e-postada taban tavana eşit olduğu için düz.
  *
- * PENCERE: son hatanın üzerinden bir saat geçtiyse sayaç sıfırlanıyor.
- * Olmasaydı yılda beş kez yanlış yazan kullanıcı kalıcı cezalı olurdu.
- * Saldırgan pencereyi bekleyerek saatte dört deneme yapabilir; makul bir
- * parolaya karşı bu hız anlamsız.
+ * PENCERE: son hatanın üzerinden pencere kadar süre geçtiyse sayaç
+ * sıfırlanıyor; sıfırlama sayacı artıran SQL ifadesinin içinde, atomik.
+ * E-postada pencere kilit süresine EŞİT (15 dk): kilit biter bitmez sayaç
+ * düşüyor ve kullanıcı yeniden 5 hak alıyor. Pencerenin kilitten kısa
+ * olması YASAK: sayaç kilit sürerken düşer, kilit atlanırdı (testte
+ * değişmez). Bedeli: eşik altındaki hatalar 15 dakika sessizlikte
+ * unutuluyor; tavan hızı zaten kilit kuralı belirliyor. Kilidin bittiği
+ * TAM an (son hata + 15 dk, milisaniye) ikisinin sınırı: kilit bitmiş
+ * sayılıyor, pencere henüz düşmüyor (`>=`); o anda gelen hata yeniden
+ * kilitler. Bir milisaniyelik an; `throwIfLocked` adres sınırıyla ortak
+ * olduğu için değiştirilmedi (testte belgeli).
  *
  * KULLANICI SAYIMI SIZMIYOR: sayaç, e-posta KAYITLI OLMASA DA artıyor.
  * Sadece var olan hesaplar kilitlenseydi, "kilitlendim" cevabı hesabın
@@ -51,8 +61,8 @@ export interface AttemptPolicy {
 
 export const LOGIN_EMAIL_POLICY: AttemptPolicy = {
   threshold: 5,
-  windowSeconds: 60 * 60,
-  baseLockSeconds: 60,
+  windowSeconds: 15 * 60,
+  baseLockSeconds: 15 * 60,
   maxLockSeconds: 15 * 60,
 }
 

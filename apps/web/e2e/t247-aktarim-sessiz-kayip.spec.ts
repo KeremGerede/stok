@@ -1,4 +1,5 @@
 import { type Page, expect, test } from '@playwright/test'
+import { aktarVeOnayla, okuVeOnizle } from './aktarim-adimlari'
 
 /**
  * ============================================================================
@@ -35,14 +36,14 @@ async function onizle(page: Page, ad: string, satirlar: string[]) {
     mimeType: 'text/csv',
     buffer: Buffer.from(satirlar.join('\n'), 'utf-8'),
   })
-  await page.getByRole('button', { name: /oku ve önizle/i }).click()
+  await okuVeOnizle(page)
   const onizleme = page.locator('section[aria-label="Önizleme"]')
   await expect(onizleme).toBeVisible({ timeout: 30_000 })
   return onizleme
 }
 
 async function aktar(page: Page, onizleme: ReturnType<Page['locator']>) {
-  await onizleme.getByRole('button', { name: /satırı aktar/i }).click()
+  await aktarVeOnayla(page, onizleme.getByRole('button', { name: /satırı aktar/i }))
   await expect(page.locator('section[aria-label="Sonuç"]')).toBeVisible({ timeout: 30_000 })
 }
 
@@ -70,7 +71,7 @@ test('okunmayan sütunlar ve barkod çakışması önizlemede; boş kategori kor
   const yeni = `T247Y-${n}`
   const temiz = `T247T-${n}`
   const onizleme = await onizle(page, `t247-erp-${n}.csv`, [
-    'Malzeme Kodu;Malzeme Açıklaması;Kategori;Barkod;Ortalama Değer;Barkod',
+    'Malzeme Kodu;Malzeme Adı;Kategori;Barkod;Ortalama Değer;Barkod',
     `${yeni};Barkodu Alınmış ${n};;${alinmis};9,5;`,
     `${temiz};Temiz ${n};;3${n}47;4;`,
     `${sahip};Sahibi ${n};;;;`,

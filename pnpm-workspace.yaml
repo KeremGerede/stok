@@ -18,3 +18,25 @@ allowBuilds:
 # Next 16 ikisini de kaynağında çözüyor. Override'ları bırakmak, ileride
 # gerçekten gereken bir sürümü sessizce eziyor olurdu — ve kimse
 # "bu override hâlâ gerekli mi" diye geri dönüp bakmaz.
+#
+# TEK İSTİSNA: exceljs > unzipper (T268, GHSA-2756-j7rr-9464 / CVE-2026-59972).
+#
+# unzipper <= 0.12.3'te Zip Slip açığı var (`Extract` ve `Open`: arşivi diske
+# açan yollar). exceljs 4.4.0 `^0.10.11` istiyor ve son kararlı sürümü bu;
+# ön sürümü (4.4.1) `^0.11.2` istiyor, o da açık. Kaynağında çözecek bir
+# exceljs sürümü yok; bu yüzden T105'in kuralına rağmen override.
+#
+# Uygulama açık olan yolu ÇALIŞTIRMIYOR: Excel okuma `xlsx.load` (JSZip), yazma
+# `writeBuffer`. exceljs unzipper'ı yalnız akışlı okuyucuda (`Parse`) kullanıyor,
+# onu da biz kullanmıyoruz. Override olmasaydı risk değil CI kapısı (`SEC-15`,
+# `pnpm audit --prod --audit-level=high`) `main`'e birleştirmeyi durdururdu.
+#
+# Kapsam `exceljs>unzipper`: başka bir paket unzipper getirirse onun sürümünü
+# sessizce ezmesin. Sürüm kesin (0.12.5): aralık, lockfile yenilenince
+# denetlenmemiş bir sürüme kayardı.
+#
+# NE ZAMAN KALDIRILIR: exceljs, unzipper >= 0.12.4 isteyen kararlı bir sürüm
+# çıkardığında ya da exceljs bağımlılıktan çıktığında. exceljs'i her
+# yükseltişte bu satırı sil, `pnpm install` + `pnpm audit --prod` koş.
+overrides:
+  'exceljs>unzipper': 0.12.5

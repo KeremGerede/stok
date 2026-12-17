@@ -143,6 +143,8 @@ function movementRow(overrides: Partial<MovementExportRow> = {}): MovementExport
     delta: 12.5,
     unit: 'ADET',
     note: null,
+    reversalState: null,
+    linkedAt: null,
     unitPrice: 3.75,
     ...overrides,
   }

@@ -80,6 +80,26 @@ export function nextScanState(
 }
 
 /**
+ * T168: geçerli 12 haneli UPC-A'nın 13 haneli EAN-13 yazımı (başına 0), değilse
+ * `null`. Çözücü UPC-A'yı 12 hane veriyor; aynı ürün sistemde USB okuyucudan ya
+ * da Excel'den 13 hane girilmiş olabilir.
+ *
+ * Yalnız UYARI için: okunan barkod BU değere çevrilip aranmıyor. Sessiz
+ * dönüşüm, kayıtlı olmayan bir barkodu başka bir ürüne bağlayıp yanlış ürüne
+ * işlem yaptırabilirdi. Ekran eşdeğer kaydı gösteriyor ve yeni ürün
+ * oluşturmayı kapatıyor; karar kullanıcının.
+ *
+ * Kontrol hanesi tutmayan 12 hane (iç kod, Code 128) UPC-A değildir; ona öneri
+ * yapılmıyor. UPC-A ağırlıkları: tek sıradaki haneler ×3, çiftler ×1.
+ */
+export function upcAToEan13(barcode: string): string | null {
+  if (!/^\d{12}$/.test(barcode)) return null
+  const digits = [...barcode].map(Number)
+  const sum = digits.slice(0, 11).reduce((acc, digit, i) => acc + digit * (i % 2 === 0 ? 3 : 1), 0)
+  return (10 - (sum % 10)) % 10 === digits[11] ? `0${barcode}` : null
+}
+
+/**
  * `getUserMedia` / `video.play()` hatasının kullanıcıya gösterilecek metni.
  * Hata ADINA bakılıyor: ad spesifikasyonda sabit, mesaj tarayıcıya göre
  * değişiyor ve İngilizce.

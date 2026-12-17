@@ -16,6 +16,14 @@ import {
   previewImport,
 } from './import'
 import {
+  type ColumnAssignment,
+  type ImportField,
+  inspectProductMatrix,
+  parseProductMatrix,
+  readImportMatrix,
+  reviewProductMapping,
+} from './product-file'
+import {
   appendImportRows,
   beginImportRun,
   finalizeImportPreview,
@@ -96,15 +104,43 @@ const HEADER = 'Stok Kodu;Ürün Adı;Birim;Alış Fiyatı;Gelen Miktar'
 /** Ambar sütunlu dosya (PRD-26 ortak depo kuralı): çok depolu işletmede satırın deposu. */
 const HEADER_D = 'Stok Kodu;Ürün Adı;Birim;Alış Fiyatı;Ambar;Gelen Miktar'
 
+/**
+ * `receiptQtyHeader`: kullanıcının eşleştirme ekranında Gelen Miktar seçtiği
+ * başlık (T229). Otomatik öneriye o sütun eklenir ve istenen onaylar verilir.
+ */
 async function parse(lines: string[], receiptQtyHeader?: string) {
-  return parseProductFile(Buffer.from(lines.join('\n'), 'utf8'), 'gelen.csv', receiptQtyHeader ? { receiptQtyHeader } : {})
+  const data = Buffer.from(lines.join('\n'), 'utf8')
+  if (!receiptQtyHeader) return parseProductFile(data, 'gelen.csv')
+  const matrix = await readImportMatrix(data, 'gelen.csv')
+  const seen = inspectProductMatrix(matrix)
+  const assignments: ColumnAssignment<ImportField>[] = seen.columns.flatMap((c) =>
+    c.header === receiptQtyHeader
+      ? [{ index: c.index, field: 'receiptQty' as const }]
+      : c.suggested
+        ? [{ index: c.index, field: c.suggested }]
+        : [],
+  )
+  const consents = reviewProductMapping(seen.columns, assignments).consents.map((c) => c.key)
+  return parseProductMatrix(matrix, { headerRowNumber: seen.headerRowNumber, assignments, consents })
 }
+
+/**
+ * Yeni depo açan dosyalar bu dosyada varsayılan olarak ONAYLI yükleniyor (B4):
+ * çoğu test depo açıldıktan sonraki davranışı sınıyor. Onaysız yol `depots: false`
+ * ile B4 testlerinde. Onay önizleme kimliğiyle (`run` ekliyor).
+ */
+const depotConsent = new Map<string, { createNewDepots: true; depotConfirmation: string }>()
+const consent = (runId: string) => depotConsent.get(runId) ?? {}
 
 /** Tarayıcının yaptığı: dosyayı okur, kaydı açar, satırları gönderir, önizler. */
 async function upload(
   actor: Actor,
   lines: string[],
-  { receiptQtyHeader, prices = NO_PRICE_UPDATES }: { receiptQtyHeader?: string; prices?: PriceUpdateOptions } = {},
+  {
+    receiptQtyHeader,
+    prices = NO_PRICE_UPDATES,
+    depots = true,
+  }: { receiptQtyHeader?: string; prices?: PriceUpdateOptions; depots?: boolean } = {},
 ) {
   const file = await parse(lines, receiptQtyHeader)
   const { runId } = await startImportRun(
@@ -120,7 +156,9 @@ async function upload(
     opts,
   )
   await appendImportRows(actor, runId, { rows: file.rows }, opts)
-  return { runId, preview: await finalizeImportPreview(actor, runId, prices, opts) }
+  const preview = await finalizeImportPreview(actor, runId, { ...prices, createNewDepots: depots }, opts)
+  if (depots) depotConsent.set(runId, { createNewDepots: true, depotConfirmation: preview.previewToken })
+  return { runId, preview }
 }
 
 async function drain(actor: Actor, runId: string) {
@@ -132,7 +170,7 @@ async function drain(actor: Actor, runId: string) {
 }
 
 async function run(actor: Actor, runId: string, begin: Record<string, unknown> = {}) {
-  await beginImportRun(actor, runId, begin, opts)
+  await beginImportRun(actor, runId, { ...consent(runId), ...begin }, opts)
   return drain(actor, runId)
 }
 
@@ -195,7 +233,7 @@ describe('sütun ve hücre kuralları (önizleme, hiçbir şey yazmıyor)', () =
     expect(preview.notices.join('\n')).toContain('"Açılış Stoğu" sütunu okunmadı: açılış stoğu artık dosyadan yazılmıyor')
   })
 
-  it('Miktar ya da Adet yalnız AÇIK seçimle Gelen Miktar oluyor; mevcut stok ve envanter miktarı seçilemiyor', async () => {
+  it('Miktar ya da Adet yalnız AÇIK seçimle Gelen Miktar oluyor; açılış stoğu ve ikinci sütun seçilemiyor', async () => {
     const chosen = await parse(['Stok Kodu;Ürün Adı;Adet', `${uniq('S-')};Ad;4`], 'Adet')
     expect(chosen.columns).toContain('receiptQty')
     expect(chosen.rows[0]!.cells.receiptQty).toBe('4')
@@ -205,18 +243,29 @@ describe('sütun ve hücre kuralları (önizleme, hiçbir şey yazmıyor)', () =
     const { preview } = await upload(plainBoss, ['Stok Kodu;Ürün Adı;Miktar', `${uniq('S-')};Ad;4`], { receiptQtyHeader: 'Miktar' })
     expect(preview.notices).toContain('"Miktar" sütunu sizin seçiminizle Gelen Miktar olarak okunuyor: miktarlar mevcut stoğa eklenecek.')
 
-    for (const [header, choice] of [
-      ['Mevcut Stok', 'Mevcut Stok'],
-      ['Envanter Miktarı', 'Envanter Miktarı'],
-      ['Açılış Stoğu', 'Açılış Stoğu'],
-      ['Miktar', 'Yok Böyle'],
-    ] as const) {
-      expect(await code(parse([`Stok Kodu;Ürün Adı;${header}`, 'X;Ad;1'], choice))).toBe('IMPORT_RECEIPT_COLUMN_INVALID')
+    // T229: dört başlık sınırı kalktı; onay verilince başka adlı sütun da seçilebiliyor.
+    const stock = await parse(['Stok Kodu;Ürün Adı;Mevcut Stok', 'X;Ad;1'], 'Mevcut Stok')
+    expect(stock.receiptQtyHeader).toBe('Mevcut Stok')
+
+    // Açılış ve devir başlıkları onayla da seçilemiyor: eski kurulum dosyası stoğu ikilerdi.
+    for (const header of ['Açılış Stoğu', 'Devir', 'Devir Miktarı']) {
+      expect(await code(parse([`Stok Kodu;Ürün Adı;${header}`, 'X;Ad;1'], header))).toBe('IMPORT_MAPPING_INVALID')
     }
     // Dosyada zaten Gelen Miktar varsa ikinci bir sütun seçilemiyor.
-    expect(await code(parse(['Stok Kodu;Ürün Adı;Gelen Miktar;Miktar', 'X;Ad;1;2'], 'Miktar'))).toBe(
-      'IMPORT_RECEIPT_COLUMN_INVALID',
-    )
+    const two = Buffer.from(['Stok Kodu;Ürün Adı;Gelen Miktar;Miktar', 'X;Ad;1;2'].join('\n'), 'utf8')
+    const matrix = await readImportMatrix(two, 'gelen.csv')
+    expect(() =>
+      parseProductMatrix(matrix, {
+        headerRowNumber: 1,
+        assignments: [
+          { index: 0, field: 'sku' },
+          { index: 1, field: 'name' },
+          { index: 2, field: 'receiptQty' },
+          { index: 3, field: 'receiptQty' },
+        ],
+        consents: ['QTY:receiptQty:3'],
+      }),
+    ).toThrowError(expect.objectContaining({ code: 'IMPORT_MAPPING_INVALID' }))
   })
 
   it('boş ve 0 stok değiştirmiyor; eksi, belirsiz, kesirli adet ve arşivli ürün satır hatası; kiloda kesir kabul', async () => {
@@ -617,6 +666,322 @@ describe('openingKey', () => {
     expect(openingKey(t, p)).toBe(openingKey(t, p))
     expect(openingKey(t, randomUUID())).not.toBe(openingKey(t, p))
     expect(openingKey(randomUUID(), p)).not.toBe(openingKey(t, p))
+  })
+})
+
+/** Ürünün kayıtlı adı ve birimi; ürün yoksa `undefined`. */
+async function productOf(t: TestTenant, sku: string) {
+  const [row] = await admin.client<{ name: string; unit: string }[]>`
+    SELECT name, unit FROM products WHERE tenant_id = ${t.tenantId} AND sku = ${sku}`
+  return row
+}
+
+describe('Excel iyileştirmeleri Dilim 1 (T278, B1, B2)', () => {
+  it('T278: Ürün Adı sütunu olmadan mevcut ürüne stok ekleniyor, adı değişmiyor; yeni ürün satırı hata; boş/0/eksi kuralları aynı', async () => {
+    const known = uniq('T278-')
+    const empty = uniq('T278-')
+    const zero = uniq('T278-')
+    const minus = uniq('T278-')
+    for (const sku of [known, empty, zero, minus]) await createProduct(plainBoss, { sku, name: `Kayıtlı ${sku}` }, opts)
+    const unknown = uniq('T278-')
+
+    const { runId, preview } = await upload(plainBoss, [
+      'Stok Kodu;Gelen Miktar',
+      `${known};4`,
+      `${empty};`,
+      `${zero};0`,
+      `${minus};-2`,
+      `${unknown};3`,
+    ])
+    expect(preview.notices).toContain('Ürün Adı sütunu yok: dosyadaki yeni ürünler açılmaz, mevcut ürünlerin adı değişmez.')
+    expect(preview.counts).toEqual({ create: 0, update: 3, error: 2 })
+    expect(preview.receipt).toMatchObject({ rows: 1, emptyRows: 2 })
+    const messages = preview.errors.map((e) => [e.sku, e.issues.map((i) => i.message).join(' | ')])
+    expect(messages).toContainEqual([unknown, 'Yeni ürün için Ürün Adı gerekli'])
+    expect(messages.find(([sku]) => sku === minus)?.[1]).toContain('sıfırdan büyük')
+
+    await run(plainBoss, runId)
+    expect(await qtyIn(plain, known, null)).toBe(4)
+    for (const sku of [empty, zero, minus]) expect(await qtyIn(plain, sku, null)).toBe(0)
+    expect((await productOf(plain, known))?.name).toBe(`Kayıtlı ${known}`)
+    expect(await productOf(plain, unknown)).toBeUndefined()
+  })
+
+  it('B1: birim farklıysa satırın tamamı reddediliyor; ürün ve stok değişmiyor; aynı birim ve yeni ürünün birimi geçiyor', async () => {
+    const counted = uniq('B1-')
+    const same = uniq('B1-')
+    const created = uniq('B1-')
+    await createProduct(plainBoss, { sku: counted, name: 'Adetli', unit: 'ADET', purchasePrice: 4 }, opts)
+    await createProduct(plainBoss, { sku: same, name: 'Aynı Birim', unit: 'KG' }, opts)
+
+    const { runId, preview } = await upload(plainBoss, [
+      HEADER,
+      `${counted};Yeni Ad;KG;9;5`,
+      `${same};Aynı Birim;KG;;2,5`,
+      `${created};Yeni Kilo;KG;;1,5`,
+    ])
+    expect(preview.counts).toEqual({ create: 1, update: 1, error: 1 })
+    expect(preview.errors).toEqual([
+      expect.objectContaining({
+        sku: counted,
+        issues: [{ column: 'Birim', message: 'Birim ürünün biriminden farklı (ürün: Adet)' }],
+      }),
+    ])
+
+    await run(plainBoss, runId)
+    expect(await productOf(plain, counted)).toEqual({ name: 'Adetli', unit: 'ADET' })
+    expect(await qtyIn(plain, counted, null)).toBe(0)
+    expect(await qtyIn(plain, same, null)).toBe(2.5)
+    expect(await productOf(plain, created)).toEqual({ name: 'Yeni Kilo', unit: 'KG' })
+    expect(await qtyIn(plain, created, null)).toBe(1.5)
+  })
+
+  it('B2: belirsiz kod yeni ürün açmıyor, mevcut ürüne de yazılmıyor; dosya içi kardeş kodlar da belirsiz; tam eşleşme aynı', async () => {
+    const base = uniq('b2-')
+    const zeros = `00${base}`
+    const upper = uniq('B2U-')
+    const exact = uniq('B2E-')
+    const sibling = uniq('b2s-')
+    await createProduct(plainBoss, { sku: zeros, name: 'Sıfırlı' }, opts)
+    await createProduct(plainBoss, { sku: upper, name: 'Büyük Harf' }, opts)
+    await createProduct(plainBoss, { sku: exact, name: 'Tam' }, opts)
+
+    const { runId, preview } = await upload(plainBoss, [
+      'Stok Kodu;Ürün Adı;Gelen Miktar',
+      `${base};Sıfırsız;3`,
+      `${upper.toLowerCase()};Küçük Harf;3`,
+      `${exact};Tam;3`,
+      `${sibling};Kardeş Bir;1`,
+      `0${sibling};Kardeş İki;1`,
+    ])
+    expect(preview.counts).toEqual({ create: 0, update: 1, error: 4 })
+    const messageOf = (sku: string) => preview.errors.find((e) => e.sku === sku)?.issues.map((i) => i.message)
+    expect(messageOf(base)).toEqual([`Belirsiz eşleşme: sistemde "${zeros}" kodlu ürün var; kod tam aynı değil. Kodu düzeltin.`])
+    expect(messageOf(upper.toLowerCase())).toEqual([
+      `Belirsiz eşleşme: sistemde "${upper}" kodlu ürün var; kod tam aynı değil. Kodu düzeltin.`,
+    ])
+    expect(messageOf(sibling)).toEqual([
+      `Belirsiz eşleşme: dosyada "0${sibling}" kodu da var; aynı ürün mü anlaşılmıyor. Kodu düzeltin.`,
+    ])
+    expect(messageOf(`0${sibling}`)?.[0]).toContain(`dosyada "${sibling}" kodu da var`)
+
+    await run(plainBoss, runId)
+    for (const sku of [base, upper.toLowerCase(), sibling, `0${sibling}`]) expect(await productOf(plain, sku)).toBeUndefined()
+    expect(await qtyIn(plain, zeros, null)).toBe(0)
+    expect(await qtyIn(plain, upper, null)).toBe(0)
+    expect(await qtyIn(plain, exact, null)).toBe(3)
+  })
+})
+
+describe('yeni depo onayı (B4, KK2): Mal Kabul', () => {
+  /** Her test kendi işletmesinde: depo listesi başka testlerin açtıklarıyla karışmasın. */
+  async function fresh(label: string) {
+    const t = await seedTestTenant(admin.db, `b4-kabul-${label}-${randomUUID().slice(0, 6)}`, [])
+    const actor: Actor = { tenantId: t.tenantId, userId: t.adminUserId, role: 'ADMIN' }
+    return { t, actor, merkez: await depot(t, 'Merkez') }
+  }
+  const depotNames = async (t: TestTenant) =>
+    (await admin.client<{ name: string }[]>`SELECT name FROM depots WHERE tenant_id = ${t.tenantId} ORDER BY name`).map(
+      (d) => d.name,
+    )
+  async function productRow(t: TestTenant, sku: string) {
+    const [row] = await admin.client<{ name: string; purchase_price: string | null }[]>`
+      SELECT name, purchase_price::text FROM products WHERE tenant_id = ${t.tenantId} AND sku = ${sku}`
+    return row ? { name: row.name, purchasePrice: row.purchase_price === null ? null : Number(row.purchase_price) } : undefined
+  }
+  const skipped = (name: string) => ({
+    column: 'Ambar (Depo)',
+    message: `"${name}" deposu sistemde yok ve yeni depo oluşturulması onaylanmadı; satır işlenmedi.`,
+  })
+
+  it('onay yoksa yeni depo açılmıyor; o satırların ürünü, adı, fiyatı ve stoğu değişmiyor; diğer satır işleniyor; sonuç gerekçeyi söylüyor', async () => {
+    const { t, actor, merkez } = await fresh('onaysiz')
+    const kept = uniq('B4K-')
+    const moved = uniq('B4M-')
+    const created = uniq('B4Y-')
+    await createProduct(actor, { sku: kept, name: 'Merkezdeki', purchasePrice: 4 }, opts)
+    await createProduct(actor, { sku: moved, name: 'Eski Ad', purchasePrice: 4 }, opts)
+
+    const { runId, preview } = await upload(
+      actor,
+      [HEADER_D, `${kept};Merkezdeki;Adet;6;Merkez;5`, `${moved};Yeni Ad;Adet;9;Ek Depo;3`, `${created};Yeni Ürün;Adet;2;Ankara Depo;4`],
+      { prices: PURCHASE_ONLY, depots: false },
+    )
+    expect(preview.newDepots).toEqual({ names: ['Ek Depo', 'Ankara Depo'], opens: [], skippedRows: 2, confirmed: false })
+    expect(preview.counts).toEqual({ create: 0, update: 1, error: 2 })
+    expect(preview.receipt?.depots).toEqual([{ name: 'Merkez', isNew: false }])
+    expect(preview.errors.map((e) => [e.sku, e.issues])).toEqual([
+      [moved, [skipped('Ek Depo')]],
+      [created, [skipped('Ankara Depo')]],
+    ])
+    // Atlanan satırın fiyatı "değişecek" sayılmıyor: onay penceresi yalnız işlenecek satırı gösteriyor.
+    expect(preview.priceChanges.purchase.changed).toBe(1)
+
+    const progress = await run(actor, runId, { ...PURCHASE_ONLY, priceConfirmation: preview.previewToken })
+    expect(progress).toMatchObject({ status: 'DONE', rows: { updated: 1, invalid: 2 } })
+    expect(await depotNames(t)).toEqual(['Merkez'])
+    expect(await qtyIn(t, kept, merkez)).toBe(5)
+    expect(await productRow(t, kept)).toEqual({ name: 'Merkezdeki', purchasePrice: 6 })
+    expect(await productRow(t, moved)).toEqual({ name: 'Eski Ad', purchasePrice: 4 })
+    expect(await receipts(t, moved)).toEqual([])
+    expect(await productRow(t, created)).toBeUndefined()
+    const report = await importRunReport(actor, runId, opts)
+    expect(report.filter((r) => r.message.includes('onaylanmadı')).map((r) => r.sku)).toEqual([moved, created])
+    expect(await checkStockInvariant(t.tenantId, opts)).toEqual([])
+  })
+
+  it('onay verilince yeni depolar açılıyor ve satırlar o depolara yazılıyor', async () => {
+    const { t, actor } = await fresh('onayli')
+    const moved = uniq('B4M-')
+    const created = uniq('B4Y-')
+    await createProduct(actor, { sku: moved, name: 'Eski Ad' }, opts)
+    const { runId, preview } = await upload(actor, [
+      HEADER_D,
+      `${moved};Yeni Ad;Adet;;Ek Depo;3`,
+      `${created};Yeni Ürün;Adet;;Ankara Depo;4`,
+    ])
+    expect(preview.newDepots).toEqual({
+      names: ['Ek Depo', 'Ankara Depo'],
+      opens: ['Ek Depo', 'Ankara Depo'],
+      skippedRows: 0,
+      confirmed: true,
+    })
+    expect(preview.counts).toEqual({ create: 1, update: 1, error: 0 })
+
+    expect(await run(actor, runId)).toMatchObject({ status: 'DONE', rows: { created: 1, updated: 1 } })
+    expect(await depotNames(t)).toEqual(['Ankara Depo', 'Ek Depo', 'Merkez'])
+    const [ek] = await admin.client<{ id: string }[]>`SELECT id FROM depots WHERE tenant_id = ${t.tenantId} AND name = 'Ek Depo'`
+    const [ankara] = await admin.client<{ id: string }[]>`SELECT id FROM depots WHERE tenant_id = ${t.tenantId} AND name = 'Ankara Depo'`
+    expect(await qtyIn(t, moved, ek!.id)).toBe(3)
+    expect(await qtyIn(t, created, ankara!.id)).toBe(4)
+    expect((await productRow(t, moved))?.name).toBe('Yeni Ad')
+  })
+
+  it('yeni depo yoksa bölüm yok ve onay istenmiyor (mevcut davranış)', async () => {
+    const { t, actor, merkez } = await fresh('yok')
+    const sku = uniq('B4N-')
+    const { runId, preview } = await upload(actor, [HEADER_D, `${sku};Var Olan Depo;Adet;;Merkez;2`], { depots: false })
+    expect(preview.newDepots).toBeNull()
+    expect(await run(actor, runId)).toMatchObject({ status: 'DONE', rows: { created: 1 } })
+    expect(await qtyIn(t, sku, merkez)).toBe(2)
+  })
+
+  it('doğrudan istekle onay atlanamıyor: kimliksiz, yanlış ya da eski kimlikle depo açılmıyor; yeniden denemede de', async () => {
+    const { t, actor } = await fresh('istek')
+    const sku = uniq('B4D-')
+    const { runId, preview } = await upload(actor, [HEADER_D, `${sku};Doğrudan;Adet;;Ek Depo;2`])
+    for (const body of [
+      {},
+      { createNewDepots: true },
+      { createNewDepots: true, depotConfirmation: randomUUID() },
+      { depotConfirmation: preview.previewToken },
+    ]) {
+      expect(await code(beginImportRun(actor, runId, body, opts))).toBe('IMPORT_DEPOT_UNCONFIRMED')
+    }
+    // Reddedilen onay kaydı başlatmadı: işleyici çağrısı (yeniden deneme) hiçbir şey yazmıyor.
+    expect(await code(processImportChunk(actor, runId, opts))).toBe('IMPORT_RUN_STATE')
+    expect(await depotNames(t)).toEqual(['Merkez'])
+
+    // Yeni önizleme eski kimliği geçersiz kılıyor.
+    const again = await finalizeImportPreview(actor, runId, { createNewDepots: true }, opts)
+    expect(again.newDepots?.confirmed).toBe(true)
+    expect(
+      await code(beginImportRun(actor, runId, { createNewDepots: true, depotConfirmation: preview.previewToken }, opts)),
+    ).toBe('IMPORT_DEPOT_UNCONFIRMED')
+    expect(await depotNames(t)).toEqual(['Merkez'])
+
+    // Onaysız önizlemeye sonradan onay göndermek depo açmıyor: satır önizlemede atlandı.
+    const off = await finalizeImportPreview(actor, runId, { createNewDepots: false }, opts)
+    const progress = await run(actor, runId, { createNewDepots: true, depotConfirmation: off.previewToken })
+    expect(progress).toMatchObject({ status: 'DONE', rows: { invalid: 1 } })
+    expect(await depotNames(t)).toEqual(['Merkez'])
+    expect(await productRow(t, sku)).toBeUndefined()
+  })
+
+  it('KK2 sınırı: Gelen Miktar boş ya da 0 olsa da onaysız yeni depoya atıf yapan satır tamamen atlanıyor; ürün ve fiyat değişmiyor', async () => {
+    const { t, actor, merkez } = await fresh('sinir')
+    const empty = uniq('B4E-')
+    const zero = uniq('B4Z-')
+    const noDepot = uniq('B4D-')
+    const kept = uniq('B4K-')
+    await createProduct(actor, { sku: empty, name: 'Eski Ad', purchasePrice: 4 }, opts)
+    const { runId, preview } = await upload(
+      actor,
+      [
+        HEADER_D,
+        `${empty};Yeni Ad;Adet;9;Ek Depo;`,
+        `${zero};Sıfır Miktarlı;Adet;;Ek Depo;0`,
+        // Ambar boş: atıf yok, satır işleniyor.
+        `${noDepot};Depo Yazmayan;Adet;;;`,
+        `${kept};Merkezde;Adet;;Merkez;3`,
+      ],
+      { prices: PURCHASE_ONLY, depots: false },
+    )
+    expect(preview.newDepots).toEqual({ names: ['Ek Depo'], opens: [], skippedRows: 2, confirmed: false })
+    expect(preview.counts).toEqual({ create: 2, update: 0, error: 2 })
+    expect(preview.errors.map((e) => [e.sku, e.issues])).toEqual([
+      [empty, [skipped('Ek Depo')]],
+      [zero, [skipped('Ek Depo')]],
+    ])
+    expect(preview.priceChanges.purchase.changed).toBe(0)
+    const progress = await run(actor, runId, { ...PURCHASE_ONLY, priceConfirmation: preview.previewToken })
+    expect(progress).toMatchObject({ status: 'DONE', rows: { created: 2, invalid: 2 } })
+    expect(await depotNames(t)).toEqual(['Merkez'])
+    expect(await productRow(t, empty)).toEqual({ name: 'Eski Ad', purchasePrice: 4 })
+    expect(await productRow(t, zero)).toBeUndefined()
+    expect((await productRow(t, noDepot))?.name).toBe('Depo Yazmayan')
+    expect(await qtyIn(t, kept, merkez)).toBe(3)
+  })
+
+  it('KK2 sınırı: onayla Gelen Miktarı boş satır işleniyor ama depo açmıyor (eklenecek stok yok)', async () => {
+    const { t, actor } = await fresh('sinir-onay')
+    const empty = uniq('B4C-')
+    await createProduct(actor, { sku: empty, name: 'Eski Ad', purchasePrice: 4 }, opts)
+    const { runId, preview } = await upload(actor, [HEADER_D, `${empty};Yeni Ad;Adet;9;Başka Depo;`], {
+      prices: PURCHASE_ONLY,
+    })
+    expect(preview.errors).toEqual([])
+    // Plan onaydan sonra da dönüyor (ekran onayı buradan okuyor; dönmeseydi fiyat
+    // seçeneği değişince onay düşerdi); depo onayın konusu ama açılmıyor.
+    expect(preview.newDepots).toEqual({ names: ['Başka Depo'], opens: [], skippedRows: 0, confirmed: true })
+    // Ekranın fiyat değişikliğinde gönderdiği istek: onay korunuyor. Onaysız
+    // istek ise satırı yeniden atlıyor (onay sunucuda taşınmıyor).
+    const NO_PRICES = { updatePurchasePrices: false, updateSalePrices: false }
+    const toggled = await finalizeImportPreview(actor, runId, { ...NO_PRICES, createNewDepots: true }, opts)
+    expect(toggled.newDepots).toMatchObject({ confirmed: true, opens: [] })
+    expect(toggled.errors).toEqual([])
+    const off = await finalizeImportPreview(actor, runId, { ...NO_PRICES, createNewDepots: false }, opts)
+    expect(off.newDepots).toMatchObject({ confirmed: false, skippedRows: 1 })
+    const again = await finalizeImportPreview(actor, runId, { ...PURCHASE_ONLY, createNewDepots: true }, opts)
+    const progress = await run(actor, runId, {
+      ...PURCHASE_ONLY,
+      priceConfirmation: again.previewToken,
+      createNewDepots: true,
+      depotConfirmation: again.previewToken,
+    })
+    expect(progress).toMatchObject({ status: 'DONE', rows: { updated: 1, invalid: 0 } })
+    expect(await depotNames(t)).toEqual(['Merkez'])
+    expect(await productRow(t, empty)).toEqual({ name: 'Yeni Ad', purchasePrice: 9 })
+  })
+
+  it('yetkili çalışan da yeni depoyu yalnız onayla açıyor; çalışan aktarım başlatamıyor', async () => {
+    const { t } = await fresh('yetkili')
+    await admin.client`UPDATE users SET authorized_staff = true WHERE id = ${t.staffUserId}`
+    const staff: Actor = { tenantId: t.tenantId, userId: t.staffUserId, role: 'STAFF', authorizedStaff: true }
+    const sku = uniq('B4S-')
+
+    const off = await upload(staff, [HEADER_D, `${sku};Yetkili;Adet;;Ek Depo;2`], { depots: false })
+    expect(await run(staff, off.runId)).toMatchObject({ status: 'DONE', rows: { invalid: 1 } })
+    expect(await depotNames(t)).toEqual(['Merkez'])
+
+    const on = await upload(staff, [HEADER_D, `${sku};Yetkili;Adet;;Ek Depo;5`])
+    expect(await run(staff, on.runId)).toMatchObject({ status: 'DONE', rows: { created: 1 } })
+    expect(await depotNames(t)).toEqual(['Ek Depo', 'Merkez'])
+
+    const plainStaff: Actor = { tenantId: t.tenantId, userId: t.staffUserId, role: 'STAFF' }
+    expect(
+      await code(startImportRun(plainStaff, { fileName: 'a.csv', fileBytes: 1, totalRows: 1, columns: ['sku', 'receiptQty'] }, opts)),
+    ).toBe('FORBIDDEN')
   })
 })
 

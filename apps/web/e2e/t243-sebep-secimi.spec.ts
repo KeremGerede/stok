@@ -1,4 +1,5 @@
 import { type Page, expect, test } from '@playwright/test'
+import { aktarVeOnayla, okuVeOnizle } from './aktarim-adimlari'
 
 /**
  * ============================================================================
@@ -72,9 +73,9 @@ test('sebep seçilmeden hareket yazılmıyor; hata dönüşü seçimi koruyor; y
       'utf-8',
     ),
   })
-  await page.getByRole('button', { name: /oku ve önizle/i }).click()
+  await okuVeOnizle(page)
   await expect(page.locator('section[aria-label="Önizleme"]')).toBeVisible()
-  await page.getByRole('button', { name: /satırı aktar/i }).click()
+  await aktarVeOnayla(page, page.getByRole('button', { name: /satırı aktar/i }))
   await expect(page.locator('section[aria-label="Sonuç"]')).toBeVisible()
 
   // 1. Hiçbir sebep seçili değil.

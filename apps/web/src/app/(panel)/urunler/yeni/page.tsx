@@ -1,5 +1,5 @@
 import { DEFAULT_MIN_STOCK, UNITS, UNIT_VALUES } from '@stok/shared'
-import { actorCan, createProduct, listLocations } from '@stok/core'
+import { actorCan, createProduct, listDepots, listLocations } from '@stok/core'
 import { appDb } from '@stok/db'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
@@ -13,6 +13,7 @@ import {
   text,
   type FormParams,
 } from '@/server/form'
+import { HIDDEN_SECTIONS } from '@/lib/release'
 import { currentActor } from '@/server/session'
 
 /**
@@ -33,7 +34,7 @@ import { currentActor } from '@/server/session'
 export default async function NewProductPage({
   searchParams,
 }: {
-  searchParams: Promise<FormParams & { ad?: string }>
+  searchParams: Promise<FormParams & { ad?: string; barkod?: string }>
 }) {
   const actor = await currentActor()
   if (!actor) redirect('/giris')
@@ -56,13 +57,19 @@ export default async function NewProductPage({
   const message = messageFrom(params)
 
   const db = appDb()
-  const locations = await listLocations(actor, { db })
+  const [locations, depotList] = await Promise.all([HIDDEN_SECTIONS.locations ? [] : listLocations(actor, { db }), listDepots(actor, { db })])
 
   async function submit(form: FormData) {
     'use server'
 
     const owner = await currentActor()
     if (!owner) redirect('/giris')
+
+    // Başlangıç stoğu (T259): boşsa ürün stoksuz açılıyor; 0 da hareket
+    // üretmiyor (çekirdekte). Depo kararı sunucuda (DAT-23): depo yoksa genel
+    // stok, tek depoysa o depo, birden çoksa seçilmeli (DEPOT_REQUIRED).
+    const initialQty = optionalNumber(form, 'baslangic')
+    const depotId = optionalText(form, 'depo')
 
     let productId: string
     try {
@@ -85,11 +92,21 @@ export default async function NewProductPage({
           // sahte ya da iç barkod üretilmiyor. Hareket ürün kimliğiyle.
           barcodes: optionalText(form, 'barkod') ? [{ barcode: text(form, 'barkod'), kind: 'UNIT' }] : [],
         },
-        { db: appDb() },
+        {
+          db: appDb(),
+          ...(initialQty !== undefined
+            ? { initialStock: { qty: initialQty, ...(depotId ? { depotId } : {}) } }
+            : {}),
+        },
       )
       productId = product.productId
     } catch (err) {
-      redirect(`/urunler/yeni?${errorQuery(err)}`)
+      // Barkod hatada KORUNUYOR: Barkod Oku'dan gelen kullanıcı telefonu
+      // ürüne yeniden tutmak zorunda kalmasın. Ayrı parametre (`barkod`):
+      // hata ayrıntıları da adrese yazılıyor ve aynı adı taşısaydı biri
+      // diğerini ezerdi. Metin olarak taşınıyor; baştaki sıfırlar kalıyor.
+      const barkod = text(form, 'barkod').trim()
+      redirect(`/urunler/yeni?${errorQuery(err)}${barkod ? `&barkod=${encodeURIComponent(barkod)}` : ''}`)
     }
 
     // Düzenleme ekranına gidiyoruz, stok tablosuna değil: kullanıcının
@@ -110,10 +127,17 @@ export default async function NewProductPage({
       <form action={submit} className="max-w-2xl space-y-5 rounded-card border border-line bg-surface shadow-card p-5">
         {message ? <Alert>{message}</Alert> : null}
 
+        {/*
+          Barkod adres çubuğundan ÖN DOLDURULABİLİYOR: Barkod Oku ekranı kayıtlı
+          olmayan barkodu buraya taşıyor (`?barkod=`). Yalnız ön dolgu: ürün
+          kullanıcı Kaydet'e basınca oluşuyor, doğrulama ve tekillik kontrolü
+          her zamanki gibi `createProduct`'ta.
+        */}
         <TextField
           name="barkod"
           label="Barkod (isteğe bağlı)"
           autoFocus
+          defaultValue={params.barkod}
           placeholder="Okutun veya elle yazın"
           hint="Ürünün kendi barkodu. Barkodu yoksa boş bırakın; hareket stok koduyla girilir. Koli barkodunu ürünü kaydettikten sonra ekleyebilirsiniz."
         />
@@ -149,7 +173,7 @@ export default async function NewProductPage({
           />
         </div>
 
-        <div className="grid gap-5 sm:grid-cols-3">
+        <div className={`grid gap-5 ${HIDDEN_SECTIONS.locations ? 'sm:grid-cols-2' : 'sm:grid-cols-3'}`}>
           <SelectField
             name="birim"
             label="Birim"
@@ -163,17 +187,50 @@ export default async function NewProductPage({
             defaultValue={String(DEFAULT_MIN_STOCK)}
             hint={MIN_STOCK_HINT}
           />
-          <SelectField
-            name="konum"
-            label="Raf / konum"
-            emptyLabel="Belirtilmedi"
-            options={locations.map((l) => ({ value: l.id, label: `${l.code} — ${l.name}` }))}
-          />
+          {/* İlk yayında gizli (PRD-33). Yeni üründe alan yokken `optionalText`
+              "raf yok" demek; silinecek mevcut bir değer yok. */}
+          {HIDDEN_SECTIONS.locations ? null : (
+            <SelectField
+              name="konum"
+              label="Raf / konum"
+              emptyLabel="Belirtilmedi"
+              options={locations.map((l) => ({ value: l.id, label: `${l.code} — ${l.name}` }))}
+            />
+          )}
         </div>
 
         <div className="grid gap-5 sm:grid-cols-2">
-          <TextField name="alis" label="Alış fiyatı (₺)" type="number" hint="Boş bırakılabilir." />
-          <TextField name="satis" label="Satış fiyatı (₺)" type="number" />
+          <TextField
+            name="baslangic"
+            label="Başlangıç stoğu"
+            type="number"
+            hint={
+              depotList.length === 1
+                ? `Boş ya da 0 ise ürün stoksuz açılır. Stok ${depotList[0]!.name} deposuna girer.`
+                : 'Boş ya da 0 ise ürün stoksuz açılır.'
+            }
+          />
+          {/* Birden çok depoda stok hangi depoya girecek sorulmalı; sunucu da
+              seçimsiz başlangıç stoğunu reddediyor (DEPOT_REQUIRED). */}
+          {depotList.length > 1 ? (
+            <SelectField
+              name="depo"
+              label="Depo"
+              emptyLabel="Depo seçin"
+              hint="Başlangıç stoğu girerseniz zorunlu."
+              options={depotList.map((d) => ({ value: d.id, label: d.name }))}
+            />
+          ) : null}
+        </div>
+
+        <div className="grid gap-5 sm:grid-cols-2">
+          <TextField
+            name="alis"
+            label="Alış fiyatı (₺)"
+            type="number"
+            hint="Boş bırakılabilir; sonradan ürün sayfasından girilir."
+          />
+          <TextField name="satis" label="Satış fiyatı (₺)" type="number" hint="Boş bırakılabilir." />
         </div>
 
         <div className="flex gap-3">

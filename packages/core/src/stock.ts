@@ -6,7 +6,16 @@ import {
   listStockSchema,
   transferReasonsSqlList,
 } from '@stok/shared'
-import { type Db, currentStock, depots, locations, products, stockMovements, withTenant } from '@stok/db'
+import {
+  type Db,
+  currentStock,
+  depots,
+  locations,
+  productBarcodes,
+  products,
+  stockMovements,
+  withTenant,
+} from '@stok/db'
 import { and, asc, eq, inArray, isNull, or, sql } from 'drizzle-orm'
 import {
   type Actor,
@@ -15,7 +24,7 @@ import {
   movementUserScope,
   requirePermission,
 } from './authz'
-import { lookupBarcode } from './movements'
+import { activeMovementSql, lookupBarcode } from './movements'
 import { parseScaled, scaledToNumber } from './numeric'
 import { criticalStockCondition, outOfStockCondition } from './stock-rules'
 import { parseOrThrow } from './validate'
@@ -100,6 +109,47 @@ export function awaitingAssignmentCondition(tenantId: string) {
       HAVING SUM(stock_movements.delta) > 0)`
 }
 
+/**
+ * "Fiyatı eksik" süzgeci (T260): alış YA DA satış fiyatı tanımsız (NULL).
+ * 0 ₺ bilinçli girilmiş bir fiyat, eksik değil (PRC-12 ile aynı ayrım). Stok
+ * listesi ve Excel dışa aktarımı bu koşulu paylaşıyor: ekranda görülen 12
+ * fiyatsız ürün dosyada da 12 olmalı.
+ */
+export function missingPriceCondition() {
+  return or(isNull(products.purchasePrice), isNull(products.salePrice))
+}
+
+/**
+ * Stok listesinin ARAMA koşulu (T211). Stok listesi ve Excel dışa aktarımı bu
+ * fonksiyonu paylaşıyor: ikisi ayrı yazılınca biri barkodu bilip öteki
+ * bilmezdi; ekranda bulunan ürün Excel'de olmazdı.
+ *
+ *   - Ad ve stok kodu: parça eşleşme, Türkçe normalizasyon (`tr_norm`, D-4.1).
+ *     Admin barkod okuyucuyu klavye gibi kullanıyor ve okuttuğu şey çoğu
+ *     zaman koddur.
+ *   - Barkod: aktif (arşivlenmemiş) birim ya da koli barkodunda TAM eşleşme,
+ *     `lookupBarcode` ile aynı kural. Okuyucu kodun tamamını yazıyor; parça
+ *     eşleşme yazarken aramada (T258, en az karakter yok) "8" yazınca hemen
+ *     her ürünü getirirdi. Metin olarak karşılaştırılıyor: baştaki sıfırlar
+ *     korunuyor. `tenant_id + barcode` kısmi benzersiz indeksi kullanılıyor.
+ *   - EXISTS, JOIN değil: birim ve koli barkodu olan ürün tek satır kalıyor;
+ *     toplam ve sayfalama ürün sayıyor, barkod değil.
+ *
+ * `search` kırpılmış ve boş değil. Kiracı burada da sınanıyor: RLS'e ek, alt
+ * sorgu başka kiracının barkoduna bakmasın (INV-4).
+ */
+export function stockSearchCondition(tenantId: string, search: string) {
+  return or(
+    sql`${products.nameNorm} LIKE '%' || tr_norm(${search}) || '%'`,
+    sql`tr_norm(${products.sku}) LIKE '%' || tr_norm(${search}) || '%'`,
+    sql`EXISTS (SELECT 1 FROM ${productBarcodes}
+       WHERE ${productBarcodes.tenantId} = ${tenantId}
+         AND ${productBarcodes.productId} = ${products.id}
+         AND ${productBarcodes.archivedAt} IS NULL
+         AND ${productBarcodes.barcode} = ${search})`,
+  )
+}
+
 function whereClause(actor: Actor, q: ReturnType<typeof parseListStock>) {
   const search = q.search?.trim()
   return and(
@@ -109,16 +159,11 @@ function whereClause(actor: Actor, q: ReturnType<typeof parseListStock>) {
     q.category ? eq(products.category, q.category) : undefined,
     q.onlyCritical ? criticalStockCondition() : undefined,
     q.onlyOutOfStock ? outOfStockCondition() : undefined,
+    q.onlyMissingPrice ? missingPriceCondition() : undefined,
     // Sayım ve sayfa aynı koşulu kullanıyor (bu fonksiyon); süzgeç sayfalamadan önce.
     q.awaitingAssignment ? awaitingAssignmentCondition(actor.tenantId) : undefined,
-    // Arama HEM ada HEM stok koduna bakıyor: admin barkod okuyucuyu klavye
-    // gibi kullanıyor ve okuttuğu şey çoğu zaman koddur.
-    search
-      ? or(
-          sql`${products.nameNorm} LIKE '%' || tr_norm(${search}) || '%'`,
-          sql`tr_norm(${products.sku}) LIKE '%' || tr_norm(${search}) || '%'`,
-        )
-      : undefined,
+    // Ad, stok kodu ve aktif barkod; Excel ile ortak (T211).
+    search ? stockSearchCondition(actor.tenantId, search) : undefined,
   )
 }
 
@@ -133,6 +178,11 @@ export async function listStock(
 ): Promise<StockPage> {
   requirePermission(actor, 'stock:read')
   const q = parseListStock(raw)
+  // Süzgeç fiyatı göstermese de sonucu alış fiyatının VARLIĞINI söylüyor
+  // (INV-10). Çalışana sessizce süzgeçsiz liste dönmek yerine reddediliyor:
+  // ekran kutuyu zaten yalnız fiyat yetkilisine çiziyor, buraya gelen istek
+  // elle yazılmış bir adres.
+  if (q.onlyMissingPrice) requirePermission(actor, 'price:read')
 
   return withTenant(
     actor.tenantId,
@@ -229,7 +279,7 @@ export async function listStock(
           archivedAt: r.archivedAt,
           awaitingAssignment: awaiting.has(r.productId),
         }
-        if (canSeePrices(actor.role)) {
+        if (canSeePrices(actor)) {
           row.purchasePrice = r.purchasePrice === null ? null : Number(r.purchasePrice)
           row.salePrice = r.salePrice === null ? null : Number(r.salePrice)
         }
@@ -370,15 +420,19 @@ export async function searchAll(
           archived: hit.archivedAt !== null,
         }
       : null,
-    products: page.rows.map((r) => ({
-      productId: r.productId,
-      sku: r.sku,
-      name: r.name,
-      category: r.category,
-      unit: r.unit,
-      qty: r.qty,
-      critical: r.critical,
-    })),
+    // Liste araması barkodu da eşleştirdiği için (T211) barkoddaki ürün
+    // listede de geliyor; süzülmezse her çağıran aynı ürünü iki kez gösterir.
+    products: page.rows
+      .filter((r) => r.productId !== hit?.productId)
+      .map((r) => ({
+        productId: r.productId,
+        sku: r.sku,
+        name: r.name,
+        category: r.category,
+        unit: r.unit,
+        qty: r.qty,
+        critical: r.critical,
+      })),
   }
 }
 
@@ -688,6 +742,8 @@ export async function dashboardSummary(
          WHERE created_at >= ${since.toISOString()}::timestamptz
            -- Depo transferi giriş/çıkış değil, yer değişikliği (T223).
            AND reason NOT IN ${sql.raw(transferReasonsSqlList())}
+           -- Geri alınan hareket ve ters hareketi faaliyet değil (T127).
+           AND ${activeMovementSql()}
            ${scopedUserId ? sql`AND user_id = ${scopedUserId}` : sql``}
          GROUP BY 1
       `)
@@ -787,6 +843,7 @@ export async function dashboardSummary(
                  ON m.created_at >= g.day
                 AND m.created_at <  g.day + interval '1 day'
                 AND m.reason NOT IN ${sql.raw(transferReasonsSqlList())}
+                AND ${activeMovementSql('m')}
                 ${scopedUserId ? sql`AND m.user_id = ${scopedUserId}` : sql``}
          GROUP BY g.day
          ORDER BY g.day
@@ -843,6 +900,10 @@ export async function getProduct(
 /**
  * İşletmenin depoları, ada göre (T220, hareket formundaki depo seçimi). Depo
  * yoksa boş: form bugünkü gibi depo sormuyor.
+ *
+ * Yalnız AKTİF depolar (T226): bütün seçim listeleri (hareket, yeni ürün, atama,
+ * transfer) buradan besleniyor. Arşivli depo listede kalsaydı kullanıcı seçer,
+ * yazma kapısı reddederdi. Yönetim ekranının tam listesi `listManagedDepots`.
  */
 export async function listDepots(
   actor: Actor,
@@ -855,7 +916,7 @@ export async function listDepots(
       tx
         .select({ id: depots.id, name: depots.name })
         .from(depots)
-        .where(eq(depots.tenantId, actor.tenantId))
+        .where(and(eq(depots.tenantId, actor.tenantId), isNull(depots.archivedAt)))
         .orderBy(asc(depots.name)),
     options.db,
   )
@@ -863,7 +924,7 @@ export async function listDepots(
 
 export interface ProductDepotStock {
   /** Ürünün hareket gördüğü depolar, ada göre; miktar 0 olan da (sayımla sıfırlanmış) dahil. */
-  depots: { depotId: string; name: string; qty: number }[]
+  depots: { depotId: string; name: string; qty: number; archived: boolean }[]
   /** Deposu bilinmeyen eski stok (`depot_id` boş hareketler); depo kullanılmadan önce girilmiş. */
   unassigned: number
   /** Depolar + atanmamış = `current_stock` (INV-1, DAT-21). */
@@ -899,12 +960,15 @@ export async function getProductDepotStock(
         .select({
           depotId: stockMovements.depotId,
           name: depots.name,
+          // Arşivli depo geçmişiyle birlikte dağılımda kalıyor (T226): gizlenseydi
+          // ürünün o depodaki eski hareketleri hiçbir satırda görünmezdi.
+          archivedAt: depots.archivedAt,
           qty: sql<string>`COALESCE(SUM(${stockMovements.delta}), 0)::text`,
         })
         .from(stockMovements)
         .leftJoin(depots, and(eq(depots.id, stockMovements.depotId), eq(depots.tenantId, actor.tenantId)))
         .where(and(eq(stockMovements.tenantId, actor.tenantId), eq(stockMovements.productId, productId)))
-        .groupBy(stockMovements.depotId, depots.name)
+        .groupBy(stockMovements.depotId, depots.name, depots.archivedAt)
         .orderBy(asc(depots.name))
 
       let unassigned = 0n
@@ -914,7 +978,7 @@ export async function getProductDepotStock(
         const qty = parseScaled(r.qty)
         total += qty
         if (r.depotId === null) unassigned += qty
-        else list.push({ depotId: r.depotId, name: r.name ?? '', qty: scaledToNumber(qty) })
+        else list.push({ depotId: r.depotId, name: r.name ?? '', qty: scaledToNumber(qty), archived: r.archivedAt !== null })
       }
       return { depots: list, unassigned: scaledToNumber(unassigned), total: scaledToNumber(total) }
     },

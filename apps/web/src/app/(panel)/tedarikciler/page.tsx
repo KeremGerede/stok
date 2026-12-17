@@ -8,6 +8,7 @@ import { Alert, SubmitButton } from '@/components/field'
 import { conditionLabel } from '@/components/supplier-price'
 import { formatCount, formatDateTime } from '@/lib/format'
 import { type FormParams, messageFrom, preserveFields, safeErrorQuery } from '@/server/form'
+import { HIDDEN_SECTIONS } from '@/lib/release'
 import { currentActor } from '@/server/session'
 import {
   SUPPLIER_FORM_FIELDS,
@@ -36,6 +37,8 @@ export default async function SuppliersPage({
 }) {
   const actor = await currentActor()
   if (!actor) redirect('/giris')
+  // İlk yayında gizli (PRD-33): elle yazılan adres de açılmıyor, yetkisizle aynı yönlendirme.
+  if (HIDDEN_SECTIONS.suppliers) redirect('/panel')
   if (!actorCan(actor, 'supplier:read')) redirect('/panel')
 
   const params = await searchParams
@@ -46,6 +49,8 @@ export default async function SuppliersPage({
     'use server'
     const owner = await currentActor()
     if (!owner) redirect('/giris')
+    // Eylem kimliği sayfadan bağımsız çağrılabilir; gizliyken o da kapalı.
+    if (HIDDEN_SECTIONS.suppliers) redirect('/panel')
 
     // Yönlendirme `try` DIŞINDA (server/form.ts: rethrowControlFlow).
     let target: string

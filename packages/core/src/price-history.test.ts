@@ -343,4 +343,59 @@ describe('okuma: yetki ve kiracı izolasyonu (INV-10)', () => {
     )
     expect(visible).toEqual([])
   })
+
+  it('bozuk kimlik boş liste; yetki kontrolü kimlik kontrolünden önce (T255)', async () => {
+    // PostgreSQL'e gitseydi 22P02 olarak patlardı ve çağıran 500 verirdi.
+    expect(await listProductPriceChanges(boss, 'uuid-degil', opts)).toEqual([])
+    // Çalışan bozuk kimlikle "boş liste" almıyor: uç ona kapalı.
+    await expect(listProductPriceChanges(staff, 'uuid-degil', opts)).rejects.toMatchObject({ code: 'FORBIDDEN' })
+  })
+})
+
+describe('ekran okuması: yüzde, sınır ve sıra (T255)', () => {
+  it('yüzde yalnız iki fiyat da sıfırdan büyükken dolu', async () => {
+    const product = await createProduct(boss, draft({ purchasePrice: 10 }), opts)
+    for (const purchasePrice of [12.5, 10, 0, 5, null]) {
+      await updateProduct(boss, product.productId, { purchasePrice }, opts)
+    }
+
+    expect((await history(product.productId)).map((r) => [r.oldPrice, r.newPrice, r.changePct])).toEqual([
+      [null, 10, null], // ilk fiyat
+      [10, 12.5, '25.0'],
+      [12.5, 10, '-20.0'],
+      [10, 0, null], // 0'a iniş: −%100 yazılmıyor
+      [0, 5, null], // 0'dan çıkış: oran tanımsız
+      [5, null, null], // fiyat kaldırıldı
+    ])
+  })
+
+  it('alış ve satış ayrı satırlarda, kendi yüzdeleriyle', async () => {
+    const product = await createProduct(boss, draft({ purchasePrice: 40, salePrice: 50 }), opts)
+    await updateProduct(boss, product.productId, { purchasePrice: 30, salePrice: 60 }, opts)
+
+    const changed = (await history(product.productId)).filter((r) => r.oldPrice !== null)
+    expect(changed.map((r) => [r.field, r.changePct]).sort()).toEqual([
+      ['PURCHASE', '-25.0'],
+      ['SALE', '20.0'],
+    ])
+  })
+
+  it('bir ondalığa yuvarlanınca sıfır çıkan fark "0.0" dönüyor (ekran yalnız yön yazıyor)', async () => {
+    const product = await createProduct(boss, draft({ salePrice: 100 }), opts)
+    await updateProduct(boss, product.productId, { salePrice: 100.01 }, opts)
+
+    expect((await history(product.productId)).at(-1)).toMatchObject({ oldPrice: 100, newPrice: 100.01, changePct: '0.0' })
+  })
+
+  it('varsayılan sınır 50 satır; en yeni değişiklik ilk sırada', async () => {
+    const product = await createProduct(boss, draft({ salePrice: 1 }), opts)
+    // Başlangıç satırı + 51 değişiklik = 52 satır.
+    for (let price = 2; price <= 52; price += 1) {
+      await updateProduct(boss, product.productId, { salePrice: price }, opts)
+    }
+
+    const rows = await listProductPriceChanges(boss, product.productId, opts)
+    expect(rows).toHaveLength(50)
+    expect(rows.map((r) => r.newPrice)).toEqual(Array.from({ length: 50 }, (_, i) => 52 - i))
+  })
 })

@@ -36,6 +36,11 @@ const config: NextConfig = {
   // Monorepo paketleri TypeScript kaynağı olarak yayınlanıyor (derlenmiş
   // dist yok). Next'in bunları kendi derlemesine dahil etmesi gerekiyor.
   transpilePackages: ['@stok/shared', '@stok/db', '@stok/core'],
+  // Yalnız `next dev`'in rozeti. Varsayılan sol alt köşe v2'de kenar
+  // rayının dibine, "Çıkış yap" düğmesinin üstüne denk geliyor ve tıklamayı
+  // yutuyordu (geliştirme sunucusuna karşı koşan E2E'de görüldü). Sağ alt
+  // masaüstünde boş.
+  devIndicators: { position: 'bottom-right' },
   experimental: {
     // postgres.js ve exceljs sunucu tarafı; istemci paketine sızmasınlar.
     //
@@ -67,7 +72,7 @@ const config: NextConfig = {
       /**
        * WS-SCAN: ZXing çözücüsünün WASM'ı modül olarak değil DOSYA olarak
        * derlemeye giriyor; import onun `/_next/static/media/...` adresini
-       * veriyor (src/app/tara/scanner.tsx). Turbopack `.wasm`'ı varsayılan
+       * veriyor (src/lib/scan/use-barcode-camera.ts). Turbopack `.wasm`'ı varsayılan
        * olarak WebAssembly modülü sayıyor ve adres yerine dışa aktarımları
        * veriyor. Aynı ayarı tek import'a yazan öznitelik (`with {
        * turbopackModuleType: 'asset' }`) bu sürümde WASM'ta etkisiz kaldı:
@@ -76,6 +81,15 @@ const config: NextConfig = {
        * kalsın.
        */
       'zxing_reader.wasm': { type: 'asset' },
+    },
+    /**
+     * T268: unzipper 0.12.5 (exceljs'in bağımlılığı, güvenlik override'ı)
+     * kullanmadığımız bir işlevin içinde `@aws-sdk/client-s3` istiyor ve paketi
+     * bağımlılık olarak bildirmiyor; alias olmadan derleme "Module not found"
+     * ile duruyor. Gerekçe ve kaldırma koşulu hedef dosyada.
+     */
+    resolveAlias: {
+      '@aws-sdk/client-s3': './src/server/aws-sdk-s3-unavailable.ts',
     },
   },
 

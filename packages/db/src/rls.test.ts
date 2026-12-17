@@ -293,6 +293,7 @@ describe('T46.4 - uygulama rolü RLS atlayamaz', () => {
       'products',
       'product_barcodes',
       'product_price_changes',
+      'product_changes',
       'stock_movements',
       'current_stock',
       'background_jobs',
@@ -428,8 +429,10 @@ describe('T5 - defter değiştirilemez', () => {
           tenantId: alpha.tenantId,
           productId: original!.productId,
           userId: alpha.adminUserId,
+          // T127: ters hareket kendi sebep koduyla, özgün hareketin tam tersi
+          // miktarda yazılır; başka sebep ya da miktarı CHECK ve tetikleyici reddeder.
           delta: '-50',
-          reason: 'OTHER_OUT',
+          reason: 'REVERSAL_OUT',
           note: 'Hatalı giriş düzeltmesi',
           reversesId: original!.id,
           idempotencyKey: detUuid('rls:reversal'),

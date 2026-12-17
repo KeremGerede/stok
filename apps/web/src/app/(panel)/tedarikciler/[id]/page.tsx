@@ -33,6 +33,7 @@ import {
 import { formatCount, formatDateTime } from '@/lib/format'
 import { MAX_UPLOAD_BYTES, MAX_UPLOAD_LABEL } from '@/server/config'
 import { type FormParams, messageFrom, preserveFields, safeErrorQuery, text } from '@/server/form'
+import { HIDDEN_SECTIONS } from '@/lib/release'
 import { currentActor } from '@/server/session'
 import {
   SUPPLIER_FORM_FIELDS,
@@ -104,6 +105,8 @@ export default async function SupplierPage({
 }) {
   const actor = await currentActor()
   if (!actor) redirect('/giris')
+  // İlk yayında gizli (PRD-33): elle yazılan adres de açılmıyor, yetkisizle aynı yönlendirme.
+  if (HIDDEN_SECTIONS.suppliers) redirect('/panel')
   if (!actorCan(actor, 'supplier:read')) redirect('/panel')
 
   const { id } = await params
@@ -151,6 +154,7 @@ export default async function SupplierPage({
     'use server'
     const owner = await currentActor()
     if (!owner) redirect('/giris')
+    if (HIDDEN_SECTIONS.suppliers) redirect('/panel')
     let target: string
     try {
       await updateSupplier(owner, id, supplierInput(form), { db: appDb() })
@@ -165,6 +169,7 @@ export default async function SupplierPage({
     'use server'
     const owner = await currentActor()
     if (!owner) redirect('/giris')
+    if (HIDDEN_SECTIONS.suppliers) redirect('/panel')
     let target: string
     try {
       await bindSupplierItem(owner, text(form, 'kalemId'), text(form, 'urunId'), { db: appDb() })
@@ -179,6 +184,7 @@ export default async function SupplierPage({
     'use server'
     const owner = await currentActor()
     if (!owner) redirect('/giris')
+    if (HIDDEN_SECTIONS.suppliers) redirect('/panel')
     let target: string
     try {
       await ignoreSupplierItem(owner, text(form, 'kalemId'), { db: appDb() })

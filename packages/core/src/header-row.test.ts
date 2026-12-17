@@ -99,13 +99,17 @@ describe('ürün dosyası', () => {
       'erp.xlsx',
     )
     expect(file.headerRowNumber).toBe(4)
+    // T279: "Malzeme Açıklaması" ad sayılmıyor; başlık yine Stok Kodu'yla bulunuyor (T278).
     expect(file.rows.map((r) => [r.rowNumber, r.cells.sku, r.cells.name])).toEqual([
-      [5, 'M-001', 'Kırmızı Kalem'],
-      [6, 'M-002', 'Mavi Kalem'],
+      [5, 'M-001', undefined],
+      [6, 'M-002', undefined],
     ])
+    expect(file.unreadColumns).toEqual(['Malzeme Açıklaması'])
     // Miktar sütunu sessizce yok sayılmıyor; uyarı envanter ekranını gösteriyor.
     expect(file.ignoredQtyColumns).toEqual(['Envanter Miktarı'])
-    expect(importNotices(file.ignoredQtyColumns ?? [], file.columns)[0]).toContain('Envanteri güncelle')
+    const notices = importNotices(file.ignoredQtyColumns ?? [], file.columns)
+    expect(notices[0]).toContain('Ürün Adı sütunu yok')
+    expect(notices.some((n) => n.includes('Envanteri güncelle'))).toBe(true)
   })
 
   it('başlığı 1. satırda olan dosyada davranış aynı', async () => {
@@ -185,8 +189,9 @@ describe('envanter dosyası', () => {
     )
     expect(file.headerRowNumber).toBe(4)
     expect(file.rows).toEqual([
-      { rowNumber: 5, cells: { sku: 'M-001', name: 'Kalem', depot: 'Merkez', qty: '7' } },
+      { rowNumber: 5, cells: { sku: 'M-001', depot: 'Merkez', qty: '7' } },
     ])
+    expect(file.unreadColumns).toEqual(['Malzeme Açıklaması'])
   })
 
   // PRD-26 Dilim 2: tek zorunlu sütun Malzeme Kodu; Ambar ve Envanter Miktarı isteğe bağlı.

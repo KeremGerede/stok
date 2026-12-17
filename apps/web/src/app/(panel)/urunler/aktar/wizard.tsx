@@ -1,13 +1,23 @@
 'use client'
 
-import type { ImportRunPreview, ImportRunProgress, ImportRunReportRow, PriceUpdateOptions } from '@stok/core'
+import type {
+  ImportRunPreview,
+  ImportRunProgress,
+  ImportRunReportRow,
+  NewDepotsPlan,
+  PreviewOptions,
+  PriceUpdateOptions,
+} from '@stok/core'
 import { errorText } from '@stok/shared'
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { CountTile } from '@/components/count-tile'
 import { HeaderRowNote } from '@/components/header-row-note'
 import { formatCount, formatDateTime } from '@/lib/format'
 import type { ActionResult } from '@/server/import-action'
+import { importChangesAction } from './actions'
+import { ColumnMapping, type MappingState, assignmentsOf, mappingReady, suggestedPicks } from './column-mapping'
 import type { ParseKind, ParseRequest, ParseResult } from './parse.worker'
+import { SavedChanges } from './saved-changes'
 
 /**
  * ============================================================================
@@ -38,23 +48,27 @@ import type { ParseKind, ParseRequest, ParseResult } from './parse.worker'
 export interface ImportActions<P, A = boolean> {
   start: (meta: unknown) => Promise<ActionResult<{ runId: string }>>
   append: (runId: string, rows: unknown) => Promise<ActionResult<{ received: number; total: number }>>
-  /** `options` yalnız ürün aktarımında: fiyat seçim kutuları (T224). */
-  preview: (runId: string, options?: PriceUpdateOptions) => Promise<ActionResult<P>>
+  /** `options`: fiyat seçim kutuları (T224) ve yeni depo onayı (B4). */
+  preview: (runId: string, options?: PreviewOptions) => Promise<ActionResult<P>>
   begin: (runId: string, arg?: A) => Promise<ActionResult<ImportRunProgress>>
   chunk: (runId: string) => Promise<ActionResult<ImportRunProgress>>
   cancel: (runId: string) => Promise<ActionResult<ImportRunProgress>>
+  /** Yalnız önizlemedeki kaydı bırakır (T229); çalışan aktarımı reddeder, kesmez. */
+  discard: (runId: string) => Promise<ActionResult<ImportRunProgress>>
   report: (runId: string) => Promise<ActionResult<ImportRunReportRow[]>>
 }
 
 type Phase<P> =
   | { step: 'select' }
   | { step: 'reading'; fileName: string }
-  | { step: 'uploading'; fileName: string; sent: number; total: number }
+  // Eşleştirme (T229). `work`: başlık satırı okunuyor, dosya ayrıştırılıyor ya da
+  // satırlar gönderiliyor; o sürede seçimler kilitli.
+  | { step: 'mapping'; work: null | { sent: number; total: number } | 'parsing' }
   | { step: 'preview'; fileName: string; runId: string; preview: P; headerRowNumber: number }
   | { step: 'running'; fileName: string; runId: string; progress: ImportRunProgress; cancelling: boolean; stalled: boolean }
   | { step: 'result'; fileName: string; runId: string; progress: ImportRunProgress; report: ImportRunReportRow[] }
 
-type ParsedOk = Extract<ParseResult, { ok: true }>
+type ParsedOk = Extract<ParseResult, { type: 'parsed' }>
 
 /**
  * Bir ekleme isteğinin en fazla kodlanmış boyutu. Sunucu eyleminin gövde
@@ -63,6 +77,7 @@ type ParsedOk = Extract<ParseResult, { ok: true }>
  */
 const APPEND_BYTES = 1_500_000
 const UNREACHABLE = 'Sunucuya ulaşılamadı. Bağlantınızı kontrol edin.'
+const UNREADABLE = 'Dosya bu tarayıcıda okunamadı. Sayfayı yenileyip tekrar deneyin.'
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -93,20 +108,40 @@ async function once<T>(call: () => Promise<ActionResult<T>>): Promise<ActionResu
   }
 }
 
-function parseInWorker(kind: ParseKind, file: File): Promise<ParseResult | null> {
-  return new Promise((resolve) => {
-    const worker = new Worker(new URL('./parse.worker.ts', import.meta.url), { type: 'module' })
-    worker.onmessage = (event: MessageEvent<ParseResult>) => {
+interface Parser {
+  /** Yanıt; işçi yüklenemedi ya da çöktüyse `null`. */
+  ask: (request: ParseRequest) => Promise<ParseResult | null>
+  close: () => void
+}
+
+/**
+ * Dosya işçisiyle oturum (T229). İşçi dosyayı aklında tutuyor; eşleştirme
+ * değiştikçe aynı işçiye soruluyor. İşçi istekleri sırayla yanıtladığı için
+ * yanıtlar bekleyenlerle sırasına göre eşleniyor.
+ */
+function openParser(): Parser {
+  const worker = new Worker(new URL('./parse.worker.ts', import.meta.url), { type: 'module' })
+  let waiting: ((result: ParseResult | null) => void)[] = []
+  worker.onmessage = (event: MessageEvent<ParseResult>) => waiting.shift()?.(event.data)
+  // İşçi yüklenemedi ya da çöktü (ör. bellek): dosyanın suçu olmayabilir.
+  // Bekleyenlerin hepsi boş dönüyor; yanıtsız kalsalardı ekran kilitli kalırdı.
+  const fail = () => {
+    const pending = waiting
+    waiting = []
+    for (const resolve of pending) resolve(null)
+  }
+  worker.onerror = fail
+  return {
+    ask: (request) =>
+      new Promise((resolve) => {
+        waiting.push(resolve)
+        worker.postMessage(request)
+      }),
+    close: () => {
       worker.terminate()
-      resolve(event.data)
-    }
-    // İşçi yüklenemedi ya da çöktü (ör. bellek): dosyanın suçu olmayabilir.
-    worker.onerror = () => {
-      worker.terminate()
-      resolve(null)
-    }
-    worker.postMessage({ kind, file } satisfies ParseRequest)
-  })
+      fail()
+    },
+  }
 }
 
 /**
@@ -119,8 +154,18 @@ function startMeta(parsed: ParsedOk, fileName: string, fileBytes: number) {
     const { rows, columns, unreadColumns } = parsed.file
     return { fileName, fileBytes, totalRows: rows.length, columns, unreadColumns }
   }
-  const { rows, columns, ignoredQtyColumns, unreadColumns, duplicateColumns } = parsed.file
-  return { fileName, fileBytes, totalRows: rows.length, columns, ignoredQtyColumns, unreadColumns, duplicateColumns }
+  const { rows, columns, ignoredQtyColumns, unreadColumns, duplicateColumns, receiptQtyHeader } = parsed.file
+  return {
+    fileName,
+    fileBytes,
+    totalRows: rows.length,
+    columns,
+    ignoredQtyColumns,
+    unreadColumns,
+    duplicateColumns,
+    // T229: kullanıcının elle Gelen Miktar seçtiği başlık; önizleme ve rapor notu için.
+    ...(receiptQtyHeader ? { receiptQtyHeader } : {}),
+  }
 }
 
 const NO_ROWS: Record<ParseKind, string> = {
@@ -155,6 +200,9 @@ function appendBatches<R>(rows: R[], maxRows: number): R[][] {
 export interface ProductBegin extends PriceUpdateOptions {
   priceConfirmation?: string
   confirmRepeat?: boolean
+  /** Yeni depo onayı ve onaylı önizlemenin kimliği (B4); `usePriceApproval` ekliyor. */
+  createNewDepots?: boolean
+  depotConfirmation?: string
 }
 
 /** Mal Kabul (ürün aktarımı temelinde; T171, T224, PRD-26). */
@@ -188,10 +236,10 @@ export interface PreviewSlot<P, A = boolean> {
   /** Onay; başlamadıysa `false` (hata üstte gösteriliyor). Argüman türe özel. */
   onBegin: (arg?: A) => Promise<boolean>
   /**
-   * Önizlemeyi verilen fiyat seçenekleriyle yeniden hesaplatır (T224): yeni
-   * kimlik, eski onay geçersiz. Yalnız ürün aktarımı kullanıyor.
+   * Önizlemeyi verilen fiyat seçenekleri ve yeni depo onayıyla yeniden
+   * hesaplatır (T224, B4): yeni kimlik, eski onay geçersiz.
    */
-  onRepreview: (options: PriceUpdateOptions) => Promise<boolean>
+  onRepreview: (options: PreviewOptions) => Promise<boolean>
 }
 
 export interface ResultSlot {
@@ -226,11 +274,43 @@ export function RunWizard<P, A = boolean>({
   const [phase, setPhase] = useState<Phase<P>>({ step: 'select' })
   const [error, setError] = useState<string | null>(null)
   const cancelRequested = useRef(false)
+  // Eşleştirme (T229). Aşamadan ayrı tutuluyor: önizlemeden "Eşleştirmeyi
+  // değiştir" ile dönüldüğünde seçimler yerinde olmalı.
+  const [map, setMap] = useState<MappingState | null>(null)
+  const parser = useRef<Parser | null>(null)
+  /**
+   * Önizlemedeki üç işlem (onay, fiyat seçeneğiyle yeni önizleme, eşleştirmeyi
+   * değiştirme) AYNI ANDA yürümüyor. Yürüseydi başlamış bir aktarımın ekranı
+   * eşleştirme adımına dönebilir, kullanıcı çalışan aktarımı görmeden yeni bir
+   * kayıt açardı. Ref: iki tıklama aynı çizimde gelirse durum henüz güncel değil.
+   */
+  const lock = useRef(false)
+  const [locked, setLocked] = useState(false)
+
+  function closeParser() {
+    parser.current?.close()
+    parser.current = null
+  }
+  // Sayfadan çıkılınca işçi ve tuttuğu dosya bellekte kalmasın.
+  useEffect(() => () => parser.current?.close(), [])
+
+  async function exclusive(run: () => Promise<boolean>): Promise<boolean> {
+    if (lock.current) return false
+    lock.current = true
+    setLocked(true)
+    try {
+      return await run()
+    } finally {
+      lock.current = false
+      setLocked(false)
+    }
+  }
 
   // Okuma, yükleme ya da aktarım sürerken sekme kapatılırsa tarayıcı soruyor.
   // Aktarım yarıda kalırsa yapılan satırlar korunuyor; uyarı kullanıcının
   // bilmeden durdurmasını önlemek için.
-  const busy = phase.step === 'reading' || phase.step === 'uploading' || phase.step === 'running'
+  const busy =
+    phase.step === 'reading' || phase.step === 'running' || (phase.step === 'mapping' && phase.work !== null)
   useEffect(() => {
     if (!busy) return
     const warn = (event: BeforeUnloadEvent) => {
@@ -240,7 +320,15 @@ export function RunWizard<P, A = boolean>({
     return () => window.removeEventListener('beforeunload', warn)
   }, [busy])
 
-  async function readAndPreview(form: FormData) {
+  function reset() {
+    closeParser()
+    setMap(null)
+    setError(null)
+    setPhase({ step: 'select' })
+  }
+
+  /** Dosyayı okur ve eşleştirme adımını açar. Sunucuda henüz kayıt yok. */
+  async function readFile(form: FormData) {
     setError(null)
     const upload = form.get('dosya')
     if (!(upload instanceof File) || upload.size === 0) {
@@ -253,45 +341,137 @@ export function RunWizard<P, A = boolean>({
       return
     }
 
-    const fileName = upload.name
-    setPhase({ step: 'reading', fileName })
-    const parsed = await parseInWorker(kind, upload)
-    if (!parsed) {
+    closeParser()
+    const session = openParser()
+    parser.current = session
+    setPhase({ step: 'reading', fileName: upload.name })
+    const seen = await session.ask({ type: 'inspect', kind, file: upload })
+    if (!seen?.ok || seen.type !== 'inspection') {
+      closeParser()
       setPhase({ step: 'select' })
-      setError('Dosya bu tarayıcıda okunamadı. Sayfayı yenileyip tekrar deneyin.')
+      setError(seen && !seen.ok ? errorText(seen.code, seen.details) : UNREADABLE)
       return
     }
-    if (!parsed.ok) {
-      setPhase({ step: 'select' })
-      setError(errorText(parsed.code, parsed.details))
+    const next: MappingState = {
+      fileName: upload.name,
+      fileBytes: upload.size,
+      inspection: seen.inspection,
+      fields: seen.fields,
+      picks: suggestedPicks(seen.inspection),
+      consents: [],
+      review: null,
+    }
+    setMap(next)
+    setPhase({ step: 'mapping', work: null })
+    await review(next)
+  }
+
+  /**
+   * Eşleştirmenin engellerini ve gereken onaylarını işçiden alır. Yanıt geldiğinde
+   * seçim değişmişse sonuç atılıyor: eski seçimin denetimi yeni seçimi açmasın.
+   * Artık istenmeyen onaylar düşüyor: sütun başka alana alınıp geri getirilirse
+   * onay yeniden işaretlenmeli.
+   */
+  async function review(state: MappingState) {
+    const session = parser.current
+    const result = await session?.ask({ type: 'review', assignments: assignmentsOf(state) })
+    // Yanıt beklenirken başka dosya seçildi ya da aktarım başladı: işçi bilerek
+    // kapatıldı, bu bir okuma hatası değil.
+    if (parser.current !== session) return
+    if (!result?.ok || result.type !== 'review') {
+      setError(UNREADABLE)
       return
+    }
+    const value = result.review
+    setMap((m) =>
+      m && m.picks === state.picks
+        ? {
+            ...m,
+            review: { picks: state.picks, value },
+            consents: m.consents.filter((key) => value.consents.some((c) => c.key === key)),
+          }
+        : m,
+    )
+  }
+
+  function pick(index: number, field: string | null) {
+    if (!map) return
+    const next = { ...map, picks: { ...map.picks, [index]: field } }
+    setMap(next)
+    void review(next)
+  }
+
+  function consent(key: string, checked: boolean) {
+    setMap((m) =>
+      m ? { ...m, consents: checked ? [...m.consents.filter((k) => k !== key), key] : m.consents.filter((k) => k !== key) } : m,
+    )
+  }
+
+  /**
+   * Başlık satırı değişti: başlıklar, örnekler ve otomatik öneriler yeni satırdan
+   * üretiliyor. Önceki satırın elle seçimleri ve onayları SİLİNİYOR; sütun
+   * sıraları aynı kalsa da başlıkları ve anlamları değişti.
+   */
+  async function changeHeaderRow(headerRowNumber: number) {
+    if (!map) return
+    setError(null)
+    setPhase({ step: 'mapping', work: 'parsing' })
+    const seen = await parser.current?.ask({ type: 'header', headerRowNumber })
+    setPhase({ step: 'mapping', work: null })
+    if (!seen?.ok || seen.type !== 'inspection') {
+      setError(seen && !seen.ok ? errorText(seen.code, seen.details) : UNREADABLE)
+      return
+    }
+    const next: MappingState = {
+      ...map,
+      inspection: seen.inspection,
+      fields: seen.fields,
+      picks: suggestedPicks(seen.inspection),
+      consents: [],
+      review: null,
+    }
+    setMap(next)
+    await review(next)
+  }
+
+  /** Eşleştirme onaylandı: dosya bu eşleştirmeyle ayrıştırılıyor, yükleniyor, önizleniyor. */
+  async function uploadMapped() {
+    if (!map || !mappingReady(map)) return
+    setError(null)
+    setPhase({ step: 'mapping', work: 'parsing' })
+    const parsed = await parser.current?.ask({
+      type: 'parse',
+      mapping: {
+        headerRowNumber: map.inspection.headerRowNumber,
+        assignments: assignmentsOf(map),
+        consents: map.consents,
+      },
+    })
+    if (!parsed?.ok || parsed.type !== 'parsed') {
+      return failUpload(parsed && !parsed.ok ? errorText(parsed.code, parsed.details) : UNREADABLE)
     }
     const rows: unknown[] = parsed.file.rows
-    if (rows.length === 0) {
-      setPhase({ step: 'select' })
-      setError(NO_ROWS[kind])
-      return
-    }
+    if (rows.length === 0) return failUpload(NO_ROWS[kind])
 
-    const started = await once(() => actions.start(startMeta(parsed, fileName, upload.size)))
-    if (!started.ok) return failUpload(started.error)
+    const started = await once(() => actions.start(startMeta(parsed, map.fileName, map.fileBytes)))
+    if (!started.ok) return failUpload(`${started.error} Tekrar deneyin.`)
     const { runId } = started.value
     onLock?.()
 
     let sent = 0
-    setPhase({ step: 'uploading', fileName, sent, total: rows.length })
+    setPhase({ step: 'mapping', work: { sent, total: rows.length } })
     for (const batch of appendBatches(rows, appendMaxRows)) {
       const appended = await once(() => actions.append(runId, batch))
-      if (!appended.ok) return failUpload(appended.error)
+      if (!appended.ok) return failUpload(`${appended.error} Tekrar deneyin.`)
       sent = appended.value.received
-      setPhase({ step: 'uploading', fileName, sent, total: rows.length })
+      setPhase({ step: 'mapping', work: { sent, total: rows.length } })
     }
 
     const previewed = await once(() => actions.preview(runId))
-    if (!previewed.ok) return failUpload(previewed.error)
+    if (!previewed.ok) return failUpload(`${previewed.error} Tekrar deneyin.`)
     setPhase({
       step: 'preview',
-      fileName,
+      fileName: map.fileName,
       runId,
       preview: previewed.value,
       headerRowNumber: parsed.file.headerRowNumber ?? 1,
@@ -299,38 +479,75 @@ export function RunWizard<P, A = boolean>({
   }
 
   function failUpload(message: string) {
-    // Yarım yüklenmiş kayıt 24 saat sonra temizleniyor; kullanıcı dosyayı yeniden seçiyor.
-    setPhase({ step: 'select' })
-    setError(`${message} Dosyayı yeniden seçip tekrar deneyin.`)
+    // Yarım yüklenmiş kayıt 24 saat sonra temizleniyor. Kullanıcı eşleştirme
+    // adımında kalıyor: dosyayı yeniden seçmeden tekrar deneyebilir.
+    setPhase({ step: 'mapping', work: null })
+    setError(message)
   }
 
-  async function begin(fileName: string, runId: string, arg?: A): Promise<boolean> {
-    setError(null)
-    // Argüman yalnız önizleme verdiğinde gidiyor (envanterde yeni sayım onayı,
-    // ürün aktarımında fiyat seçenekleri ve onay kimliği).
-    const begun = await once(() => (arg === undefined ? actions.begin(runId) : actions.begin(runId, arg)))
-    if (!begun.ok) {
-      setError(begun.error)
-      return false
-    }
-    cancelRequested.current = false
-    await drive(fileName, runId, begun.value)
-    return true
+  /**
+   * Önizlemeden eşleştirmeye dönüş (T229). Yeni eşleştirme YENİ bir kayıtla
+   * yükleniyor; eski kayıt önce iptal ediliyor ve iptal DOĞRULANMADAN ekran
+   * eşleştirmeye dönmüyor. Sunucu iptal edilmiş kaydı başlatmıyor
+   * (`IMPORT_RUN_STATE`): eski önizlemenin kimliği ve onayları onunla birlikte
+   * geçersiz. Ekrandaki onay kutuları da siliniyor; yeni eşleştirme yeniden onaylanıyor.
+   *
+   * Başlamış ya da bitmiş kayıt bu yolla düzenlenemiyor ve ETKİLENMİYOR: genel
+   * iptal eylemi değil, yalnız önizlemedeki kaydı kapatan `discard` çağrılıyor.
+   * Kayıt başka sekmede başlatıldıysa sunucu reddediyor, o aktarım sürüyor ve
+   * ekran olduğu gibi kalıyor.
+   */
+  function remap(runId: string): Promise<boolean> {
+    return exclusive(async () => {
+      setError(null)
+      const cancelled = await once(() => actions.discard(runId))
+      if (!cancelled.ok) {
+        setError(`Eşleştirme değiştirilemedi: ${cancelled.error} Önizleme iptal edilmeden yeni aktarım açılmaz.`)
+        return false
+      }
+      if (cancelled.value.status !== 'CANCELLED' || !map || !parser.current) {
+        setError('Bu aktarım başlamış ya da tamamlanmış; eşleştirmesi değiştirilemez.')
+        return false
+      }
+      setMap({ ...map, consents: [] })
+      setPhase({ step: 'mapping', work: null })
+      return true
+    })
+  }
+
+  function begin(fileName: string, runId: string, arg?: A): Promise<boolean> {
+    return exclusive(async () => {
+      setError(null)
+      // Argüman yalnız önizleme verdiğinde gidiyor (envanterde yeni sayım onayı,
+      // ürün aktarımında fiyat seçenekleri ve onay kimliği).
+      const begun = await once(() => (arg === undefined ? actions.begin(runId) : actions.begin(runId, arg)))
+      if (!begun.ok) {
+        setError(begun.error)
+        return false
+      }
+      // Aktarım başladı: eşleştirme artık değişmez, işçi ve tuttuğu dosya bırakılıyor.
+      closeParser()
+      cancelRequested.current = false
+      await drive(fileName, runId, begun.value)
+      return true
+    })
   }
 
   /**
    * Fiyat seçeneği değişti (T224): önizleme sunucuda yeniden hesaplanıyor.
    * Hata olursa ekrandaki önizleme olduğu gibi kalıyor; onayı da hâlâ ona ait.
    */
-  async function repreview(runId: string, options: PriceUpdateOptions): Promise<boolean> {
-    setError(null)
-    const result = await once(() => actions.preview(runId, options))
-    if (!result.ok) {
-      setError(result.error)
-      return false
-    }
-    setPhase((p) => (p.step === 'preview' && p.runId === runId ? { ...p, preview: result.value } : p))
-    return true
+  function repreview(runId: string, options: PreviewOptions): Promise<boolean> {
+    return exclusive(async () => {
+      setError(null)
+      const result = await once(() => actions.preview(runId, options))
+      if (!result.ok) {
+        setError(result.error)
+        return false
+      }
+      setPhase((p) => (p.step === 'preview' && p.runId === runId ? { ...p, preview: result.value } : p))
+      return true
+    })
   }
 
   /** Aktarım kapanana kadar parça iste. */
@@ -417,8 +634,8 @@ export function RunWizard<P, A = boolean>({
         </p>
       ) : null}
 
-      {phase.step === 'select' || phase.step === 'reading' || phase.step === 'uploading' ? (
-        <form action={readAndPreview} className="space-y-4 rounded-card border border-line bg-surface shadow-card p-5">
+      {phase.step === 'select' || phase.step === 'reading' ? (
+        <form action={readFile} className="space-y-4 rounded-card border border-line bg-surface shadow-card p-5">
           <label className="block">
             <span className="text-sm font-medium">Dosya (.xlsx veya .csv)</span>
             <input
@@ -435,18 +652,49 @@ export function RunWizard<P, A = boolean>({
             disabled={phase.step !== 'select'}
             className="h-14 rounded-control bg-accent px-6 text-base font-medium text-accent-ink hover:brightness-110 disabled:opacity-60"
           >
-            {phase.step === 'reading'
-              ? 'Dosya okunuyor…'
-              : phase.step === 'uploading'
-                ? `Gönderiliyor… ${formatCount(phase.sent)} / ${formatCount(phase.total)} satır`
-                : 'Dosyayı oku ve önizle'}
+            {phase.step === 'reading' ? 'Dosya okunuyor…' : 'Dosyayı oku'}
           </button>
         </form>
+      ) : null}
+
+      {phase.step === 'mapping' && map ? (
+        <ColumnMapping
+          kind={kind}
+          state={map}
+          busy={phase.work !== null}
+          progress={
+            phase.work === null
+              ? null
+              : phase.work === 'parsing'
+                ? 'Dosya okunuyor…'
+                : `Gönderiliyor… ${formatCount(phase.work.sent)} / ${formatCount(phase.work.total)} satır`
+          }
+          onPick={pick}
+          onConsent={consent}
+          onHeaderRow={changeHeaderRow}
+          onContinue={uploadMapped}
+          onReset={reset}
+        />
       ) : null}
 
       {phase.step === 'preview' ? (
         <>
           <HeaderRowNote headerRowNumber={phase.headerRowNumber} />
+          {map ? (
+            <div className="flex flex-wrap items-center gap-3 rounded-control border border-line bg-surface-2 p-3">
+              <button
+                type="button"
+                disabled={locked}
+                onClick={() => remap(phase.runId)}
+                className="h-12 rounded-control border border-line-control bg-surface px-5 text-base font-medium hover:bg-surface-2 disabled:opacity-60"
+              >
+                Eşleştirmeyi değiştir
+              </button>
+              <span className="text-sm text-ink-2">
+                Bu önizleme iptal edilir; sütunları yeniden eşleştirip yeni bir önizleme oluşturursunuz.
+              </span>
+            </div>
+          ) : null}
           {renderPreview({
             preview: phase.preview,
             runId: phase.runId,
@@ -484,24 +732,31 @@ export const RECEIPT_PAGE = '/urunler/aktar?tur=mal-kabul'
  *
  * Seçenek değişince önizleme sunucuda yeniden hesaplanıyor; o sırada kutular ve
  * onay kapalı: ekrandaki sayılar eski seçeneklere ait, o arada verilen onay başka
- * bir değişikliği uygulatırdı. Bir fiyat seçeneği açıksa onay HER ZAMAN ikinci
- * pencereden geçiyor (K2), değişecek ürün 0 olsa bile; sunucu da açık seçenekte
- * bu önizlemenin kimliğini istiyor.
+ * bir değişikliği uygulatırdı. Onay HER ZAMAN son onay penceresinden geçiyor
+ * (KK3; fiyat seçeneğinde K2), değişecek ürün 0 olsa bile; sunucu da açık fiyat
+ * seçeneğinde bu önizlemenin kimliğini istiyor.
+ *
+ * YENİ DEPO ONAYI (B4, KK2) da bir önizleme seçeneği: kutu değişince önizleme
+ * yeniden hesaplanıyor, çünkü onaysız yeni depo satırları atlanıyor ve sayılar,
+ * hatta boş Ambar satırlarının deposu değişiyor. Onay ekranda gösterilen
+ * önizlemeden okunuyor (`newDepots.confirmed`) ve her başlatmaya o önizlemenin
+ * kimliğiyle gidiyor; yeniden önizleme isteği de onu taşıyor, yoksa fiyat kutusu
+ * değişince depo onayı sessizce düşerdi.
  */
 export function usePriceApproval<A>(
   preview: PricePreview,
   onBegin: (arg?: A) => Promise<boolean>,
-  onRepreview: (options: PriceUpdateOptions) => Promise<boolean>,
+  onRepreview: (options: PreviewOptions) => Promise<boolean>,
 ) {
   const [starting, setStarting] = useState(false)
   const [recomputing, setRecomputing] = useState(false)
-  const [requested, setRequested] = useState<PriceUpdateOptions>(preview.priceOptions)
+  const current: PreviewOptions = { ...preview.priceOptions, createNewDepots: preview.newDepots?.confirmed === true }
+  const [requested, setRequested] = useState<PreviewOptions>(current)
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [beginFailed, setBeginFailed] = useState(false)
   const pricesOn = preview.priceOptions.updatePurchasePrices || preview.priceOptions.updateSalePrices
 
-  async function changeOption(key: keyof PriceUpdateOptions, value: boolean) {
-    const next = { ...preview.priceOptions, [key]: value }
+  async function recompute(next: PreviewOptions) {
     setRequested(next)
     setRecomputing(true)
     setBeginFailed(false)
@@ -509,26 +764,37 @@ export function usePriceApproval<A>(
     setRecomputing(false)
   }
 
+  function changeOption(key: keyof PriceUpdateOptions, value: boolean) {
+    return recompute({ ...current, [key]: value })
+  }
+
+  function changeDepots(value: boolean) {
+    return recompute({ ...current, createNewDepots: value })
+  }
+
   async function refresh() {
     setRecomputing(true)
     setBeginFailed(false)
-    await onRepreview(preview.priceOptions)
+    await onRepreview(current)
     setRecomputing(false)
   }
 
   async function start(arg: A) {
     setStarting(true)
-    const begun = await onBegin(arg)
+    const depots = current.createNewDepots ? { createNewDepots: true, depotConfirmation: preview.previewToken } : {}
+    const begun = await onBegin({ ...arg, ...depots })
     setStarting(false)
     setConfirmOpen(false)
     // Onay reddedildiyse (seçenek değişti, önizleme eski): yeniden önizleme yolu.
     if (!begun) setBeginFailed(true)
   }
 
-  /** Onay düğmesi: fiyat açıksa pencere, değilse doğrudan başlat. */
-  function approve(arg: A) {
-    if (pricesOn) setConfirmOpen(true)
-    else void start(arg)
+  /**
+   * Onay düğmesi: her aktarımda son onay penceresi (KK3). Yeniden hesaplama
+   * sürerken açılmıyor: pencere ekrandaki önizlemenin sayılarını gösteriyor.
+   */
+  function approve() {
+    if (!starting && !recomputing) setConfirmOpen(true)
   }
 
   /** Pencereden onay: önizlemenin seçenekleri ve kimliği birlikte gidiyor. */
@@ -537,18 +803,42 @@ export function usePriceApproval<A>(
   }
 
   return {
-    options: recomputing ? requested : preview.priceOptions,
+    options: recomputing ? requested : current,
     busy: starting || recomputing,
+    pricesOn,
     starting,
     recomputing,
     beginFailed,
     confirmOpen,
     closeConfirm: () => setConfirmOpen(false),
     changeOption,
+    changeDepots,
     refresh,
     approve,
     confirmed,
   }
+}
+
+/**
+ * Mal Kabul'ün son onay maddeleri. Mükerrer stok kodu hata olduğu için bir satır
+ * bir ürün: "yeni" ve "mevcut" sayıları burada ürün sayısı. Mevcut ürün sayısı
+ * dosyada geçen her mevcut ürünü sayıyor, değişip değişmediğini değil: madde
+ * "güncellenecektir" demiyor; neyin değiştiğini stok ve fiyat maddeleri söylüyor.
+ */
+function receiptSummary(preview: ImportRunPreview): SummaryItem[] {
+  const { create, update, error } = preview.counts
+  const receiptRows = preview.receipt?.rows ?? 0
+  const noDepotRows = preview.receipt?.noDepotRows ?? 0
+  const items: SummaryItem[] = []
+  if (create > 0) items.push({ text: `${formatCount(create)} yeni ürün oluşturulacaktır.` })
+  if (update > 0) items.push({ text: `${formatCount(update)} mevcut ürünün satırı işlenecektir.` })
+  if (receiptRows > 0) items.push({ text: `${formatCount(receiptRows)} üründe Gelen Miktar mevcut stoğa eklenecektir.` })
+  items.push(...depotSummaryItems(preview), ...priceSummaryItems(preview, create))
+  if (noDepotRows > 0) {
+    items.push({ text: `${formatCount(noDepotRows)} satırda depo belirlenemediği için stok değişmeyecektir.`, tone: 'kritik' })
+  }
+  if (error > 0) items.push({ text: `${formatCount(error)} hatalı satır işlenmeyecektir.`, tone: 'kritik' })
+  return items
 }
 
 function PreviewPanel({ preview, runId, onBegin, onRepreview }: PreviewSlot<ImportRunPreview, ProductBegin>) {
@@ -588,6 +878,14 @@ function PreviewPanel({ preview, runId, onBegin, onRepreview }: PreviewSlot<Impo
         </div>
       ) : null}
 
+      <NewDepotsPanel
+        plan={preview.newDepots}
+        checked={price.options.createNewDepots}
+        disabled={price.busy}
+        recomputing={price.recomputing}
+        onChange={price.changeDepots}
+      />
+
       <PriceOptionsPanel
         preview={preview}
         options={price.options}
@@ -596,18 +894,13 @@ function PreviewPanel({ preview, runId, onBegin, onRepreview }: PreviewSlot<Impo
         onChange={price.changeOption}
       />
 
-      {/* Mal kabulü (PRD-26). Depo satırdan ya da işletmenin kuralından (ortak depo kuralı). */}
-      {receiptRows > 0 || noDepotRows > 0 ? (
+      {/* Mal kabulü (PRD-26): yalnız stoğun yazılacağı depolar. Sayılar kutularda,
+          kural ("EKLER") bilgi kutusunda, depo belirlenemeyen satırların nedeni
+          aşağıdaki tabloda; paragraf üçünü de tekrarlıyordu (S6). */}
+      {receiptRows > 0 && preview.receipt && preview.receipt.depots.length > 0 ? (
         <p className="text-sm">
-          Mal kabulü: <span className="font-semibold">{formatCount(receiptRows)}</span> üründe Gelen Miktar mevcut
-          stoğa eklenecek
-          {preview.receipt && preview.receipt.depots.length > 0
-            ? ` (depo: ${preview.receipt.depots.map((d) => (d.isNew ? `${d.name} — yeni depo açılacak` : d.name)).join(', ')})`
-            : ''}
-          .
-          {noDepotRows > 0
-            ? ` ${formatCount(noDepotRows)} satırda depo belirlenemediği için stok değişmeyecek (işletmede birden fazla depo var, Ambar boş).`
-            : ''}
+          Stok eklenecek depo:{' '}
+          {preview.receipt.depots.map((d) => (d.isNew ? `${d.name} (yeni depo açılacak)` : d.name)).join(', ')}.
         </p>
       ) : null}
       {preview.warnings.length > 0 ? (
@@ -649,14 +942,19 @@ function PreviewPanel({ preview, runId, onBegin, onRepreview }: PreviewSlot<Impo
       ) : null}
 
       {preview.repeatOf ? (
-        <div role="alert" className="space-y-2 rounded-control border border-warn bg-warn-soft p-3 text-sm text-warn-soft-ink">
+        <ConfirmRequired>
+          {/* Eski metin "yarıda kaldıysa yeniden uygulamak güvenlidir" diyordu. Bu
+              yalnız AYNI aktarım kaydı sürdürülürse doğru: hareket anahtarı kayda
+              bağlı (`receiptKey(runId, rowNumber)`). Aynı dosya yeni aktarım olarak
+              yüklenince önceki kayıtta işlenen satırlar tanınmıyor; onaysız yeni
+              depo yüzünden kısmen işlenen bir dosyayı yeniden yükleyen kullanıcı o
+              cümleye güvenip stoğu ikinci kez eklerdi. */}
           <p className="font-medium">
-            ⚠ Bu dosyanın Gelen Miktar içeriği daha önce uygulandı: {preview.repeatOf.fileName} (
-            {formatDateTime(new Date(preview.repeatOf.startedAt))}).
+            ⚠ Bu dosya daha önce işlendi. Yeniden aktarırsanız daha önce eklenen stoklar tekrar eklenebilir.
+            Yalnızca işlenmemiş satırları içeren yeni bir dosya yüklemeniz önerilir.
           </p>
           <p>
-            Yeniden uygulanırsa aynı miktarlar stoğa ikinci kez eklenir. Önceki aktarım yarıda kaldıysa yeniden
-            uygulamak güvenlidir: eklenmiş satırlar ikinci kez eklenmez.
+            Önceki aktarım: {preview.repeatOf.fileName} ({formatDateTime(new Date(preview.repeatOf.startedAt))}).
           </p>
           <label className="flex items-center gap-2 font-medium">
             <input
@@ -668,14 +966,14 @@ function PreviewPanel({ preview, runId, onBegin, onRepreview }: PreviewSlot<Impo
             />
             Bu yeni bir mal kabulüdür; miktarları yeniden eklemek istiyorum
           </label>
-        </div>
+        </ConfirmRequired>
       ) : null}
 
       <div className="flex flex-wrap items-center gap-3">
         <button
           type="button"
           disabled={price.busy || create + update === 0 || blockedByRepeat}
-          onClick={() => price.approve(beginArg)}
+          onClick={price.approve}
           className="h-14 rounded-control bg-accent px-6 text-base font-medium text-accent-ink hover:brightness-110 disabled:opacity-60"
         >
           {price.starting
@@ -705,9 +1003,10 @@ function PreviewPanel({ preview, runId, onBegin, onRepreview }: PreviewSlot<Impo
       </div>
 
       {price.confirmOpen ? (
-        <PriceConfirmDialog
-          preview={preview}
+        <ImportConfirmDialog
           rows={create + update}
+          items={receiptSummary(preview)}
+          pricesOn={price.pricesOn}
           confirming={price.starting}
           onCancel={price.closeConfirm}
           onConfirm={() => price.confirmed(beginArg)}
@@ -725,18 +1024,18 @@ function PreviewPanel({ preview, runId, onBegin, onRepreview }: PreviewSlot<Impo
  */
 export type PricePreview = Pick<
   ImportRunPreview,
-  'priceColumns' | 'priceChanges' | 'priceSamples' | 'priceOptions' | 'previewToken'
+  'priceColumns' | 'priceChanges' | 'priceSamples' | 'priceOptions' | 'previewToken' | 'newDepots'
 >
 
 const PRICE_KINDS = [
-  { key: 'updatePurchasePrices', column: 'purchase', label: 'Alış fiyatlarını güncelle', noun: 'alış', header: 'Alış Fiyatı' },
-  { key: 'updateSalePrices', column: 'sale', label: 'Satış fiyatlarını güncelle', noun: 'satış', header: 'Satış Fiyatı' },
+  { key: 'updatePurchasePrices', column: 'purchase', label: 'Alış fiyatlarını güncelle', noun: 'alış' },
+  { key: 'updateSalePrices', column: 'sale', label: 'Satış fiyatlarını güncelle', noun: 'satış' },
 ] as const
 
 /**
  * FİYAT SEÇİM KUTULARI (T224, PRC-16): iki bağımsız kutu, ikisi de varsayılan
- * kapalı (K1). Sütunu dosyada olmayan fiyat seçilemiyor ve sebebi yazıyor:
- * kapalı kutunun sebebi söylenmezse kullanıcı fiyatların güncelleneceğini sanırdı.
+ * kapalı (K1). Sütunu eşlenmemiş fiyatın kutusu hiç gösterilmiyor (T280):
+ * güncellenemeyecek bir seçenek kararı olmayan bir soru sorardı.
  * Açık seçenekte değişecek ürün sayısı ve örnek tablo; 0,00'a inenler ayrıca.
  */
 export function PriceOptionsPanel({
@@ -757,9 +1056,12 @@ export function PriceOptionsPanel({
   const anyOn = preview.priceOptions.updatePurchasePrices || preview.priceOptions.updateSalePrices
 
   return (
+    // `min-w-0` (T294): `fieldset`'in varsayılan `min-inline-size: min-content`'i
+    // örnek tablonun genişliğini bölüme taşıyor, tablonun `overflow-x-auto`'su
+    // etkisiz kalıyor ve 375 px'te sayfa 394 px'e genişliyordu.
     <fieldset
       aria-busy={recomputing}
-      className="space-y-3 rounded-card border border-line bg-surface p-4"
+      className="min-w-0 space-y-3 rounded-card border border-line bg-surface p-4"
     >
       <legend className="px-1 font-semibold">Mevcut ürünlerin fiyatları</legend>
       <p className="text-sm text-ink-2">
@@ -767,26 +1069,18 @@ export function PriceOptionsPanel({
         mevcut fiyatı değiştirmez; 0 fiyatı sıfıra indirir.
       </p>
       <div className="flex flex-col gap-2 sm:flex-row sm:gap-6">
-        {PRICE_KINDS.map((k) => {
-          const available = priceColumns[k.column]
-          return (
-            <label key={k.key} className="flex min-h-12 items-center gap-3 text-base">
-              <input
-                type="checkbox"
-                checked={options[k.key]}
-                disabled={disabled || !available}
-                onChange={(e) => onChange(k.key, e.target.checked)}
-                className="h-5 w-5 accent-accent"
-              />
-              <span>
-                {k.label}
-                {!available ? (
-                  <span className="block text-sm text-ink-3">Dosyada {k.header} sütunu yok.</span>
-                ) : null}
-              </span>
-            </label>
-          )
-        })}
+        {PRICE_KINDS.filter((k) => priceColumns[k.column]).map((k) => (
+          <label key={k.key} className="flex min-h-12 items-center gap-3 text-base">
+            <input
+              type="checkbox"
+              checked={options[k.key]}
+              disabled={disabled}
+              onChange={(e) => onChange(k.key, e.target.checked)}
+              className="h-5 w-5 accent-accent"
+            />
+            <span>{k.label}</span>
+          </label>
+        ))}
       </div>
       {recomputing ? (
         <p role="status" className="text-sm text-ink-2">
@@ -814,6 +1108,71 @@ export function PriceOptionsPanel({
           </ul>
           {priceSamples.length > 0 ? <PriceSampleTable preview={preview} /> : null}
         </div>
+      ) : null}
+    </fieldset>
+  )
+}
+
+/**
+ * YENİ DEPO ONAYI (B4, KK2): yalnız dosyada sistemde olmayan depo varsa.
+ * Kutu varsayılan kapalı; açılması önizlemeyi yeniden hesaplatıyor. Kural
+ * sunucuda: onaysız önizlemede o depoların satırları atlanıyor, onay da yalnız
+ * bu önizlemenin kimliğiyle depo açtırıyor. İki tür aynı bileşeni kullanıyor;
+ * iki kopya iki ekranın aynı onayı farklı sözlerle istemesinin yolu olurdu.
+ */
+export function NewDepotsPanel({
+  plan,
+  checked,
+  disabled,
+  recomputing,
+  onChange,
+}: {
+  plan: NewDepotsPlan | null
+  checked: boolean
+  disabled: boolean
+  recomputing: boolean
+  onChange: (value: boolean) => void
+}) {
+  if (!plan) return null
+  // Onaylı planda açılmayacak depo: o depoya stok yazan satır yok. Söylenmeseydi
+  // kullanıcı onayladığı deponun açılacağını sanırdı.
+  const notOpened = plan.confirmed ? plan.names.filter((name) => !plan.opens.includes(name)) : []
+  return (
+    <fieldset aria-busy={recomputing} className="space-y-3 rounded-card border border-warn bg-surface p-4">
+      <legend className="px-1 font-semibold">Yeni depolar bulundu</legend>
+      <p className="text-sm text-ink-2">
+        Yüklediğiniz dosyada sistemde kayıtlı olmayan aşağıdaki depolar bulunmuştur. Yeni depolar oluşturulsun mu?
+      </p>
+      <ul className="list-disc space-y-1 pl-6 text-sm">
+        {plan.names.map((name) => (
+          <li key={name}>{name}</li>
+        ))}
+      </ul>
+      <label className="flex min-h-12 items-center gap-3 text-base">
+        <input
+          type="checkbox"
+          checked={checked}
+          disabled={disabled}
+          onChange={(e) => onChange(e.target.checked)}
+          className="h-5 w-5 accent-accent"
+        />
+        <span>Yeni depoların oluşturulmasını onaylıyorum.</span>
+      </label>
+      <p className="text-sm text-ink-2">
+        Onay verilmezse bu depolara ait satırlar tamamen atlanır. Dosyadaki diğer satırlar işlenir.
+      </p>
+      {recomputing ? (
+        <p role="status" className="text-sm text-ink-2">
+          Önizleme yeniden hesaplanıyor…
+        </p>
+      ) : !plan.confirmed && plan.skippedRows > 0 ? (
+        <p className="text-sm font-medium text-kritik">
+          {formatCount(plan.skippedRows)} satır işlenmeyecek (hatalı satırlarda listelendi).
+        </p>
+      ) : notOpened.length > 0 ? (
+        <p className="text-sm text-ink-2">
+          Stok yazılmayacağı için oluşturulmayacak: {notOpened.join(', ')}.
+        </p>
       ) : null}
     </fieldset>
   )
@@ -868,9 +1227,66 @@ function PriceSampleTable({ preview }: { preview: PricePreview }) {
 }
 
 /**
- * İKİNCİ ONAY PENCERESİ (T224, PRC-16, K1: modal). Bir fiyat seçeneği açıksa
- * aktarım bu pencereden geçmeden başlamıyor (K2); sunucu da açık seçenekte
- * bu önizlemenin kimliğini istiyor, pencere atlanırsa aktarım başlamıyor.
+ * ENGELLEYİCİ UYARI (S6): yalnız onay verilmeden aktarımın BAŞLAMADIĞI durum
+ * (bugün tekrar dosya; onay düğmesi `blockedByRepeat` ile kapalı). Bilgi notları
+ * (`notices`, yuvarlama, depo notları) ve yeni depo onayı engellemiyor, bu
+ * görünümü almıyor: her uyarı engelleyici görünseydi asıl engel ayırt edilemezdi.
+ * `role="alert"` ve renkler eskisi; yeni olan başlık ve kalın kenar.
+ */
+export function ConfirmRequired({ children }: { children: ReactNode }) {
+  return (
+    <div role="alert" className="space-y-2 rounded-control border-2 border-warn bg-warn-soft p-3 text-sm text-warn-soft-ink">
+      <p className="text-xs font-semibold tracking-wide uppercase">Onay gerekiyor: onaylamadan aktarım başlamaz</p>
+      {children}
+    </div>
+  )
+}
+
+/** Son onay penceresinin bir maddesi. Yalnız gerçekleşecek işlem; sıfır madde yazılmıyor. */
+export interface SummaryItem {
+  text: string
+  tone?: 'kritik'
+}
+
+/**
+ * Fiyat maddeleri; iki tür aynı anlamla kullanıyor (T280). Mevcut ürünün fiyatı
+ * yalnız seçilen sütunda değişiyor, yeni ürün her zaman dosyadaki fiyatla
+ * açılıyor: pencere ikisini ayrı söylüyor, yoksa "fiyat güncellenmeyecek"
+ * okuyan kullanıcı yeni ürünlerin de fiyatsız açılacağını sanırdı.
+ */
+export function priceSummaryItems(preview: PricePreview, newProducts: number): SummaryItem[] {
+  const { priceColumns, priceChanges, priceOptions } = preview
+  const items: SummaryItem[] = []
+  const anyColumn = priceColumns.purchase || priceColumns.sale
+  const selected = PRICE_KINDS.filter((k) => priceColumns[k.column] && priceOptions[k.key])
+  for (const k of selected) {
+    const s = priceChanges[k.column]
+    if (s.changed > 0) items.push({ text: `${formatCount(s.changed)} mevcut ürünün ${k.noun} fiyatı güncellenecektir.` })
+    if (s.zeroed > 0) items.push({ text: `${formatCount(s.zeroed)} ürünün ${k.noun} fiyatı 0,00 olacaktır.`, tone: 'kritik' })
+  }
+  if (selected.length > 0 && priceChanges.products === 0) {
+    items.push({ text: 'Seçilen fiyat sütunlarındaki değerler kayıtlı fiyatlarla aynı; mevcut fiyat değişmeyecektir.' })
+  }
+  if (anyColumn && selected.length === 0) items.push({ text: 'Mevcut ürünlerin fiyatları değişmeyecektir.' })
+  if (anyColumn && newProducts > 0) items.push({ text: 'Yeni ürünler dosyadaki fiyatla oluşturulacaktır.' })
+  return items
+}
+
+/** Onaylanan yeni depolar (B4); onaysız depo özete girmiyor, satırları hatalılarda. */
+export function depotSummaryItems(preview: PricePreview): SummaryItem[] {
+  const plan = preview.newDepots
+  // Onayın konusu değil, açılacak olanlar: stok yazılmayan depo açılmıyor.
+  if (!plan?.confirmed || plan.opens.length === 0) return []
+  return [{ text: `${formatCount(plan.opens.length)} yeni depo oluşturulacaktır: ${plan.opens.join(', ')}.` }]
+}
+
+/**
+ * SON ONAY PENCERESİ (T280, KK3; fiyat için T224, PRC-16, K1: modal). İşlenecek
+ * satırı olan HER aktarım bu pencereden geçiyor: önizlemenin altındaki sayılar
+ * uzun dosyada ekranın dışında kalıyor, kullanıcı neyi başlattığını tek bakışta
+ * görmeden başlatıyordu. Maddeler ekrandaki (güncel) önizlemeden; önizleme
+ * yeniden hesaplanırken pencere açılamıyor. Bir fiyat seçeneği açıksa sunucu da
+ * bu önizlemenin kimliğini istiyor (K2): pencere atlanırsa aktarım başlamıyor.
  *
  * `<dialog>` değil, elle kurulmuş katman (`command-palette` ile aynı gerekçe:
  * Safari'de `Escape` ve `::backdrop` sürüm sürüm değişiyor). Klavye: açılınca
@@ -878,22 +1294,24 @@ function PriceSampleTable({ preview }: { preview: PricePreview }) {
  * içinde dönüyor, Escape kapatıyor; kapanınca odak tetikleyen düğmeye dönüyor.
  * Mobilde alttan açılan tam genişlik panel, düğmeler alt alta ve en az 48 px.
  */
-export function PriceConfirmDialog({
-  preview,
+export function ImportConfirmDialog({
   rows,
+  items,
+  pricesOn,
   confirming,
   onCancel,
   onConfirm,
 }: {
-  preview: PricePreview
+  /** İşlenecek satır (ürün değil): Envanterde bir ürünün her depo satırı ayrı. */
   rows: number
+  items: SummaryItem[]
+  pricesOn: boolean
   confirming: boolean
   onCancel: () => void
   onConfirm: () => void
 }) {
   const panelRef = useRef<HTMLDivElement>(null)
   const cancelRef = useRef<HTMLButtonElement>(null)
-  const { priceChanges, priceOptions } = preview
 
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null
@@ -939,34 +1357,26 @@ export function PriceConfirmDialog({
         ref={panelRef}
         role="dialog"
         aria-modal="true"
-        aria-labelledby="fiyat-onay-baslik"
-        aria-describedby="fiyat-onay-govde"
+        aria-labelledby="aktarim-onay-baslik"
+        aria-describedby="aktarim-onay-govde"
         onKeyDown={onKeyDown}
         className="max-h-[90vh] w-full overflow-y-auto rounded-t-card border border-line bg-surface p-5 shadow-card sm:max-w-lg sm:rounded-card"
       >
-        <h2 id="fiyat-onay-baslik" className="mb-3 text-lg font-semibold">
-          Fiyat güncellemesini onaylayın
+        <h2 id="aktarim-onay-baslik" className="mb-3 text-lg font-semibold">
+          Aktarımı onayla
         </h2>
-        <div id="fiyat-onay-govde" className="space-y-2 text-sm">
-          <p>{formatCount(rows)} satır aktarılacak.</p>
-          <ul className="list-inside list-disc space-y-1">
-            {PRICE_KINDS.filter((k) => priceOptions[k.key]).map((k) => {
-              const s = priceChanges[k.column]
-              return (
-                <li key={k.key}>
-                  {formatCount(s.changed)} mevcut ürünün {k.noun} fiyatı değişecek
-                  {s.zeroed > 0 ? (
-                    <span className="font-semibold text-kritik">; {formatCount(s.zeroed)} tanesi 0,00 olacak</span>
-                  ) : null}
-                  .
+        <div id="aktarim-onay-govde" className="space-y-2 text-sm">
+          <p className="font-medium">{formatCount(rows)} satır işlenecektir.</p>
+          {items.length > 0 ? (
+            <ul className="list-inside list-disc space-y-1">
+              {items.map((item) => (
+                <li key={item.text} className={item.tone === 'kritik' ? 'font-semibold text-kritik' : undefined}>
+                  {item.text}
                 </li>
-              )
-            })}
-          </ul>
-          {priceChanges.products === 0 ? (
-            <p>Seçilen sütunlardaki değerler kayıtlı fiyatlarla aynı; değişecek fiyat yok.</p>
+              ))}
+            </ul>
           ) : null}
-          <p className="text-ink-2">Eski fiyatlar fiyat geçmişinde kalır. Toplu geri alma yok.</p>
+          {pricesOn ? <p className="text-ink-2">Eski fiyatlar fiyat geçmişinde kalır. Toplu geri alma yok.</p> : null}
         </div>
         <div className="mt-5 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
           <button
@@ -984,7 +1394,7 @@ export function PriceConfirmDialog({
             disabled={confirming}
             className="h-12 w-full rounded-control bg-accent px-5 text-base font-medium text-accent-ink hover:brightness-110 disabled:opacity-60 sm:w-auto"
           >
-            {confirming ? 'Başlatılıyor…' : 'Fiyatları güncelle ve aktar'}
+            {confirming ? 'Başlatılıyor…' : 'Onayla ve aktar'}
           </button>
         </div>
       </div>
@@ -1064,15 +1474,7 @@ function ProgressPanel({
   )
 }
 
-function ResultPanel({
-  progress,
-  report,
-  runId,
-}: {
-  progress: ImportRunProgress
-  report: ImportRunReportRow[]
-  runId: string
-}) {
+function ResultPanel({ progress, report, runId }: ResultSlot) {
   const { rows, openings } = progress
   const cancelled = progress.status === 'CANCELLED'
   const notProcessed = rows.pending > 0 ? `; ${formatCount(rows.pending)} satır işlenmedi` : ''
@@ -1144,7 +1546,11 @@ function ResultPanel({
             </p>
           ) : null}
         </div>
+      ) : progress.status === 'DONE' && rows.failed + rows.conflict + rows.uncertain + rows.invalid === 0 ? (
+        <NothingToCheck />
       ) : null}
+
+      <SavedChanges runId={runId} load={importChangesAction} />
 
       <a
         href={RECEIPT_PAGE}
@@ -1154,6 +1560,15 @@ function ResultPanel({
       </a>
     </section>
   )
+}
+
+/**
+ * Rapor boş ve aktarım bitti: "Kontrol edilecek satırlar" kutusunun yokluğu
+ * tek başına bir şey söylemiyordu (S6). `role` YOK: sonuçtaki tek `status`
+ * başlık cümlesi, ikincisi ekran okuyucuya iki kez duyuru yaptırırdı.
+ */
+export function NothingToCheck() {
+  return <p className="text-sm text-ink-2">Kontrol gerektiren satır yok.</p>
 }
 
 /**

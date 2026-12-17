@@ -8,12 +8,22 @@ import {
   reasonLabel,
   selectableReasons,
 } from '@stok/shared'
-import { createMovement, getProductDepotStock, listDepots, lookupMovementCode, lookupProduct } from '@stok/core'
+import {
+  actorCan,
+  createMovement,
+  getProductDepotStock,
+  listDepots,
+  lookupMovementCode,
+  lookupProduct,
+} from '@stok/core'
 import { appDb } from '@stok/db'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { Alert, SubmitButton } from '@/components/field'
+import { LeaveWarningWhileSubmitting } from '@/components/leave-warning'
 import { formatMoney } from '@/lib/format'
+import { HarfHarf } from '@/components/harf-harf'
+import { initials } from '@/components/product-cell'
 import { SaveFeedback } from '@/components/save-feedback'
 import { phoneScannerEnabled } from '@/server/config'
 import {
@@ -220,13 +230,79 @@ export default async function MovementEntryPage({
   }
 
   return (
-    <>
-      <div className="mb-4 flex flex-wrap items-baseline gap-3">
-        <h1 className="text-xl font-semibold">Stok hareketi</h1>
-        <Link href="/hareketler" className="text-sm text-ink-2 underline">
-          Geçmiş hareketler
-        </Link>
-      </div>
+    <div className="mx-auto max-w-3xl space-y-4">
+      {/*
+        ── v2 KOYU BANT (design/v2/TASARIM.md) ─────────────────────────
+        Barkod alanı BANDIN İÇİNDE: bu ekranın tek işi okutmak ve sayfanın
+        ilk okunan, en karşıt yeri de bant. Alan bantın altında düz bir
+        kutu olsaydı göz önce koyu banda, sonra aşağıdaki küçük alana
+        gidip gelirdi.
+
+        Odak halkası bant içinde karamel (`.bant` → globals.css): genel
+        odak rengi koyu kahve ve koyu zeminde görünmüyor; barkod okuyucuyla
+        çalışan kişi hangi alana yazdığını göremezdi.
+      */}
+      <section className="bant kademe relative overflow-hidden rounded-card bg-band p-5 text-band-ink shadow-[0_18px_40px_-16px_rgb(43_29_20/0.55)] sm:p-6" style={{ '--i': 0 } as React.CSSProperties}>
+        <span
+          aria-hidden
+          className="pointer-events-none absolute -top-16 -right-10 size-56 rounded-full bg-[radial-gradient(circle,rgb(226_176_122/0.28),transparent_70%)]"
+        />
+        <div className="relative flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className="text-[13px] text-band-ink-2">Giriş / Çıkış</p>
+            <h1 className="mt-1 font-display text-2xl font-semibold tracking-tight sm:text-3xl">
+              <HarfHarf text="Stok hareketi" />
+            </h1>
+          </div>
+          <Link
+            href="/hareketler"
+            className="inline-flex h-10 items-center gap-1.5 rounded-full bg-white/10 px-4 text-sm font-semibold text-band-ink transition-colors hover:bg-white/15"
+          >
+            Geçmiş hareketler <span aria-hidden>→</span>
+          </Link>
+        </div>
+
+        {/* 1. ADIM — BARKOD. Salt okunur, GET. */}
+        <form method="get" action="/hareket" className="relative mt-5">
+          <label className="block">
+            <span className="text-sm font-medium text-band-ink-2">Barkod veya stok kodu</span>
+            <span className="relative mt-1.5 block">
+              <svg
+                aria-hidden
+                width="22"
+                height="22"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-ink-3"
+              >
+                <path d="M3 5v14M7 5v14M11 5v14M14 5v14M18 5v14M21 5v14" />
+              </svg>
+              <input
+                // `key` HER DURUM DEĞİŞİMİNDE farklı: React alanı yeniden
+                // kuruyor ve `autoFocus` tekrar çalışıyor.
+                //
+                // Gerekli çünkü sunucu eylemi yönlendirmesi App Router'da
+                // YUMUŞAK gezinme — sayfa yeniden yüklenmiyor, `autoFocus`
+                // yalnızca ilk montajda ateşleniyor. Bu olmadan kayıttan sonra
+                // odak hiçbir yerde kalıyor ve kullanıcı her okutmadan önce
+                // alana tıklamak zorunda. Depoda eldivenli elle bu, akışı
+                // bitiren bir sürtünme. (Tarayıcı testinde yakalandı.)
+                key={params.yeni ?? params.barkod ?? params.urunId ?? params.hata ?? 'bos'}
+                name="barkod"
+                type="text"
+                required
+                autoFocus={!found}
+                defaultValue=""
+                placeholder="Okutun veya elle yazın"
+                className="tabular h-16 w-full rounded-control border-2 border-band-accent/70 bg-surface pr-4 pl-13 text-xl text-ink shadow-[inset_0_2px_6px_rgb(43_29_20/0.12)] placeholder:text-ink-3"
+              />
+            </span>
+          </label>
+        </form>
+      </section>
 
       {/* ONAY ŞERİDİ — "35 → 55". Sadece yeni sayıyı göstermek yetmez:
           kullanıcı doğru miktarın işlendiğini ancak farktan anlar. */}
@@ -257,16 +333,28 @@ export default async function MovementEntryPage({
       ) : null}
 
       {params.yeni !== undefined && params.urun ? (
+        // v2: cam kart, solda büyüyerek yerine oturan onay dairesi
+        // (`.onay-isaret`), sağda büyük "önce → sonra". `key` yeni değer:
+        // arka arkaya iki kayıtta şerit yeniden takılıp animasyon tekrar
+        // oynuyor; aynı kalsaydı ikinci kayıt görsel olarak fark edilmezdi.
         <p
+          key={`${params.urun}-${params.yeni}`}
           role="status"
-          className="mb-4 flex flex-wrap items-center gap-3 rounded-control border border-ok bg-ok-soft p-4 text-ok-soft-ink"
+          className="cam-yogun onay-giris flex flex-wrap items-center gap-4 border-ok/40 p-4 text-ink sm:p-5"
         >
-          <span aria-hidden className="flex flex-wrap items-center gap-3">
-            <span className="text-2xl">✓</span>
-            <span className="font-semibold">{params.urun}</span>
-            <span className="tabular text-lg">
-              {params.onceki} → <span className="font-bold">{params.yeni}</span>
-              {params.birim ? ` ${params.birim}` : ''}
+          <span aria-hidden className="flex w-full flex-wrap items-center gap-4">
+            <span className="onay-isaret grid size-11 shrink-0 place-items-center rounded-full bg-ok text-xl text-surface">
+              ✓
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[13px] font-medium text-ok">Kaydedildi</span>
+              <span className="block truncate font-display text-lg font-semibold">{params.urun}</span>
+            </span>
+            <span className="tabular flex items-baseline gap-2 font-display">
+              <span className="text-lg text-ink-3">{params.onceki}</span>
+              <span className="text-ink-3">→</span>
+              <span className="text-[30px] leading-none font-semibold text-ok">{params.yeni}</span>
+              {params.birim ? <span className="text-sm text-ink-3">{params.birim}</span> : null}
             </span>
           </span>
           <span className="sr-only">
@@ -276,47 +364,17 @@ export default async function MovementEntryPage({
         </p>
       ) : null}
 
-      {message ? <div className="mb-4"><Alert>{message}</Alert></div> : null}
-
-      {/* 1. ADIM — BARKOD. Salt okunur, GET. */}
-      <form method="get" action="/hareket" className="mb-6 max-w-xl">
-        <label className="block">
-          <span className="text-sm font-medium">Barkod veya stok kodu</span>
-          <input
-            // `key` HER DURUM DEĞİŞİMİNDE farklı: React alanı yeniden
-            // kuruyor ve `autoFocus` tekrar çalışıyor.
-            //
-            // Gerekli çünkü sunucu eylemi yönlendirmesi App Router'da
-            // YUMUŞAK gezinme — sayfa yeniden yüklenmiyor, `autoFocus`
-            // yalnızca ilk montajda ateşleniyor. Bu olmadan kayıttan sonra
-            // odak hiçbir yerde kalıyor ve kullanıcı her okutmadan önce
-            // alana tıklamak zorunda. Depoda eldivenli elle bu, akışı
-            // bitiren bir sürtünme. (Tarayıcı testinde yakalandı.)
-            key={params.yeni ?? params.barkod ?? params.urunId ?? params.hata ?? 'bos'}
-            name="barkod"
-            type="text"
-            required
-            autoFocus={!found}
-            defaultValue=""
-            placeholder="Okutun veya elle yazın"
-            className="mt-1 h-16 w-full rounded-control border-2 border-line-control bg-surface px-4 text-xl"
-          />
-        </label>
-      </form>
+      {message ? <Alert>{message}</Alert> : null}
 
       {/* WS-SCAN: telefonla okutulan barkod bu sayfayı yukarıdaki formun
           gönderdiği adresle (`?barkod=`) açıyor; gerisi aynı akış. */}
       {phoneScannerEnabled() ? <PhoneScanPanel /> : null}
 
       {/* 2. ADIM — ÜRÜN GÖRÜNÜR, MİKTAR VE YÖN SEÇİLİR. */}
-      {productIdParam && !found ? (
-        <div className="mb-4 max-w-xl">
-          <Alert>Ürün bulunamadı.</Alert>
-        </div>
-      ) : null}
+      {productIdParam && !found ? <Alert>Ürün bulunamadı.</Alert> : null}
 
       {ambiguous ? (
-        <div role="alert" className="mb-4 max-w-xl rounded-card border border-warn bg-warn-soft p-4 text-warn-soft-ink">
+        <div role="alert" className="kademe rounded-card border border-warn bg-warn-soft p-4 text-warn-soft-ink" style={{ '--i': 1 } as React.CSSProperties}>
           <p className="font-medium">
             ⚠ <span className="tabular">{barcode}</span> iki farklı ürünü gösteriyor. Hangisi?
           </p>
@@ -338,14 +396,14 @@ export default async function MovementEntryPage({
       ) : null}
 
       {barcode && !productIdParam && !found && !ambiguous ? (
-        <div className="max-w-xl rounded-card border border-kritik bg-kritik-bg p-4">
+        <div className="kademe rounded-card border border-crit bg-crit-soft p-4" style={{ '--i': 1 } as React.CSSProperties}>
           <p className="flex gap-2 text-kritik">
             <span aria-hidden>⚠</span>
             <span>
               <span className="tabular font-medium">{barcode}</span> barkodu ya da stok kodu tanımlı değil.
             </span>
           </p>
-          {actor.role === 'ADMIN' ? (
+          {actorCan(actor, 'product:create') ? (
             <Link href="/urunler/yeni" className="mt-2 inline-block text-sm underline">
               Bu barkodla yeni ürün ekleyin
             </Link>
@@ -356,20 +414,36 @@ export default async function MovementEntryPage({
       ) : null}
 
       {found ? (
-        <form action={save} className="max-w-xl space-y-5 rounded-card border border-line bg-surface shadow-card p-5">
+        // Form bir cam kart; içindeki bölümler sırayla iniyor (H8). Sıra
+        // okuma sırası: ürün → miktar → işlem → depo → fiyat → not.
+        <form action={save} className="cam-yogun kademe space-y-6 p-5 sm:p-6" style={{ '--i': 1 } as React.CSSProperties}>
           {found.barcode === null ? (
             <input type="hidden" name="urunId" value={found.productId} />
           ) : (
             <input type="hidden" name="barkod" value={found.barcode} />
           )}
           <input type="hidden" name="anahtar" value={idempotencyKey} />
+          {/* Yenilenen sayfa yeni anahtar getirir: kayıt sürerken ayrılma uyarısı (T263). */}
+          <LeaveWarningWhileSubmitting />
 
-          <div>
-            <p className="text-2xl font-semibold">{found.productName}</p>
-            <p className="tabular text-sm text-ink-3">{found.sku}</p>
-            <p className="mt-2 text-lg">
+          <div className="kademe" style={{ '--i': 2 } as React.CSSProperties}>
+            <div className="flex items-start gap-4">
+              {/* Baş harf jetonu: stok listesindeki satırla aynı yüz; kullanıcı
+                  ürünü iki ekranda aynı işaretle tanıyor. */}
+              <span
+                aria-hidden
+                className="grid size-13 shrink-0 place-items-center rounded-chip bg-accent-soft font-display text-lg font-semibold text-accent-soft-ink"
+              >
+                {initials(found.productName)}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="font-display text-2xl font-semibold tracking-tight">{found.productName}</p>
+                <p className="tabular font-mono text-sm text-ink-3">{found.sku}</p>
+              </div>
+            </div>
+            <p className="mt-4 inline-flex flex-wrap items-baseline gap-x-2 rounded-full bg-surface-2 px-4 py-2 text-ink-2">
               Mevcut stok:{' '}
-              <span className="tabular font-semibold">
+              <span className="tabular font-display text-xl font-semibold text-ink">
                 {formatQty(found.qty, found.unit as Unit)}
               </span>
             </p>
@@ -392,7 +466,7 @@ export default async function MovementEntryPage({
 
           {found.archivedAt ? null : (
             <>
-              <label className="block">
+              <label className="kademe block" style={{ '--i': 3 } as React.CSSProperties}>
                 <span className="text-sm font-medium">Miktar</span>
                 <input
                   name="miktar"
@@ -401,7 +475,7 @@ export default async function MovementEntryPage({
                   required
                   autoFocus
                   defaultValue={params.miktar ?? '1'}
-                  className="mt-1 h-16 w-full rounded-control border-2 border-line-control bg-surface px-4 text-xl"
+                  className="tabular mt-1 h-16 w-full rounded-control border-2 border-line-control bg-surface px-4 font-display text-2xl"
                 />
               </label>
 
@@ -409,9 +483,9 @@ export default async function MovementEntryPage({
                   İşaret kullanıcıdan değil sebepten geliyor (reasons.ts) —
                   "-5 girmek isterken 5 girdi" hatası yapısal olarak
                   imkansız. */}
-              <fieldset>
+              <fieldset className="kademe" style={{ '--i': 4 } as React.CSSProperties}>
                 <legend className="text-sm font-medium">İşlem</legend>
-                <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                <div className="mt-2 grid gap-3 sm:grid-cols-2">
                   <ReasonGroup
                     title="Giriş"
                     tone="giris"
@@ -433,18 +507,18 @@ export default async function MovementEntryPage({
                   sebebi seçiliyken seçilebiliyor (A1, `UnassignedOption`);
                   sunucu girişi yine reddediyor (UNASSIGNED_OUT_ONLY). */}
               {depotList.length > 0 ? (
-                <fieldset>
+                <fieldset className="kademe" style={{ '--i': 5 } as React.CSSProperties}>
                   <legend className="text-sm font-medium">Depo</legend>
-                  <div className="mt-2 space-y-1 rounded-card border border-line p-3">
+                  <div className="mt-2 space-y-1 rounded-card border border-line bg-surface/60 p-2">
                     {depotList.map((d) => (
-                      <label key={d.id} className="flex min-h-[2.75rem] items-center gap-2">
+                      <label key={d.id} className={SECIM_SATIRI}>
                         <input
                           type="radio"
                           name="depo"
                           value={d.id}
                           required
                           defaultChecked={selectedDepot === d.id}
-                          className="size-5 shrink-0"
+                          className="size-5 shrink-0 accent-accent"
                         />
                         <span>{d.name}</span>
                         <span className="tabular ml-auto text-sm text-ink-2">
@@ -495,7 +569,7 @@ export default async function MovementEntryPage({
                 Alanları sebebe göre açıp kapatmak ölçülmüş bir ihtiyaç
                 değil; ölçülmeden yapılırsa T108'in uyardığı gereksiz iş.
               */}
-              <fieldset className="rounded-control border border-line p-3">
+              <fieldset className="kademe rounded-card border border-line bg-surface/60 p-4" style={{ '--i': 6 } as React.CSSProperties}>
                 <legend className="px-1 text-sm font-medium">Fiyat</legend>
 
                 <p className="text-sm text-ink-2">
@@ -615,7 +689,7 @@ export default async function MovementEntryPage({
                 </div>
               </fieldset>
 
-              <label className="block">
+              <label className="kademe block" style={{ '--i': 7 } as React.CSSProperties}>
                 <span className="text-sm font-medium">Not (isteğe bağlı)</span>
                 <input
                   name="not"
@@ -626,14 +700,25 @@ export default async function MovementEntryPage({
                 />
               </label>
 
-              <SubmitButton>Kaydet</SubmitButton>
+              <div className="kademe" style={{ '--i': 8 } as React.CSSProperties}>
+                <SubmitButton>Kaydet</SubmitButton>
+              </div>
             </>
           )}
         </form>
       ) : null}
-    </>
+    </div>
   )
 }
+
+/**
+ * Seçilebilir satır (sebep, depo). Seçilince satırın TAMAMI renkleniyor
+ * (`has-[:checked]`, JS yok): yalnız 20 px'lik daire dolsaydı kötü ışıkta
+ * hangi satırın seçili olduğu uzaktan okunmazdı. Radyo yine görünür ve
+ * yerinde; ekran okuyucu ve testler onu buluyor.
+ */
+const SECIM_SATIRI =
+  'flex min-h-11 cursor-pointer items-center gap-3 rounded-control px-3 transition-colors hover:bg-surface-2 has-[:checked]:bg-accent-soft has-[:checked]:font-semibold has-[:checked]:text-accent-soft-ink'
 
 function ReasonGroup({
   title,
@@ -647,16 +732,30 @@ function ReasonGroup({
   /** Hatadan sonra geri gelen seçim; yoksa hiçbir sebep seçili değil (T243). */
   selected?: string
 }) {
-  const color = tone === 'giris' ? 'text-giris' : 'text-cikis'
+  // Yön rengi seçilen satırı da boyuyor: "Satış"ı seçen kişi satırın
+  // tuğla rengine döndüğünü görüyor; yanlışlıkla giriş seçtiyse adaçayı
+  // yeşili uzaktan fark ediliyor (T243'ün korktuğu hata). Renk tek başına
+  // değil: ok + başlık + sebep adı aynı şeyi söylüyor.
+  const giris = tone === 'giris'
+  const baslik = giris ? 'text-ok' : 'text-crit'
+  const isaret = giris ? 'bg-ok-soft text-ok-soft-ink' : 'bg-crit-soft text-crit-soft-ink'
+  const secili = giris
+    ? 'has-[:checked]:bg-ok-soft has-[:checked]:text-ok-soft-ink'
+    : 'has-[:checked]:bg-crit-soft has-[:checked]:text-crit-soft-ink'
   return (
-    <div className="rounded-card border border-line p-3">
-      <p className={`text-sm font-medium ${color}`}>
-        <span aria-hidden>{tone === 'giris' ? '↑ ' : '↓ '}</span>
+    <div className="rounded-card border border-line bg-surface/60 p-2">
+      <p className={`flex items-center gap-2 px-2 pt-1 text-sm font-semibold ${baslik}`}>
+        <span aria-hidden className={`grid size-6 place-items-center rounded-full text-[13px] ${isaret}`}>
+          {giris ? '↑' : '↓'}
+        </span>
         {title}
       </p>
-      <div className="mt-2 space-y-1">
+      <div className="mt-1.5 space-y-0.5">
         {reasons.map((reason) => (
-          <label key={reason} className="flex min-h-[2.75rem] items-center gap-2">
+          <label
+            key={reason}
+            className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-control px-3 transition-colors hover:bg-surface-2 has-[:checked]:font-semibold ${secili}`}
+          >
             <input
               type="radio"
               name="sebep"
@@ -671,7 +770,7 @@ function ReasonGroup({
               // başarılı kayıttan sonra hatırlanmıyor (K1).
               defaultChecked={selected === reason}
               required
-              className="size-5"
+              className={`size-5 shrink-0 ${giris ? 'accent-ok' : 'accent-crit'}`}
             />
             <span>{reasonLabel(reason)}</span>
           </label>

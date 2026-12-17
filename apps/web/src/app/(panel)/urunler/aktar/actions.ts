@@ -1,13 +1,16 @@
 'use server'
 
 import {
+  type ImportRunChangesPage,
   type ImportRunPreview,
   type ImportRunProgress,
   type ImportRunReportRow,
   appendImportRows,
   beginImportRun,
   cancelImportRun,
+  discardImportPreview,
   finalizeImportPreview,
+  importRunChanges,
   importRunReport,
   processImportChunk,
   startImportRun,
@@ -77,7 +80,23 @@ export async function cancelImportAction(runId: string): Promise<ActionResult<Im
   return guarded('import cancel', (actor, db) => cancelImportRun(actor, runId, { db }))
 }
 
+/**
+ * "Eşleştirmeyi değiştir" (T229): yalnız önizlemedeki kaydı bırakır. İptal eylemi
+ * kullanılsaydı başka sekmede başlamış bir aktarım yarıda kesilirdi.
+ */
+export async function discardImportPreviewAction(runId: string): Promise<ActionResult<ImportRunProgress>> {
+  return guarded('import discard', (actor, db) => discardImportPreview(actor, runId, { db }))
+}
+
 /** Sonuç ekranındaki ilk sorunlu satırlar; tamamı rapor dosyasında. */
 export async function importReportAction(runId: string): Promise<ActionResult<ImportRunReportRow[]>> {
   return guarded('import report', (actor, db) => importRunReport(actor, runId, { db, limit: 50 }))
+}
+
+/**
+ * Sonuçtaki "Kaydedilen değişiklikler": aktarımın defter ve geçmiş kayıtlarına
+ * gerçekten yazdığı değişiklikler, 100 ürünlük sayfalar (T304). Fiyat süzgeci core'da.
+ */
+export async function importChangesAction(runId: string, offset: number): Promise<ActionResult<ImportRunChangesPage>> {
+  return guarded('import changes', (actor, db) => importRunChanges(actor, runId, offset, { db }))
 }

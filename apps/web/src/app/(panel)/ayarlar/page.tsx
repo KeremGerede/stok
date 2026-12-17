@@ -1,5 +1,5 @@
-import { roleLabel } from '@stok/shared'
-import { actorCan, changeOwnPassword, currentProfile } from '@stok/core'
+import { roleLabelFor } from '@stok/shared'
+import { actorCan, changeOwnPassword, currentProfile, getResetContext } from '@stok/core'
 import { appDb } from '@stok/db'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
@@ -60,10 +60,11 @@ export default async function SettingsPage({
 
   const params = await searchParams
   const message = messageFrom(params)
-  const [profile, theme, soundEnabled] = await Promise.all([
+  const [profile, theme, soundEnabled, resetContext] = await Promise.all([
     currentProfile(actor, { db: appDb() }),
     readTheme(),
     readSoundEnabled(),
+    actorCan(actor, 'data:reset') ? getResetContext(actor, { db: appDb() }) : null,
   ])
 
   async function saveTheme(form: FormData) {
@@ -132,7 +133,7 @@ export default async function SettingsPage({
         <dl className="mt-4 grid gap-3 sm:grid-cols-3">
           <Field label="Ad" value={profile?.name ?? '—'} />
           <Field label="E-posta" value={profile?.email ?? '—'} mono />
-          <Field label="Rol" value={roleLabel(actor.role)} />
+          <Field label="Rol" value={roleLabelFor(actor.role, actor.authorizedStaff === true)} />
         </dl>
       </section>
 
@@ -266,7 +267,7 @@ export default async function SettingsPage({
         </form>
       </section>
 
-      {actorCan(actor, 'data:reset') ? <ResetDataSection /> : null}
+      {resetContext ? <ResetDataSection context={resetContext} /> : null}
     </div>
   )
 }

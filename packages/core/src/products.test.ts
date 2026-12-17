@@ -113,6 +113,28 @@ describe('createProduct', () => {
     expect(page.total).toBe(0)
   })
 
+  it('aynı barkodla EŞZAMANLI oluşturmada yalnız biri kazanıyor, kaybedenin ürünü de yazılmıyor', async () => {
+    // Barkod Oku iki telefonda aynı anda "kayıtlı değil" deyip iki kişi
+    // "Yeni ürün oluştur"a basabilir. Önce bakıp sonra yazan bir uygulama
+    // kontrolü bu yarışı kaçırırdı; kararı kısmi tekil index veriyor
+    // (`barcodes_tenant_barcode_uq`), ayrı bağlantılardan gelen istekler.
+    const barcode = `es-${randomUUID()}`
+    const inputs = Array.from({ length: 5 }, () => draft({ barcodes: [{ barcode }] }))
+
+    const results = await Promise.allSettled(inputs.map((input) => createProduct(boss, input, opts)))
+
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1)
+    for (const r of results.filter((r): r is PromiseRejectedResult => r.status === 'rejected')) {
+      expect(r.reason).toMatchObject({ code: 'BARCODE_EXISTS' })
+    }
+    const [row] = await admin.client<{ barcodes: number; products: number }[]>`
+      SELECT (SELECT count(*)::int FROM product_barcodes
+               WHERE tenant_id = ${tenant.tenantId} AND barcode = ${barcode}) AS barcodes,
+             (SELECT count(*)::int FROM products
+               WHERE tenant_id = ${tenant.tenantId} AND sku = ANY(${inputs.map((i) => i.sku)})) AS products`
+    expect(row).toEqual({ barcodes: 1, products: 1 })
+  })
+
   it('koli barkodunun çarpanı 1 olamaz (D7)', async () => {
     await expect(
       createProduct(

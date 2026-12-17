@@ -7,18 +7,26 @@ import { useEffect, useState } from 'react'
 import { CountTile } from '@/components/count-tile'
 import { formatCount, formatDateTime } from '@/lib/format'
 import {
+  ConfirmRequired,
+  depotSummaryItems,
   type ImportActions,
+  ImportConfirmDialog,
   IssueTable,
+  NewDepotsPanel,
   NoteTable,
-  PriceConfirmDialog,
+  NothingToCheck,
   PriceOptionsPanel,
   PriceResult,
   type PreviewSlot,
+  priceSummaryItems,
   ReportTable,
   type ResultSlot,
   RunWizard,
+  type SummaryItem,
   usePriceApproval,
 } from '../../urunler/aktar/wizard'
+import { SavedChanges } from '../../urunler/aktar/saved-changes'
+import { inventoryChangesAction } from './actions'
 
 /**
  * ============================================================================
@@ -51,6 +59,9 @@ const PAGE = '/urunler/aktar?tur=envanter'
 export interface InventoryBegin extends PriceUpdateOptions {
   confirmNewCount?: boolean
   priceConfirmation?: string
+  /** Yeni depo onayı ve onaylı önizlemenin kimliği (B4); `usePriceApproval` ekliyor. */
+  createNewDepots?: boolean
+  depotConfirmation?: string
 }
 const reportHref = (runId: string) => `/api/rapor/aktarim?kayit=${encodeURIComponent(runId)}&tur=envanter`
 
@@ -76,6 +87,31 @@ export function InventoryWizard({
       renderResult={(slot) => <InventoryResultPanel {...slot} />}
     />
   )
+}
+
+/**
+ * Envanterin son onay maddeleri. Ürün ve satır ayrı sayılıyor: bir ürünün her
+ * depo satırı ayrı satır; "yeni ürün" ve "güncellenecek ürün" ürün sayısı,
+ * stok maddeleri satır sayısı.
+ */
+function inventorySummary(preview: InventoryRunPreview): SummaryItem[] {
+  const { counts } = preview
+  const items: SummaryItem[] = []
+  if (counts.newProducts > 0) items.push({ text: `${formatCount(counts.newProducts)} yeni ürün oluşturulacaktır.` })
+  if (counts.productUpdates > 0) {
+    items.push({ text: `${formatCount(counts.productUpdates)} mevcut ürünün bilgisi ya da fiyatı güncellenecektir.` })
+  }
+  if (counts.increase > 0) items.push({ text: `${formatCount(counts.increase)} satırda depo stoğu artacaktır.` })
+  if (counts.decrease > 0) items.push({ text: `${formatCount(counts.decrease)} satırda depo stoğu azalacaktır.` })
+  items.push(...depotSummaryItems(preview), ...priceSummaryItems(preview, counts.newProducts))
+  if (counts.unassigned > 0) {
+    items.push({ text: `${formatCount(counts.unassigned)} satır depoya atama beklediği için yazılmayacaktır.`, tone: 'kritik' })
+  }
+  if (counts.noDepot > 0) {
+    items.push({ text: `${formatCount(counts.noDepot)} satırda depo belirlenemediği için stok değişmeyecektir.`, tone: 'kritik' })
+  }
+  if (counts.error > 0) items.push({ text: `${formatCount(counts.error)} hatalı satır işlenmeyecektir.`, tone: 'kritik' })
+  return items
 }
 
 function InventoryPreviewPanel({
@@ -116,7 +152,7 @@ function InventoryPreviewPanel({
         <p className="text-ink-2">
           Her satırda deponun bugünkü miktarı dosyadaki miktara getirilir; aradaki fark kadar sayım düzeltmesi
           yazılır. Dosyadaki ürün bilgileri (ad, kategori, marka, görsel, kritik seviye) güncellenir; boş hücre
-          mevcut değeri korur. Mevcut ürünlerin fiyatı yalnız aşağıda seçerseniz güncellenir.
+          mevcut değeri korur.
         </p>
       </div>
 
@@ -138,6 +174,14 @@ function InventoryPreviewPanel({
           ))}
         </div>
       ) : null}
+
+      <NewDepotsPanel
+        plan={preview.newDepots}
+        checked={price.options.createNewDepots}
+        disabled={price.busy}
+        recomputing={price.recomputing}
+        onChange={price.changeDepots}
+      />
 
       <PriceOptionsPanel
         preview={preview}
@@ -226,7 +270,7 @@ function InventoryPreviewPanel({
       ) : null}
 
       {preview.repeatOf ? (
-        <div role="alert" className="space-y-2 rounded-control border border-warn bg-warn-soft p-3 text-sm text-warn-soft-ink">
+        <ConfirmRequired>
           <p className="font-medium">
             ⚠ Bu dosyanın içeriği daha önce uygulandı: {preview.repeatOf.fileName} (
             {formatDateTime(new Date(preview.repeatOf.startedAt))}).
@@ -246,14 +290,14 @@ function InventoryPreviewPanel({
             />
             Bu yeni bir sayımdır; dosyayı yeniden uygulamak istiyorum
           </label>
-        </div>
+        </ConfirmRequired>
       ) : null}
 
       <div className="flex flex-wrap items-center gap-3">
         <button
           type="button"
           disabled={price.busy || toWrite === 0 || blockedByRepeat}
-          onClick={() => price.approve(beginArg)}
+          onClick={price.approve}
           className="h-14 rounded-control bg-accent px-6 text-base font-medium text-accent-ink hover:brightness-110 disabled:opacity-60"
         >
           {price.starting
@@ -285,9 +329,10 @@ function InventoryPreviewPanel({
       </div>
 
       {price.confirmOpen ? (
-        <PriceConfirmDialog
-          preview={preview}
+        <ImportConfirmDialog
           rows={toWrite}
+          items={inventorySummary(preview)}
+          pricesOn={price.pricesOn}
           confirming={price.starting}
           onCancel={price.closeConfirm}
           onConfirm={() => price.confirmed(beginArg)}
@@ -394,7 +439,11 @@ function InventoryResultPanel({ progress, report, runId }: ResultSlot) {
             </p>
           ) : null}
         </div>
+      ) : complete ? (
+        <NothingToCheck />
       ) : null}
+
+      <SavedChanges runId={runId} load={inventoryChangesAction} />
 
       <div className="flex flex-wrap items-center gap-3">
         <a

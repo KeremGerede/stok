@@ -9,9 +9,14 @@ import {
   inventoryAdjustmentSchema,
   listMovementsSchema,
   type StockTransferResponse,
+  COUNT_REASONS,
+  REVERSAL_REASONS,
+  type ReverseMovementInput,
+  type ReverseMovementResponse,
   priceOverrideRequiresReason,
   reasonLabel,
   reasonPriceBasis,
+  reverseMovementSchema,
   stockTransferSchema,
   toDelta,
   transferNotePrefix,
@@ -32,7 +37,9 @@ import {
   users,
   withTenant,
 } from '@stok/db'
-import { and, desc, eq, gte, isNull, lte, sql } from 'drizzle-orm'
+import { randomUUID } from 'node:crypto'
+import { and, desc, eq, gte, inArray, isNull, lte, sql } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/pg-core'
 import { z } from 'zod'
 import { type LogFields, logged } from './observability'
 import {
@@ -229,6 +236,7 @@ async function createMovementInner(
             inventory,
             importRunId: options.importRunId ?? null,
             guard: options.guard,
+            allowUnpricedOpening: false,
           }),
         options.db,
       )
@@ -487,6 +495,946 @@ async function findTransfer(
 
 /**
  * ============================================================================
+ * TERS HAREKET — ÜÇÜNCÜ YAZMA KAPISI (T127, DAT-10)
+ *
+ * Hatalı hareket silinmiyor, değiştirilmiyor: aynı ürüne, aynı depo kovasına,
+ * TAM TERS miktarda yeni bir satır yazılıyor ve `reverses_id` ile özgün satıra
+ * bağlanıyor. BİLEREK bu modülde (INV-3): aynı ürün kilidi, kiracı bağlamı,
+ * idempotency ve yeniden deneme kuralları.
+ *
+ * `createMovement`'a seçenek olarak eklenmedi: o kapı pozitif miktarı koli
+ * çarpanıyla çarpıyor, seçilebilir sebep istiyor, fiyat çözüyor ve depo
+ * verilmeyince tek depoyu kendisi seçiyor. Ters hareketin hiçbiri kullanıcı
+ * girdisi değil; hepsi özgün satırdan okunuyor. İstemci yalnız hareket
+ * kimliğini ve nedeni gönderiyor.
+ *
+ * Sıra:
+ *   1. yetki (`movement:reverse`)            → FORBIDDEN
+ *   2. zod                                    → VALIDATION_FAILED
+ *   3. idempotency                            → duplicate:true
+ *   4. özgün satır (kiracı içinde)            → NOT_FOUND
+ *   5. tür: ters hareket                      → MOVEMENT_NOT_REVERSIBLE
+ *      transfer bacağı                        → çift olarak geri alınır (aşağıda)
+ *   6. ürün ve depo arşivi                    → PRODUCT_ARCHIVED / DEPOT_ARCHIVED
+ *   7. ÜRÜN KİLİDİ, sonra kilit altında:
+ *      zaten geri alınmış mı                  → MOVEMENT_ALREADY_REVERSED
+ *      onaylanan stok hâlâ aynı mı            → REVERSAL_CONFIRM_REQUIRED
+ *      sayımsa sonraki sayım onaylandı mı     → REVERSAL_CONFIRM_REQUIRED
+ *      girişin geri alınmasında yeterlilik    → REVERSAL_INSUFFICIENT_STOCK
+ *   8. INSERT (tetikleyici projeksiyonu yazar; `movements_reversal_guard`
+ *      özgün satırla ilişkiyi veritabanında da sınar)
+ *
+ * SAYIM (kullanıcı kararı 2026-12-08): COUNT_ADJUST da geri alınıyor ve kural
+ * aynı: sayımın yazdığı FARKIN tersi. Stok sayım öncesindeki sayıya
+ * EŞİTLENMİYOR; eşitlenseydi sayımdan sonraki mal kabulü ve satış silinirdi.
+ *
+ * ATANMAMIŞ STOK İSTİSNASI: atanmamış kova normalde yalnız küçülür (PRD-17).
+ * Atanmamış stoktan yapılmış bir çıkışın geri alınması kovayı o çıkıştan
+ * önceki haline döndürür; deposu bilinmeyen YENİ mal üretmez. İstisna yalnız
+ * bu kapıda, yalnız özgün miktar kadar.
+ *
+ * EKSİ STOK: `allowNegative` yok. Girişin geri alınması kovayı ya da toplamı
+ * eksiye düşürecekse reddediliyor; eksi stok bir düzeltmeyle üretilmez.
+ *
+ * TRANSFER VE DEPOYA ATAMA (T271). Transfer iki satırdır; yalnız biri geri
+ * alınsaydı toplam stok değişirdi. İstek iki bacaktan HANGİSİNİ gösterirse
+ * göstersin kapı çifti `transfer_id` ile buluyor ve İKİ ters satırı aynı
+ * transaction'da yazıyor (`writeTransferReversal`):
+ *
+ *   TRANSFER_OUT (kaynak, −q)  →  REVERSAL_IN  kaynak kovaya +q
+ *   TRANSFER_IN  (hedef, +q)   →  REVERSAL_OUT hedef depodan −q
+ *
+ * Ayrı bir kapı açılmadı: yetki, kilit, yeniden deneme ve "bir kez" kuralı
+ * burada zaten var; ikinci bir kopya zamanla ayrışırdı. Tek bacak yazan bir
+ * hata veritabanında COMMIT edemiyor (`movements_transfer_reversal_pair`,
+ * migration 0023).
+ *
+ * Depoya atamanın geri alınması atanmamış kovayı BÜYÜTÜR; yukarıdaki istisnanın
+ * aynısı ve sınırı aynı: yalnız özgün atamanın miktarı kadar, yalnız o atamanın
+ * geri alınmasıyla (kullanıcı kararı 2026-12-09, K1). Başka hiçbir yol
+ * atanmamış kovaya stok yazamıyor (`resolveDepot`, `UNASSIGNED_OUT_ONLY`).
+ * ============================================================================
+ */
+
+export async function reverseMovement(
+  actor: Actor,
+  raw: unknown,
+  options: { db?: Db } = {},
+): Promise<ReverseMovementResponse> {
+  const alanlar: LogFields = { tenantId: actor.tenantId, userId: actor.userId, source: 'web' }
+  return logged(
+    'geri-alma',
+    alanlar,
+    () => reverseMovementInner(actor, raw, options, alanlar),
+    (result) => ({ productId: result.productId, delta: String(result.delta), duplicate: result.duplicate }),
+  )
+}
+
+async function reverseMovementInner(
+  actor: Actor,
+  raw: unknown,
+  options: { db?: Db },
+  alanlar: LogFields,
+): Promise<ReverseMovementResponse> {
+  requirePermission(actor, 'movement:reverse')
+  const input = parseOrThrow(reverseMovementSchema, raw)
+  alanlar.reason = 'REVERSAL'
+  alanlar.idempotencyKey = input.idempotencyKey
+
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await withTenant(actor.tenantId, (tx) => writeReversal(tx, actor, input), options.db)
+    } catch (err) {
+      // Aynı anahtarla eşzamanlı ikinci istek: kazananın yazdığı ters hareket
+      // (transferde çift; önce ona bakılıyor, satır anahtarları türetilmiş).
+      if (isUniqueViolation(err, 'movements_tenant_idem_uq')) {
+        const found = await withTenant(
+          actor.tenantId,
+          async (tx) =>
+            (await findTransferReversalByKey(tx, actor.tenantId, input)) ??
+            (await findReversalByKey(tx, actor.tenantId, input)),
+          options.db,
+        )
+        if (found) return found
+        throw new AppError('SERVER_ERROR', 'reversal key conflict without a matching reversal', {
+          idempotencyKey: input.idempotencyKey,
+        })
+      }
+      // Farklı anahtarla eşzamanlı ikinci geri alma. Kilit altındaki kontrol
+      // bunu normalde yakalıyor; indeks son savunma hattı.
+      if (isUniqueViolation(err, 'movements_reverses_uq')) {
+        throw new AppError('MOVEMENT_ALREADY_REVERSED', `movement ${input.movementId} is already reversed`, {
+          movementId: input.movementId,
+        })
+      }
+      if (isDeadlock(err) && attempt < MAX_ATTEMPTS) continue
+      if (isDeadlock(err)) {
+        throw new AppError('SERIALIZATION_FAILURE', `deadlock after ${attempt} attempts`, { attempts: attempt })
+      }
+      throw err
+    }
+  }
+}
+
+/** Geri alınacak özgün hareket; kiracı içinde okunuyor (FK ve RLS ayrı şeyler). */
+interface ReversalOriginal {
+  id: string
+  productId: string
+  productName: string
+  productSku: string
+  productArchived: boolean
+  unit: string
+  userName: string
+  delta: bigint
+  reason: MovementReason
+  note: string | null
+  depotId: string | null
+  depotName: string | null
+  depotArchived: boolean
+  barcodeId: string | null
+  locationId: string | null
+  importRunId: string | null
+  reversesId: string | null
+  /** Dolu ise satır bir transfer bacağı; çift bu kimlikle bulunuyor (T271). */
+  transferId: string | null
+  createdAt: Date
+}
+
+async function readReversalOriginal(
+  tx: Tx,
+  tenantId: string,
+  movementId: string,
+): Promise<ReversalOriginal | undefined> {
+  const [row] = await tx
+    .select({
+      id: stockMovements.id,
+      productId: stockMovements.productId,
+      productName: products.name,
+      productSku: products.sku,
+      productArchivedAt: products.archivedAt,
+      unit: products.unit,
+      userName: users.name,
+      delta: stockMovements.delta,
+      reason: stockMovements.reason,
+      note: stockMovements.note,
+      depotId: stockMovements.depotId,
+      depotName: depots.name,
+      depotArchivedAt: depots.archivedAt,
+      barcodeId: stockMovements.barcodeId,
+      locationId: stockMovements.locationId,
+      importRunId: stockMovements.importRunId,
+      reversesId: stockMovements.reversesId,
+      transferId: stockMovements.transferId,
+      createdAt: stockMovements.createdAt,
+    })
+    .from(stockMovements)
+    .innerJoin(products, eq(products.id, stockMovements.productId))
+    .innerJoin(users, eq(users.id, stockMovements.userId))
+    .leftJoin(depots, and(eq(depots.tenantId, stockMovements.tenantId), eq(depots.id, stockMovements.depotId)))
+    .where(and(eq(stockMovements.tenantId, tenantId), eq(stockMovements.id, movementId)))
+    .limit(1)
+  if (!row) return undefined
+  return {
+    id: row.id,
+    productId: row.productId,
+    productName: row.productName,
+    productSku: row.productSku,
+    productArchived: row.productArchivedAt !== null,
+    unit: row.unit,
+    userName: row.userName,
+    delta: parseScaled(row.delta),
+    reason: row.reason as MovementReason,
+    note: row.note,
+    depotId: row.depotId,
+    depotName: row.depotName,
+    depotArchived: row.depotArchivedAt != null,
+    barcodeId: row.barcodeId,
+    locationId: row.locationId,
+    importRunId: row.importRunId,
+    reversesId: row.reversesId,
+    transferId: row.transferId,
+    createdAt: row.createdAt,
+  }
+}
+
+/**
+ * Kilit ve stok gerektirmeyen engeller; önizleme ile yazma aynı sırayı
+ * kullanıyor. Transfer bacağı burada reddedilmiyor: çift olarak geri alınıyor
+ * ve bu fonksiyon iki bacak için ayrı ayrı çağrılıyor (ürün ve her iki depo
+ * için arşiv kontrolü).
+ */
+function reversalTypeBlock(original: ReversalOriginal): AppError | null {
+  if (original.reversesId !== null || REVERSAL_REASONS.includes(original.reason)) {
+    return new AppError('MOVEMENT_NOT_REVERSIBLE', `movement ${original.id} is a reversal`, { reason: 'REVERSAL' })
+  }
+  if (original.productArchived) {
+    return new AppError('PRODUCT_ARCHIVED', `product ${original.productId} is archived`, {
+      productId: original.productId,
+      name: original.productName,
+    })
+  }
+  if (original.depotArchived) {
+    return new AppError('DEPOT_ARCHIVED', `depot ${original.depotId} is archived`, {
+      depotId: original.depotId,
+      name: original.depotName,
+    })
+  }
+  return null
+}
+
+async function isAlreadyReversed(tx: Tx, tenantId: string, movementId: string): Promise<boolean> {
+  const [row] = await tx
+    .select({ id: stockMovements.id })
+    .from(stockMovements)
+    .where(and(eq(stockMovements.tenantId, tenantId), eq(stockMovements.reversesId, movementId)))
+    .limit(1)
+  return row !== undefined
+}
+
+/**
+ * Girişin geri alınması stoğu düşürür: önce toplam, sonra özgün hareketin
+ * kovası (DAT-23'teki çıkış kuralının aynısı). Çıkışın geri alınması giriştir,
+ * her zaman serbest.
+ */
+function reversalStockBlock(
+  original: ReversalOriginal,
+  delta: bigint,
+  total: bigint,
+  bucket: bigint,
+): AppError | null {
+  if (delta >= 0n) return null
+  const base = { productId: original.productId, name: original.productName, requested: scaledToNumber(-delta) }
+  if (total + delta < 0n) {
+    return new AppError('REVERSAL_INSUFFICIENT_STOCK', `reversal ${formatScaled(-delta)} > total ${formatScaled(total)}`, {
+      ...base,
+      available: scaledToNumber(total),
+    })
+  }
+  if (bucket + delta < 0n) {
+    return new AppError('REVERSAL_INSUFFICIENT_STOCK', `reversal ${formatScaled(-delta)} > bucket ${formatScaled(bucket)}`, {
+      ...base,
+      ...(original.depotId
+        ? { depotId: original.depotId, depotName: original.depotName ?? '' }
+        : { source: 'UNASSIGNED' }),
+      available: scaledToNumber(bucket),
+    })
+  }
+  return null
+}
+
+/**
+ * Bu sayımdan SONRA aynı ürünün aynı kovasında, geri alınmamış başka bir sayım
+ * var mı. Varsa o sayım stoğu kendi saydığı miktara eşitledi; eski farkı
+ * tersine çevirmek o sonucu da kaydırır. Engel değil, açık onay gerektiren
+ * uyarı.
+ *
+ * SINIR: farkı sıfır çıkan sayım deftere satır yazmıyor (`delta <> 0`), bu
+ * yüzden "sayıldı, doğru çıktı" burada görünmez.
+ */
+async function hasLaterCount(tx: Tx, tenantId: string, original: ReversalOriginal): Promise<boolean> {
+  if (!COUNT_REASONS.includes(original.reason)) return false
+  const rows = await tx.execute<{ found: number }>(sql`
+    SELECT 1 AS found
+      FROM stock_movements m
+     WHERE m.tenant_id = ${tenantId}
+       AND m.product_id = ${original.productId}
+       AND m.depot_id IS NOT DISTINCT FROM ${original.depotId}
+       AND m.reason IN ('COUNT_ADJUST_UP', 'COUNT_ADJUST_DOWN')
+       AND m.id <> ${original.id}
+       AND m.created_at > ${original.createdAt.toISOString()}::timestamptz
+       AND NOT EXISTS (
+             SELECT 1 FROM stock_movements r
+              WHERE r.tenant_id = m.tenant_id AND r.reverses_id = m.id)
+     LIMIT 1
+  `)
+  return [...rows].length > 0
+}
+
+async function writeReversal(
+  tx: Tx,
+  actor: Actor,
+  input: ReverseMovementInput,
+): Promise<ReverseMovementResponse> {
+  // Transferin ters satırları türetilmiş anahtar taşıyor (`:rev-out`,
+  // `:rev-in`); düz anahtarla aranan `findReversalByKey` onları görmez. İkisine
+  // de bakılıyor: bir anahtar yalnız TEK bir işlemin olabilir.
+  const pairDuplicate = await findTransferReversalByKey(tx, actor.tenantId, input)
+  if (pairDuplicate) return pairDuplicate
+  const duplicate = await findReversalByKey(tx, actor.tenantId, input)
+  if (duplicate) return duplicate
+
+  const original = await readReversalOriginal(tx, actor.tenantId, input.movementId)
+  if (!original) {
+    throw new AppError('NOT_FOUND', `movement ${input.movementId} not found`, { movementId: input.movementId })
+  }
+  if (original.transferId !== null) return writeTransferReversal(tx, actor, input, original)
+
+  const typeBlock = reversalTypeBlock(original)
+  if (typeBlock) throw typeBlock
+
+  // Depo satırı `FOR KEY SHARE` ile yeniden okunuyor ve transaction sonuna
+  // kadar tutuluyor (`resolveDepot`): arşivleme aynı satırı kilitleyip stoğu
+  // ondan sonra sayıyor. Yukarıdaki kilitsiz okuma yetseydi arşiv "stok yok"
+  // dedikten sonra bu geri alma arşivli depoya stok yazabilirdi.
+  if (original.depotId !== null) await resolveDepot(tx, actor.tenantId, original.depotId)
+
+  const before = await lockStockRow(tx, actor.tenantId, original.productId)
+
+  // Kilit altında ikinci bakış: aynı anahtarlı eşzamanlı istek COMMIT ettiyse
+  // onun satırı artık görünür; aynı istek iki farklı cevap almasın (INV-6).
+  const committed = await findReversalByKey(tx, actor.tenantId, input)
+  if (committed) return committed
+
+  // ZATEN GERİ ALINMIŞ MI, KİLİT ALTINDA. Kilitten önce bakılsaydı iki istek
+  // de "geri alınmamış" görür, ikincisi tekil indekse çarpardı; kullanıcı
+  // anlaşılır hata yerine ham bir veritabanı hatası görürdü.
+  if (await isAlreadyReversed(tx, actor.tenantId, original.id)) {
+    throw new AppError('MOVEMENT_ALREADY_REVERSED', `movement ${original.id} is already reversed`, {
+      movementId: original.id,
+    })
+  }
+
+  const delta = -original.delta
+  const expected = before + delta
+
+  // Kullanıcı onay penceresinde "120 → 20" gördü. Arada stok değiştiyse başka
+  // bir sonucu onaylamış olur; yazmak yerine güncel sayıyla yeniden soruluyor.
+  if (input.expectedQty !== undefined && scaledFromNumber(input.expectedQty) !== before) {
+    throw new AppError('REVERSAL_CONFIRM_REQUIRED', `stock ${formatScaled(before)} != shown ${input.expectedQty}`, {
+      reason: 'STOCK',
+      actual: scaledToNumber(before),
+    })
+  }
+  if (!input.acknowledgeLaterCount && (await hasLaterCount(tx, actor.tenantId, original))) {
+    throw new AppError('REVERSAL_CONFIRM_REQUIRED', `movement ${original.id} has a later count`, {
+      reason: 'LATER_COUNT',
+    })
+  }
+
+  const bucket = delta < 0n ? await sumDelta(tx, actor.tenantId, original.productId, original.depotId) : 0n
+  const stockBlock = reversalStockBlock(original, delta, before, bucket)
+  if (stockBlock) throw stockBlock
+
+  const [inserted] = await tx
+    .insert(stockMovements)
+    .values({
+      tenantId: actor.tenantId,
+      productId: original.productId,
+      userId: actor.userId,
+      barcodeId: original.barcodeId,
+      delta: formatScaled(delta),
+      reason: delta > 0n ? 'REVERSAL_IN' : 'REVERSAL_OUT',
+      note: input.note,
+      locationId: original.locationId,
+      depotId: original.depotId,
+      reversesId: original.id,
+      idempotencyKey: input.idempotencyKey,
+      clientCreatedAt: new Date(input.clientCreatedAt),
+    })
+    .returning({ id: stockMovements.id })
+  if (!inserted) throw new AppError('SERVER_ERROR', 'ledger insert returned no row')
+
+  const after = await readStockQty(tx, actor.tenantId, original.productId)
+  if (after !== expected) {
+    throw new AppError('SERVER_ERROR', 'projection diverged from ledger', {
+      productId: original.productId,
+      expected: formatScaled(expected),
+      actual: formatScaled(after),
+    })
+  }
+
+  return {
+    movementId: inserted.id,
+    reversesId: original.id,
+    productId: original.productId,
+    productName: original.productName,
+    delta: scaledToNumber(delta),
+    newQty: scaledToNumber(after),
+    duplicate: false,
+  }
+}
+
+/**
+ * Aynı anahtarla yazılmış ters hareket. Anahtar başka bir hareketin ya da
+ * başka bir hareketin geri almasınınsa bu istek o kayıt DEĞİL: "başarılı"
+ * dönmek, yazılmamış bir geri almayı yazılmış gösterirdi.
+ */
+async function findReversalByKey(
+  tx: Tx,
+  tenantId: string,
+  input: ReverseMovementInput,
+): Promise<ReverseMovementResponse | undefined> {
+  const [row] = await tx
+    .select({
+      movementId: stockMovements.id,
+      reversesId: stockMovements.reversesId,
+      productId: stockMovements.productId,
+      productName: products.name,
+      delta: stockMovements.delta,
+      qty: currentStock.qty,
+    })
+    .from(stockMovements)
+    .innerJoin(products, eq(products.id, stockMovements.productId))
+    .leftJoin(
+      currentStock,
+      and(eq(currentStock.tenantId, stockMovements.tenantId), eq(currentStock.productId, stockMovements.productId)),
+    )
+    .where(and(eq(stockMovements.tenantId, tenantId), eq(stockMovements.idempotencyKey, input.idempotencyKey)))
+    .limit(1)
+  if (!row) return undefined
+  if (row.reversesId !== input.movementId) {
+    throw validationError(
+      [{ path: 'idempotencyKey', message: 'Bu işlem anahtarı başka bir kayıtta kullanılmış; sayfayı yenileyip yeniden deneyin' }],
+      'VALIDATION_FAILED',
+    )
+  }
+  return {
+    movementId: row.movementId,
+    reversesId: row.reversesId,
+    productId: row.productId,
+    productName: row.productName,
+    delta: scaledToNumber(parseScaled(row.delta)),
+    newQty: scaledToNumber(row.qty ? parseScaled(row.qty) : 0n),
+    duplicate: true,
+  }
+}
+
+// ---------------------------------------------------------------------------
+// TRANSFERİN VE DEPOYA ATAMANIN GERİ ALINMASI (T271)
+// ---------------------------------------------------------------------------
+
+/**
+ * Ters satırların anahtarları. Transferin kendi satırları `:out` / `:in`
+ * kullanıyor (`transferKeys`); aynı ek kullanılsaydı transferin istek anahtarı
+ * ile gelen bir geri alma isteği özgün bacakların anahtarına çarpar, "aynı
+ * istek" sanılırdı. Ek, hangi ÖZGÜN bacağın geri alındığını söylüyor.
+ */
+const transferReversalKeys = (key: string) => ({ out: `${key}:rev-out`, in: `${key}:rev-in` })
+
+/** Özgün transferin iki bacağı: kaynaktan çıkan (`out`) ve hedefe giren (`in`). */
+interface TransferLegs {
+  out: ReversalOriginal
+  in: ReversalOriginal
+  /** Hedef her zaman gerçek bir depo (`in.depotId`, boş olamaz). */
+  toDepotId: string
+}
+
+/**
+ * Transferin iki bacağını `transfer_id` ile okur ve birbirleriyle uyumunu
+ * sınar: tam iki satır, biri çıkış biri giriş, aynı ürün, tam ters miktar,
+ * hedef gerçek bir depo. `writeTransfer` başka bir şey yazmıyor; uyumsuz çift
+ * bozuk veridir ve yalnız bir bacağı geri almak toplamı değiştirirdi, bu yüzden
+ * REDDEDİLİYOR (tahminle onarılmıyor). Aynı kural veritabanında da var
+ * (`movements_transfer_reversal_pair`).
+ */
+async function readTransferLegs(tx: Tx, tenantId: string, original: ReversalOriginal): Promise<TransferLegs> {
+  const broken = (why: string) =>
+    new AppError('MOVEMENT_NOT_REVERSIBLE', `transfer ${original.transferId} is not a valid pair: ${why}`, {
+      reason: 'TRANSFER_PAIR',
+      transferId: original.transferId,
+    })
+  if (original.transferId === null) throw broken('not a transfer leg')
+
+  const rows = await tx
+    .select({ id: stockMovements.id })
+    .from(stockMovements)
+    .where(and(eq(stockMovements.tenantId, tenantId), eq(stockMovements.transferId, original.transferId)))
+    .limit(3)
+  if (rows.length !== 2) throw broken(`${rows.length} legs`)
+
+  const legs: ReversalOriginal[] = []
+  for (const row of rows) {
+    const leg = row.id === original.id ? original : await readReversalOriginal(tx, tenantId, row.id)
+    if (!leg) throw broken('leg not readable')
+    legs.push(leg)
+  }
+  const out = legs.find((l) => l.reason === 'TRANSFER_OUT')
+  const into = legs.find((l) => l.reason === 'TRANSFER_IN')
+  if (!out || !into) throw broken('legs are not one OUT and one IN')
+  if (out.productId !== into.productId) throw broken('legs are on different products')
+  if (into.delta <= 0n || out.delta !== -into.delta) throw broken('legs are not exact opposites')
+  if (into.depotId === null || into.depotId === out.depotId) throw broken('target is not a distinct depot')
+  return { out, in: into, toDepotId: into.depotId }
+}
+
+/** Arşiv engelleri: ürün, sonra hedef depo, sonra kaynak depo. */
+function transferReversalTypeBlock(legs: TransferLegs): AppError | null {
+  return reversalTypeBlock(legs.in) ?? reversalTypeBlock(legs.out)
+}
+
+/**
+ * Geri alma hedef depodan q düşürür. Bakılan YALNIZ hedef kova: toplam stok
+ * değişmediği için toplam kontrolü burada bir şey söylemez (`reversalStockBlock`
+ * önce toplama bakıyor ve "Elde x var" derdi). Kaynak kova q artıyor, her zaman
+ * serbest. `allowNegative` yok.
+ */
+function transferReversalStockBlock(legs: TransferLegs, toQty: bigint): AppError | null {
+  const qty = legs.in.delta
+  if (toQty - qty >= 0n) return null
+  return new AppError('REVERSAL_INSUFFICIENT_STOCK', `transfer reversal ${formatScaled(qty)} > target ${formatScaled(toQty)}`, {
+    productId: legs.in.productId,
+    name: legs.in.productName,
+    requested: scaledToNumber(qty),
+    depotId: legs.in.depotId,
+    depotName: legs.in.depotName ?? '',
+    available: scaledToNumber(toQty),
+  })
+}
+
+/**
+ * Transferden SONRA iki kovadan birinde, geri alınmamış bir sayım var mı
+ * (kullanıcı kararı 2026-12-09, K4). Sayım o kovayı saydığı miktara eşitledi;
+ * transferi geri almak o sonucu q kadar kaydırır. Engel değil, açık onay
+ * gerektiren uyarı.
+ *
+ * Zaman, özgün bacağın SATIRINDAN okunuyor (JS `Date` milisaniyeye yuvarlar;
+ * aynı milisaniyede transferden ÖNCE yapılmış bir sayım "sonra" sayılmasın).
+ *
+ * SINIR (`hasLaterCount` ile aynı, T155): farkı sıfır çıkan sayım deftere satır
+ * yazmıyor; "sayıldı, doğru çıktı" burada görünmez.
+ *
+ * NEDEN "VAR MI" DEĞİL, KİMLİK: kullanıcı pencerede BELİRLİ bir sayımı görüp
+ * onaylıyor. Yalnız "sonraki sayım var" bilgisi dönseydi, onaydan sonra yapılan
+ * İKİNCİ bir sayım, miktarlar başka bir hareketle eski değerine döndüğünde
+ * (sayım +2, satış −2) fark edilmezdi: gösterilen miktarlar tutar, onay "evet"
+ * kalır, kullanıcı görmediği sayımın üstüne geri alırdı. Kovanın en son sayım
+ * satırının kimliği onayın NEYE verildiğini söylüyor.
+ */
+interface TransferCountMarkers {
+  /** Kaynak kovadaki en son sonraki sayım satırı; yoksa `null`. */
+  from: string | null
+  /** Hedef depodaki en son sonraki sayım satırı; yoksa `null`. */
+  to: string | null
+}
+
+async function latestLaterCountId(
+  tx: Tx,
+  tenantId: string,
+  legs: TransferLegs,
+  depotId: string | null,
+): Promise<string | null> {
+  const rows = await tx.execute<{ id: string }>(sql`
+    SELECT m.id
+      FROM stock_movements m
+     WHERE m.tenant_id = ${tenantId}
+       AND m.product_id = ${legs.in.productId}
+       AND m.depot_id IS NOT DISTINCT FROM ${depotId}
+       AND m.reason IN ('COUNT_ADJUST_UP', 'COUNT_ADJUST_DOWN')
+       AND m.created_at > (SELECT o.created_at FROM stock_movements o
+                            WHERE o.tenant_id = ${tenantId} AND o.id = ${legs.in.id})
+       AND NOT EXISTS (
+             SELECT 1 FROM stock_movements r
+              WHERE r.tenant_id = m.tenant_id AND r.reverses_id = m.id)
+     ORDER BY m.created_at DESC, m.id DESC
+     LIMIT 1
+  `)
+  return [...rows][0]?.id ?? null
+}
+
+async function transferCountMarkers(tx: Tx, tenantId: string, legs: TransferLegs): Promise<TransferCountMarkers> {
+  return {
+    from: await latestLaterCountId(tx, tenantId, legs, legs.out.depotId),
+    to: await latestLaterCountId(tx, tenantId, legs, legs.toDepotId),
+  }
+}
+
+async function writeTransferReversal(
+  tx: Tx,
+  actor: Actor,
+  input: ReverseMovementInput,
+  original: ReversalOriginal,
+): Promise<ReverseMovementResponse> {
+  const legs = await readTransferLegs(tx, actor.tenantId, original)
+  const typeBlock = transferReversalTypeBlock(legs)
+  if (typeBlock) throw typeBlock
+
+  // KİLİT SIRASI `writeTransfer` İLE AYNI: önce hedef depo, sonra kaynak depo
+  // (`FOR KEY SHARE`, transaction sonuna kadar), en son ürün kilidi. Depo
+  // kilitleri birbirini bekletmiyor; yalnız arşivlemeyi (tek depo, `FOR UPDATE`)
+  // bekletiyor ve arşiv ürün kilidi almıyor. Sıra değişseydi ters yönlü bir
+  // transferle çapraz bekleme mümkün olurdu.
+  await resolveDepot(tx, actor.tenantId, legs.toDepotId)
+  if (legs.out.depotId !== null) await resolveDepot(tx, actor.tenantId, legs.out.depotId)
+
+  const before = await lockStockRow(tx, actor.tenantId, legs.in.productId)
+
+  // Kilit altında ikinci bakış: aynı anahtarlı eşzamanlı istek COMMIT ettiyse
+  // onun çifti artık görünür; aynı istek iki farklı cevap almasın (INV-6).
+  const committed = await findTransferReversalByKey(tx, actor.tenantId, input)
+  if (committed) return committed
+
+  // İKİ BACAĞA DA BAKILIYOR. İstek diğer bacaktan gelmiş olabilir; yalnız
+  // istenen bacağa bakılsaydı ikinci istek tekil indekse çarpardı.
+  if (
+    (await isAlreadyReversed(tx, actor.tenantId, legs.out.id)) ||
+    (await isAlreadyReversed(tx, actor.tenantId, legs.in.id))
+  ) {
+    throw new AppError('MOVEMENT_ALREADY_REVERSED', `transfer ${original.transferId} is already reversed`, {
+      movementId: original.id,
+    })
+  }
+
+  const qty = legs.in.delta
+  const fromQty = await sumDelta(tx, actor.tenantId, legs.in.productId, legs.out.depotId)
+  const toQty = await sumDelta(tx, actor.tenantId, legs.in.productId, legs.toDepotId)
+
+  // Kullanıcı pencerede "A: 6 → 10, B: 4 → 0" gördü. Toplam değişmediği için
+  // toplamı karşılaştırmak yetmez: iki kovanın gösterilen miktarı da aynı
+  // olmalı. Biri değiştiyse hareket yazılmıyor, güncel sayıyla yeniden soruluyor.
+  const shown: [number | undefined, bigint][] = [
+    [input.expectedQty, before],
+    [input.expectedFromQty, fromQty],
+    [input.expectedToQty, toQty],
+  ]
+  if (shown.some(([seen, actual]) => seen !== undefined && scaledFromNumber(seen) !== actual)) {
+    throw new AppError('REVERSAL_CONFIRM_REQUIRED', `transfer ${original.transferId}: shown stock is stale`, {
+      reason: 'STOCK',
+      actual: scaledToNumber(before),
+      actualFrom: scaledToNumber(fromQty),
+      actualTo: scaledToNumber(toQty),
+    })
+  }
+  // Onay, kullanıcının GÖRDÜĞÜ sayımlara bağlı. İşaretçi gönderilmemişse ya da
+  // kovalardan birinin güncel sayımı farklıysa onay geçersiz: eksik işaretçiyi
+  // "onaylandı" saymak, kutuyu işaretleyen ama sayımı hiç görmemiş bir isteği
+  // geçirirdi. Sayım yoksa (iki işaretçi de `null`) onay aranmıyor.
+  const counts = await transferCountMarkers(tx, actor.tenantId, legs)
+  const acknowledged =
+    input.acknowledgeLaterCount === true &&
+    (input.acknowledgedFromCountId ?? null) === counts.from &&
+    (input.acknowledgedToCountId ?? null) === counts.to
+  if ((counts.from !== null || counts.to !== null) && !acknowledged) {
+    throw new AppError('REVERSAL_CONFIRM_REQUIRED', `transfer ${original.transferId} has a later count`, {
+      reason: 'LATER_COUNT',
+      kind: 'TRANSFER',
+    })
+  }
+
+  const stockBlock = transferReversalStockBlock(legs, toQty)
+  if (stockBlock) throw stockBlock
+
+  // ÖNCE GİRİŞ, SONRA ÇIKIŞ: projeksiyon her satırda güncelleniyor; çıkış önce
+  // yazılsaydı toplam bir an için q eksilirdi. İki satır aynı transaction'da:
+  // biri yazılamazsa ikisi de yok. Veritabanı da COMMIT'te çifti sınıyor.
+  const keys = transferReversalKeys(input.idempotencyKey)
+  const common = {
+    tenantId: actor.tenantId,
+    productId: legs.in.productId,
+    userId: actor.userId,
+    note: input.note,
+    clientCreatedAt: new Date(input.clientCreatedAt),
+  }
+  const [backToSource] = await tx
+    .insert(stockMovements)
+    .values({
+      ...common,
+      delta: formatScaled(qty),
+      reason: 'REVERSAL_IN',
+      depotId: legs.out.depotId,
+      reversesId: legs.out.id,
+      idempotencyKey: keys.out,
+    })
+    .returning({ id: stockMovements.id })
+  const [outOfTarget] = await tx
+    .insert(stockMovements)
+    .values({
+      ...common,
+      delta: formatScaled(-qty),
+      reason: 'REVERSAL_OUT',
+      depotId: legs.in.depotId,
+      reversesId: legs.in.id,
+      idempotencyKey: keys.in,
+    })
+    .returning({ id: stockMovements.id })
+  if (!backToSource || !outOfTarget) throw new AppError('SERVER_ERROR', 'ledger insert returned no row')
+
+  // Toplam değişmemeli; değiştiyse projeksiyon ile defter ayrıştı (INV-1).
+  const after = await readStockQty(tx, actor.tenantId, legs.in.productId)
+  if (after !== before) {
+    throw new AppError('SERVER_ERROR', 'transfer reversal changed the total stock', {
+      before: scaledToNumber(before),
+      after: scaledToNumber(after),
+    })
+  }
+
+  const requestedOut = original.id === legs.out.id
+  return {
+    movementId: requestedOut ? backToSource.id : outOfTarget.id,
+    reversesId: original.id,
+    productId: legs.in.productId,
+    productName: legs.in.productName,
+    delta: scaledToNumber(requestedOut ? qty : -qty),
+    newQty: scaledToNumber(after),
+    duplicate: false,
+    pairMovementId: requestedOut ? outOfTarget.id : backToSource.id,
+  }
+}
+
+/**
+ * Aynı anahtarla yazılmış transfer geri alma çifti. İstek, yazılmış çiftle
+ * AYNI işlem olmalı: aynı transfer (iki bacaktan herhangi biri) ve aynı neden.
+ * Anahtar başka bir transferin geri almasınınsa ya da neden farklıysa
+ * "başarılı" dönmek, yazılmamış bir geri almayı yazılmış gösterirdi.
+ */
+async function findTransferReversalByKey(
+  tx: Tx,
+  tenantId: string,
+  input: ReverseMovementInput,
+): Promise<ReverseMovementResponse | undefined> {
+  const keys = transferReversalKeys(input.idempotencyKey)
+  const rows = await tx
+    .select({
+      movementId: stockMovements.id,
+      reversesId: stockMovements.reversesId,
+      note: stockMovements.note,
+      productId: stockMovements.productId,
+      productName: products.name,
+      delta: stockMovements.delta,
+      qty: currentStock.qty,
+    })
+    .from(stockMovements)
+    .innerJoin(products, eq(products.id, stockMovements.productId))
+    .leftJoin(
+      currentStock,
+      and(eq(currentStock.tenantId, stockMovements.tenantId), eq(currentStock.productId, stockMovements.productId)),
+    )
+    .where(and(eq(stockMovements.tenantId, tenantId), inArray(stockMovements.idempotencyKey, [keys.out, keys.in])))
+    .limit(2)
+  if (rows.length === 0) return undefined
+
+  const requested = rows.find((r) => r.reversesId === input.movementId)
+  const pair = rows.find((r) => r !== requested)
+  if (!requested || !pair || requested.reversesId === null || requested.note !== input.note) {
+    throw validationError(
+      [{ path: 'idempotencyKey', message: 'Bu işlem anahtarı başka bir kayıtta kullanılmış; sayfayı yenileyip yeniden deneyin' }],
+      'VALIDATION_FAILED',
+    )
+  }
+  return {
+    movementId: requested.movementId,
+    reversesId: requested.reversesId,
+    productId: requested.productId,
+    productName: requested.productName,
+    delta: scaledToNumber(parseScaled(requested.delta)),
+    newQty: scaledToNumber(requested.qty ? parseScaled(requested.qty) : 0n),
+    duplicate: true,
+    pairMovementId: pair.movementId,
+  }
+}
+
+/**
+ * Onay penceresinin gösterdiği durum (T127). YALNIZ OKUR. Engel varsa `blocked`
+ * dolu ve pencere onay düğmesini kapatıyor. Karar burada verilmiyor:
+ * `reverseMovement` her şeyi kilit altında yeniden sınıyor; önizleme yalnız
+ * kullanıcının neyi onayladığını gösteriyor.
+ */
+export interface ReversalPreview {
+  movementId: string
+  productId: string
+  productName: string
+  productSku: string
+  unit: string
+  userName: string
+  createdAt: Date
+  reason: MovementReason
+  /** Özgün hareketin işaretli miktarı. */
+  delta: number
+  note: string | null
+  /** `null`: hareket depoya atanmamış stokta. */
+  depotName: string | null
+  /** İşletmede depo var ve hareket depoya atanmamış kovada. */
+  unassigned: boolean
+  /** Dosya aktarımından gelen hareket; aktarım kaydı değişmez. */
+  fromImport: boolean
+  totalBefore: number
+  totalAfter: number
+  /** Kova (depo ya da atanmamış) miktarı; işletmede depo yoksa `null`. */
+  bucketBefore: number | null
+  bucketAfter: number | null
+  isCount: boolean
+  laterCount: boolean
+  blocked: { code: string; details: Record<string, unknown> } | null
+  /**
+   * Hareket bir transfer ya da depoya atama bacağıysa dolu (T271): geri alma
+   * iki bacağı birlikte kapsıyor. `totalAfter` bu durumda `totalBefore`'a eşit;
+   * `laterCount` iki kovadan birindeki sonraki sayımı söylüyor.
+   */
+  transfer: {
+    /** `null`: kaynak depoya atanmamış stok (depoya atama). */
+    fromDepotName: string | null
+    toDepotName: string
+    /** Taşınan pozitif miktar. */
+    qty: number
+    fromBefore: number
+    fromAfter: number
+    toBefore: number
+    toAfter: number
+    /**
+     * Kaynak ve hedef kovadaki en son sonraki sayım satırı; yoksa `null`.
+     * Kullanıcının onayı bu iki kimliğe bağlanıyor ve kapıya geri gönderiliyor.
+     */
+    fromCountId: string | null
+    toCountId: string | null
+  } | null
+}
+
+export async function getReversalPreview(
+  actor: Actor,
+  movementId: string,
+  options: { db?: Db } = {},
+): Promise<ReversalPreview> {
+  requirePermission(actor, 'movement:reverse')
+  const id = parseOrThrow(z.string().uuid(), movementId)
+
+  return withTenant(
+    actor.tenantId,
+    async (tx) => {
+      const original = await readReversalOriginal(tx, actor.tenantId, id)
+      if (!original) throw new AppError('NOT_FOUND', `movement ${id} not found`, { movementId: id })
+      if (original.transferId !== null) return transferReversalPreview(tx, actor.tenantId, original)
+
+      const delta = -original.delta
+      const total = await readStockQty(tx, actor.tenantId, original.productId)
+      const bucket = await sumDelta(tx, actor.tenantId, original.productId, original.depotId)
+      const [anyDepot] = await tx
+        .select({ id: depots.id })
+        .from(depots)
+        .where(eq(depots.tenantId, actor.tenantId))
+        .limit(1)
+      const hasDepots = anyDepot !== undefined
+
+      const block =
+        ((await isAlreadyReversed(tx, actor.tenantId, original.id))
+          ? new AppError('MOVEMENT_ALREADY_REVERSED', `movement ${original.id} is already reversed`)
+          : null) ??
+        reversalTypeBlock(original) ??
+        reversalStockBlock(original, delta, total, bucket)
+
+      return {
+        movementId: original.id,
+        productId: original.productId,
+        productName: original.productName,
+        productSku: original.productSku,
+        unit: original.unit,
+        userName: original.userName,
+        createdAt: original.createdAt,
+        reason: original.reason,
+        delta: scaledToNumber(original.delta),
+        note: original.note,
+        depotName: original.depotName,
+        unassigned: hasDepots && original.depotId === null,
+        fromImport: original.importRunId !== null,
+        totalBefore: scaledToNumber(total),
+        totalAfter: scaledToNumber(total + delta),
+        bucketBefore: hasDepots ? scaledToNumber(bucket) : null,
+        bucketAfter: hasDepots ? scaledToNumber(bucket + delta) : null,
+        isCount: COUNT_REASONS.includes(original.reason),
+        laterCount: await hasLaterCount(tx, actor.tenantId, original),
+        blocked: block ? { code: block.code, details: block.details } : null,
+        transfer: null,
+      }
+    },
+    options.db,
+  )
+}
+
+/** Transfer ya da depoya atama bacağının önizlemesi; yazma yoluyla aynı engeller, aynı sıra. */
+async function transferReversalPreview(tx: Tx, tenantId: string, original: ReversalOriginal): Promise<ReversalPreview> {
+  const legs = await readTransferLegs(tx, tenantId, original)
+  const qty = legs.in.delta
+  const total = await readStockQty(tx, tenantId, legs.in.productId)
+  const fromQty = await sumDelta(tx, tenantId, legs.in.productId, legs.out.depotId)
+  const toQty = await sumDelta(tx, tenantId, legs.in.productId, legs.toDepotId)
+  const isOut = original.id === legs.out.id
+  const counts = await transferCountMarkers(tx, tenantId, legs)
+
+  const reversed =
+    (await isAlreadyReversed(tx, tenantId, legs.out.id)) || (await isAlreadyReversed(tx, tenantId, legs.in.id))
+  const block =
+    (reversed ? new AppError('MOVEMENT_ALREADY_REVERSED', `transfer ${original.transferId} is already reversed`) : null) ??
+    transferReversalTypeBlock(legs) ??
+    transferReversalStockBlock(legs, toQty)
+
+  return {
+    movementId: original.id,
+    productId: original.productId,
+    productName: original.productName,
+    productSku: original.productSku,
+    unit: original.unit,
+    userName: original.userName,
+    createdAt: original.createdAt,
+    reason: original.reason,
+    delta: scaledToNumber(original.delta),
+    note: original.note,
+    depotName: original.depotName,
+    // Transfer yalnız depolu işletmede yazılabiliyor.
+    unassigned: original.depotId === null,
+    fromImport: false,
+    totalBefore: scaledToNumber(total),
+    totalAfter: scaledToNumber(total),
+    bucketBefore: scaledToNumber(isOut ? fromQty : toQty),
+    bucketAfter: scaledToNumber(isOut ? fromQty + qty : toQty - qty),
+    isCount: false,
+    laterCount: counts.from !== null || counts.to !== null,
+    blocked: block ? { code: block.code, details: block.details } : null,
+    transfer: {
+      fromDepotName: legs.out.depotId === null ? null : (legs.out.depotName ?? ''),
+      toDepotName: legs.in.depotName ?? '',
+      qty: scaledToNumber(qty),
+      fromBefore: scaledToNumber(fromQty),
+      fromAfter: scaledToNumber(fromQty + qty),
+      toBefore: scaledToNumber(toQty),
+      toAfter: scaledToNumber(toQty - qty),
+      fromCountId: counts.from,
+      toCountId: counts.to,
+    },
+  }
+}
+
+// ---------------------------------------------------------------------------
+
+/**
+ * ============================================================================
  * BİRİM HASSASİYETİ — EFEKTİF MİKTARDA (T130)
  *
  * Kural YAZILAN sayıya bakıyor: girilen miktar × barkod çarpanı, ürünün
@@ -592,6 +1540,73 @@ interface WriteFlags {
   inventory: InventoryCheck | undefined
   importRunId: string | null
   guard: ((tx: Tx) => Promise<void>) | undefined
+  /** Fiyatsız OPENING yalnız yeni ürünün başlangıç stoğunda (PRC-05, `writeInitialStock`). */
+  allowUnpricedOpening: boolean
+}
+
+/** Yeni ürün formunun başlangıç stoğu: ürün, miktar ve isteğe bağlı depo. */
+export interface InitialStockInput {
+  productId: string
+  qty: number
+  depotId?: string
+  /** Ürünün alış fiyatı; yoksa hareket fiyatsız yazılıyor (PRC-05 istisnası). */
+  unitPrice?: number
+}
+
+/**
+ * ============================================================================
+ * YENİ ÜRÜNÜN BAŞLANGIÇ STOĞU — çağıranın transaction'ında (T259)
+ *
+ * Ürün formu ürünü ve başlangıç stoğunu TEK transaction'da yazıyor: `createMovement`
+ * kendi transaction'ını açtığı için ayrı çağrılsaydı, stok reddedildiğinde (depo
+ * seçilmedi, birime uymayan miktar) ürün stoksuz kalırdı ve kullanıcı aynı stok
+ * koduyla yeniden deneyemezdi. Bu yüzden aynı kapının içi (`writeMovement`) burada,
+ * aynı modülde (INV-3) çağrılıyor: yetki, şema, depo kuralı, birim hassasiyeti,
+ * kilit, ilk hareket ve idempotency `createMovement` ile aynı.
+ *
+ * Sebep her zaman OPENING ve sunucu seçiyor; istemci sebep ya da fiyat seçemiyor.
+ * Fiyatsız OPENING YALNIZ burada (PRC-05, kullanıcı kararı 2026-12-02): yeni ürünün
+ * alış fiyatı bilinmeyebilir ve ürün oluşturmayı engellememeli. Değer kaybolmuyor:
+ * stok değeri hareketin değil ürünün güncel alış fiyatından (PRC-12), fiyat
+ * sonradan girilince değere giriyor; o zamana kadar "fiyatı bilinmeyen" sayılıyor.
+ * Hareket ekranındaki OPENING'de fiyat zorunluluğu değişmedi.
+ *
+ * Deadlock yeniden denemesi yok: ürün bu transaction'da açıldı, satırını başka
+ * kimse kilitleyemiyor.
+ * ============================================================================
+ */
+export async function writeInitialStock(
+  tx: Tx,
+  actor: Actor,
+  initial: InitialStockInput,
+): Promise<CreateMovementResponse> {
+  const alanlar: LogFields = { tenantId: actor.tenantId, userId: actor.userId, source: 'web' }
+  return logged(
+    'hareket',
+    alanlar,
+    async () => {
+      requirePermission(actor, 'movement:create')
+      const input = parseInput({
+        idempotencyKey: randomUUID(),
+        productId: initial.productId,
+        ...(initial.depotId ? { depotId: initial.depotId } : {}),
+        qty: initial.qty,
+        reason: 'OPENING',
+        ...(initial.unitPrice !== undefined ? { unitPrice: initial.unitPrice } : {}),
+        clientCreatedAt: new Date().toISOString(),
+      })
+      alanlar.reason = input.reason
+      alanlar.idempotencyKey = input.idempotencyKey
+      return writeMovement(tx, actor, input, {
+        requireFirstMovement: true,
+        inventory: undefined,
+        importRunId: null,
+        guard: undefined,
+        allowUnpricedOpening: true,
+      })
+    },
+    (result) => ({ productId: result.productId, delta: result.delta.toString(), duplicate: result.duplicate }),
+  )
 }
 
 async function writeMovement(
@@ -791,7 +1806,7 @@ async function writeMovement(
   //
   // "Bugün" SUNUCU saatinden: istemciden gelseydi ileri tarihli fiyat
   // kontrolü (T89) istemcinin saatini geri alarak atlanırdı.
-  const price = resolvePrice(input, target, canSeePrices(actor.role), todayIso())
+  const price = resolvePrice(input, target, canSeePrices(actor), todayIso(), flags.allowUnpricedOpening)
 
   const [inserted] = await tx
     .insert(stockMovements)
@@ -943,6 +1958,7 @@ function resolvePrice(
   product: PriceContext,
   canSeeAllPrices: boolean,
   today: string,
+  allowUnpricedOpening: boolean,
 ): ResolvedPrice {
   const basis = reasonPriceBasis(input.reason)
   const priceDate = resolvePriceDate(input, today)
@@ -977,7 +1993,9 @@ function resolvePrice(
     // Diğer sebeplerde zorunlu DEĞİL: bugünün akışını kıran bir
     // zorunluluk, veri toplanmaya başlamadan kullanıcıyı formdan
     // kaçırırdı (T88).
-    if (input.reason === 'OPENING') {
+    //
+    // İstisna (PRC-05, T259): yeni ürünün başlangıç stoğu (`writeInitialStock`).
+    if (input.reason === 'OPENING' && !allowUnpricedOpening) {
       throw new AppError('PRICE_REQUIRED', 'OPENING movements must carry a unit price', {
         reason: input.reason,
         reasonLabel: reasonLabel(input.reason as MovementReason),
@@ -1277,7 +2295,7 @@ function lookupOf(
   }
   // Alan YALNIZCA yetkiliye ekleniyor; `null` atayıp geçmek "alış
   // fiyatı girilmemiş" gibi okunur ve ekran ikisini ayıramaz.
-  if (canSeePrices(actor.role)) lookup.purchasePrice = money(row.purchasePrice)
+  if (canSeePrices(actor)) lookup.purchasePrice = money(row.purchasePrice)
   return lookup
 }
 
@@ -1379,6 +2397,14 @@ async function resolveProduct(tx: Tx, tenantId: string, productId: string | unde
  * göründüğü için ancak bir sonraki sayımda "kayıp" olarak ortaya çıkardı.
  *
  * Yabancı anahtar kiracıyı kontrol etmiyor (RLS'i atlar); kontrol burada.
+ *
+ * ARŞİVLİ DEPO (T226). Arşivli depoya hareket yazılmıyor ve arşivli depolar
+ * sayılmıyor ("tek depo" = tek AKTİF depo). Depo satırı `FOR KEY SHARE` ile
+ * okunuyor ve transaction sonuna kadar tutuluyor: arşiv aynı satırı `FOR UPDATE`
+ * ile alıp stoğu ondan SONRA sayıyor (`depot-management.ts`). Kilitsiz okunsaydı
+ * arşiv "stok yok" dedikten sonra bu hareket arşivli depoya stok yazardı.
+ * Arşiv kilidi tutuyorsa bu okuma bekliyor ve satırın güncel halini görüyor.
+ * `KEY SHARE`: yeniden adlandırmayı ve diğer hareketleri bekletmiyor.
  */
 async function resolveDepot(
   tx: Tx,
@@ -1387,21 +2413,27 @@ async function resolveDepot(
 ): Promise<{ id: string; name: string } | null> {
   if (depotId !== undefined) {
     const [row] = await tx
-      .select({ id: depots.id, name: depots.name })
+      .select({ id: depots.id, name: depots.name, archivedAt: depots.archivedAt })
       .from(depots)
       .where(and(eq(depots.tenantId, tenantId), eq(depots.id, depotId)))
       .limit(1)
+      .for('key share')
     if (!row) throw new AppError('NOT_FOUND', `depot ${depotId} not found`, { depotId })
-    return row
+    if (row.archivedAt !== null) {
+      throw new AppError('DEPOT_ARCHIVED', `depot ${depotId} is archived`, { depotId, name: row.name })
+    }
+    return { id: row.id, name: row.name }
   }
 
   const rows = await tx
-    .select({ id: depots.id, name: depots.name })
+    .select({ id: depots.id })
     .from(depots)
-    .where(eq(depots.tenantId, tenantId))
+    .where(and(eq(depots.tenantId, tenantId), isNull(depots.archivedAt)))
     .limit(2)
   if (rows.length === 0) return null
-  if (rows.length === 1) return rows[0]!
+  // Tek depo: aynı kilitli yoldan. Bu sorgu ile yazım arasında arşivlenmiş
+  // olabilir; o durumda sessizce atanmamış stoğa yazmak yerine reddediliyor.
+  if (rows.length === 1) return resolveDepot(tx, tenantId, rows[0]!.id)
   throw new AppError('DEPOT_REQUIRED', 'tenant has several depots; depot is required')
 }
 
@@ -1633,6 +2665,31 @@ export interface MovementRow {
   /** Fiyat nereden geldi: liste / elle / tahmini … (T89). */
   priceSource?: string | null
   createdAt: Date
+  /**
+   * Bu satır GERİ ALINDIYSA onu geri alan ters hareket (T127). Kim, ne zaman,
+   * neden: çalışan kendi hareketinin neden etkisiz kaldığını görebilsin.
+   */
+  reversedBy: { at: Date; userName: string; note: string | null } | null
+  /** Bu satır bir TERS HAREKETSE geri aldığı özgün hareket. */
+  reverses: { id: string; at: Date; reason: string } | null
+}
+
+/**
+ * FAALİYET SÜZGECİ (T127, Dilim 3). Geri alınmış hareket ile onu geri alan
+ * ters hareket net faaliyet göstergelerinde (günlük giriş/çıkış, kasa açığı)
+ * BİRLİKTE sayılmıyor: hatalı girilen 100'lük alım hem giriş hem çıkış olarak
+ * görünseydi işletmenin o günkü hareketi olduğundan büyük çıkardı. İkisi de
+ * defterde, hareket listesinde ve Excel'de duruyor; stok miktarı hesabı bu
+ * süzgeci KULLANMAZ. Sonuç: bir hareket geri alınınca geçmiş günlerin
+ * göstergeleri de değişir.
+ *
+ * `alias`, sorgudaki `stock_movements` takma adı (yoksa tablo adı).
+ */
+export function activeMovementSql(alias = 'stock_movements') {
+  const m = sql.raw(alias)
+  return sql`${m}.reverses_id IS NULL AND NOT EXISTS (
+    SELECT 1 FROM stock_movements rv
+     WHERE rv.tenant_id = ${m}.tenant_id AND rv.reverses_id = ${m}.id)`
 }
 
 export async function listMovements(
@@ -1644,6 +2701,9 @@ export async function listMovements(
   // Yetki kontrolü burada: movementUserScope, read:all olmayan role
   // read:own arar ve ikisi de yoksa 403 fırlatır.
   const scopedUserId = movementUserScope(actor, q.userId)
+  const reversal = alias(stockMovements, 'reversal')
+  const reversalUser = alias(users, 'reversal_user')
+  const reversedOriginal = alias(stockMovements, 'reversed_original')
 
   const rows = await withTenant(
     actor.tenantId,
@@ -1666,10 +2726,30 @@ export async function listMovements(
           priceDate: stockMovements.priceDate,
           priceSource: stockMovements.priceSource,
           createdAt: stockMovements.createdAt,
+          reversalAt: reversal.createdAt,
+          reversalUser: reversalUser.name,
+          reversalNote: reversal.note,
+          originalId: reversedOriginal.id,
+          originalAt: reversedOriginal.createdAt,
+          originalReason: reversedOriginal.reason,
         })
         .from(stockMovements)
         .innerJoin(products, eq(products.id, stockMovements.productId))
         .innerJoin(users, eq(users.id, stockMovements.userId))
+        // Kiracı koşulu birleştirmelerde de yazılı; RLS zaten süzüyor, bu
+        // satırlar `movements_reverses_uq` indeksini kullandırıyor.
+        .leftJoin(
+          reversal,
+          and(eq(reversal.tenantId, stockMovements.tenantId), eq(reversal.reversesId, stockMovements.id)),
+        )
+        .leftJoin(reversalUser, eq(reversalUser.id, reversal.userId))
+        .leftJoin(
+          reversedOriginal,
+          and(
+            eq(reversedOriginal.tenantId, stockMovements.tenantId),
+            eq(reversedOriginal.id, stockMovements.reversesId),
+          ),
+        )
         .where(
           and(
             eq(stockMovements.tenantId, actor.tenantId),
@@ -1690,8 +2770,13 @@ export async function listMovements(
 
   return redactMovementPricesAll(
     actor,
-    rows.map((r) => ({
+    rows.map(({ reversalAt, reversalUser, reversalNote, originalId, originalAt, originalReason, ...r }) => ({
       ...r,
+      reversedBy: reversalAt ? { at: reversalAt, userName: reversalUser ?? '', note: reversalNote } : null,
+      reverses:
+        originalId && originalAt && originalReason
+          ? { id: originalId, at: originalAt, reason: originalReason }
+          : null,
       delta: scaledToNumber(parseScaled(r.delta)),
       unitPrice: money(r.unitPrice),
       listPrice: money(r.listPrice),

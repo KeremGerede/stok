@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
+import { HIDDEN_SECTIONS } from '../src/lib/release'
 
 /**
  * ============================================================================
@@ -85,6 +86,12 @@ async function kaydetVeBekle(page: Page, kalem: number) {
   await expect(page.getByRole('status').filter({ hasText: 'kaydedildi' })).toBeVisible()
 }
 
+// İlk yayında Tedarikçiler gizli (PRD-33, K2 onayı 2026-12-16): bu dosyanın dört
+// senaryosu da tedarikçi ekranını (açma, dosya önizleme, kart) sürüyor ve gizliyken
+// ekrana ulaşılamıyor. Bölüm `release.ts`'te açılınca kendiliğinden yeniden koşar.
+// Gizlilik `gizli-bolumler.spec.ts`'te, tedarikçi altyapısı core testlerinde sınanıyor.
+test.skip(HIDDEN_SECTIONS.suppliers, 'Tedarikçiler ilk yayında gizli (PRD-33).')
+
 test.beforeEach(async ({ page }) => {
   page.on('pageerror', (err) => {
     throw new Error(`Sayfada işlenmemiş hata: ${err.message}`)
@@ -131,6 +138,14 @@ test('YÖNETİCİ: tedarikçi açar, önizler, kaydeder, eşleştirir; fiyat de�
   // çizildiği, önceden doldurulmuş değerinden bekleniyor (T109'un dersi).
   const aramaKutusu = page.getByRole('searchbox', { name: 'Ürün adı, stok kodu ya da barkod' })
   await expect(aramaKutusu, 'bağlama paneli açılmadı').toHaveValue(`Silgi ${n}`)
+  // Barkodla arama ürünü TEK satırda veriyor (T211): liste araması artık barkodu
+  // da buluyor; barkod isabeti ile ürün listesi aynı ürünü iki kez getirmemeli.
+  await aramaKutusu.fill(elleUrun.barkod)
+  await page.getByRole('button', { name: 'Ara', exact: true }).click()
+  await expect.poll(() => new URL(page.url()).searchParams.get('ara')).toBe(elleUrun.barkod)
+  // Panel satırı kendi bağlama formunu taşıyan `li`; dıştaki kalem satırı da adı içeriyor.
+  await expect(page.locator('li:has(> form)').filter({ hasText: elleUrun.ad })).toHaveCount(1)
+  await expect(page.getByRole('button', { name: 'Bu ürüne bağla' })).toHaveCount(1)
   await aramaKutusu.fill(elleUrun.sku)
   await page.getByRole('button', { name: 'Ara', exact: true }).click()
   await expect(page.locator('main')).toContainText(elleUrun.ad)

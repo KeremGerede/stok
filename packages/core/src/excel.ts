@@ -119,6 +119,18 @@ export interface StockExportRow {
   lastMovementAt: Date | null
 }
 
+/**
+ * Bir satırın geri alma durumu (T127): `REVERSED` geri alınmış özgün hareket,
+ * `REVERSAL` onu geri alan ters hareket. Defterde ikisi de kalıyor ve dökümde
+ * ikisi de görünüyor; sütun olmasaydı okuyan aynı ürün için bir çıkış ve bir
+ * girişi iki ayrı iş sayardı.
+ */
+export type ReversalState = 'REVERSED' | 'REVERSAL'
+
+export function reversalStateLabel(state: ReversalState | null): string | null {
+  return state === 'REVERSED' ? 'Geri alındı' : state === 'REVERSAL' ? 'Geri alma' : null
+}
+
 export interface MovementExportRow {
   createdAt: Date
   sku: string
@@ -129,6 +141,9 @@ export interface MovementExportRow {
   delta: number
   unit: Unit
   note: string | null
+  reversalState: ReversalState | null
+  /** Bağlı hareketin tarihi: geri alınmış satırda ters hareketin, ters satırda özgün hareketin. */
+  linkedAt: Date | null
   unitPrice?: number | null
   listPrice?: number | null
   priceOverrideReason?: PriceOverrideReason | null
@@ -180,7 +195,15 @@ export function movementColumns(includePrices: boolean): SheetColumn<MovementExp
     { header: 'Birim', width: 10, value: (r) => r.unit },
     { header: 'Not', width: 30, value: (r) => r.note },
   ]
-  if (!includePrices) return base
+  // Geri alma nedeni ve geri alan kullanıcı ters satırın "Not" ve "Kullanıcı"
+  // sütunlarında; iki satır bu tarihle eşleşiyor (T127). Sütunlar EN SONDA:
+  // araya girselerdi fiyat sütunları iki sağa kayar, dökümü sütun harfiyle
+  // okuyan hazır tablolar sessizce yanlış sütunu okurdu.
+  const reversal: SheetColumn<MovementExportRow>[] = [
+    { header: 'Durum', width: 14, value: (r) => reversalStateLabel(r.reversalState) },
+    { header: 'Bağlı Hareket Tarihi', width: 20, value: (r) => r.linkedAt, format: DATE_FORMAT },
+  ]
+  if (!includePrices) return [...base, ...reversal]
   /**
    * KASA AÇIĞI ÜÇ SÜTUNLA RAPORLANIYOR (T88): liste, gerçekleşen, sebep.
    * Yalnızca "Birim Fiyat" konsaydı 100 ₺'lik bir satır masum görünürdü —
@@ -215,6 +238,7 @@ export function movementColumns(includePrices: boolean): SheetColumn<MovementExp
       width: 16,
       value: (r) => (r.priceSource ? priceSourceLabel(r.priceSource) : null),
     },
+    ...reversal,
   ]
 }
 

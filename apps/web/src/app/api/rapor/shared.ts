@@ -36,6 +36,7 @@ export function stockQuery(params: URLSearchParams): Record<string, unknown> {
     onlyCritical: flag(params, 'kritik'),
     onlyOutOfStock: flag(params, 'stokyok'),
     awaitingAssignment: flag(params, 'atama'),
+    onlyMissingPrice: flag(params, 'fiyateksik'),
     includeArchived: flag(params, 'arsiv'),
   }
 }

@@ -1,9 +1,17 @@
-import { AppError, type MovementReason, TRANSFER_REASONS, formatQty, reasonLabel, type Unit } from '@stok/shared'
+import {
+  AppError,
+  type MovementReason,
+  REVERSAL_REASONS,
+  TRANSFER_REASONS,
+  formatQty,
+  reasonLabel,
+  type Unit,
+} from '@stok/shared'
 import { type Db, appDb, pgConstraint, pgErrorCode, withTenant } from '@stok/db'
 import { sql } from 'drizzle-orm'
 import type { Actor } from './authz'
 import { XLSX_CONTENT_TYPE, type MailTransport } from './mail'
-import { buildWorkbook, type SheetColumn } from './excel'
+import { buildWorkbook, type ReversalState, reversalStateLabel, type SheetColumn } from './excel'
 import {
   type JobHandler,
   type JobOptions,
@@ -12,7 +20,7 @@ import {
   runQueuedJobs,
 } from './jobs'
 import { systemHealth } from './health'
-import { checkStockInvariant } from './movements'
+import { activeMovementSql, checkStockInvariant } from './movements'
 import { pruneTenantImportRuns } from './import-runs'
 import { pruneAttempts } from './rate-limit'
 import { criticalStockCondition } from './stock-rules'
@@ -76,6 +84,8 @@ export interface DailyMovementRow {
   priceOverrideReason: string | null
   /** `(liste − birim) × miktar`. Pozitif = kasada eksik kalan tutar. */
   gap: number | null
+  /** Geri alınmış hareket ya da ters hareket (T127); sayılara girmiyor, listede duruyor. */
+  reversalState: ReversalState | null
 }
 
 export interface DailySummary {
@@ -121,6 +131,7 @@ export async function dailySummary(
         list_price: string | null
         price_override_reason: string | null
         gap: string | null
+        active: boolean
       }>(sql`
         SELECT m.created_at, p.sku, p.name AS product_name, p.unit,
                u.name AS user_name, m.reason, m.delta::text AS delta,
@@ -128,7 +139,8 @@ export async function dailySummary(
                CASE
                  WHEN m.unit_price IS NULL OR m.list_price IS NULL THEN NULL
                  ELSE ((m.list_price - m.unit_price) * abs(m.delta))::text
-               END AS gap
+               END AS gap,
+               (${activeMovementSql('m')}) AS active
           FROM stock_movements m
           JOIN products p ON p.id = m.product_id
           JOIN users u    ON u.id = m.user_id
@@ -148,13 +160,26 @@ export async function dailySummary(
         listPrice: r.list_price === null ? null : Number(r.list_price),
         priceOverrideReason: r.price_override_reason,
         gap: r.gap === null ? null : Number(r.gap),
+        reversalState: r.active
+          ? null
+          : REVERSAL_REASONS.includes(r.reason as MovementReason)
+            ? ('REVERSAL' as const)
+            : ('REVERSED' as const),
       }))
 
       // Yalnızca SEBEBİ OLAN sapmalar açık sayılıyor. Sebepsiz sapma
       // veritabanına zaten giremiyor (T88); sebebi olmayan ama fiyatı
       // listeye eşit satırların `gap`'i 0 ve onları saymak "bugün 240
       // harekette açık var" gibi anlamsız bir sayı üretirdi.
-      const gapli = list.filter((r) => r.priceOverrideReason !== null && r.gap !== null)
+      //
+      // GERİ ALINAN SATIŞ AÇIK DEĞİL (T127): hareket hatalıydı ve tersi yazıldı;
+      // sayılsaydı patron hiç gerçekleşmemiş bir indirimi kasa açığı olarak
+      // okurdu. Ters hareket fiyat taşımıyor, `gap`'i zaten yok. Sonuç: bir
+      // hareket sonradan geri alınırsa o günün yeniden üretilen özeti, o gün
+      // gönderilmiş e-postadaki sayıdan farklı olur.
+      const gapli = list.filter(
+        (r) => r.reversalState === null && r.priceOverrideReason !== null && r.gap !== null,
+      )
       const perUser = new Map<string, number>()
       for (const r of gapli) perUser.set(r.userName, (perUser.get(r.userName) ?? 0) + r.gap!)
       let topGapUser: DailySummary['topGapUser'] = null
@@ -173,7 +198,8 @@ export async function dailySummary(
 
       // Depo transferi giriş/çıkış değil, yer değişikliği (T223): sayılarda yok,
       // ekteki satır listesinde (`rows`) duruyor ki ayrıntıda izlenebilsin.
-      const flow = list.filter((r) => !TRANSFER_REASONS.includes(r.reason))
+      // Geri alınan hareket ve ters hareketi de aynı: faaliyet değil, listede var.
+      const flow = list.filter((r) => r.reversalState === null && !TRANSFER_REASONS.includes(r.reason))
       return {
         day,
         movementCount: flow.length,
@@ -228,6 +254,7 @@ const dailyColumns: SheetColumn<DailyMovementRow>[] = [
   { header: 'Birim Fiyat', width: 14, value: (r) => r.unitPrice, format: '#,##0.00' },
   { header: 'Sapma Sebebi', width: 22, value: (r) => r.priceOverrideReason },
   { header: 'Kasa Farkı', width: 14, value: (r) => r.gap, format: '#,##0.00' },
+  { header: 'Durum', width: 14, value: (r) => reversalStateLabel(r.reversalState) },
 ]
 
 /**

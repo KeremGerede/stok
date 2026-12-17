@@ -3,7 +3,6 @@ import {
   AppError,
   type ImportRowAction,
   type Unit,
-  UNITS,
   formatQty,
   inventoryAdjustmentSchema,
   unitDecimals,
@@ -12,7 +11,17 @@ import { type Db, type Tx, importRunRows, products, stockMovements, withTenant }
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { type Actor, requirePermission } from './authz'
-import { NO_DEPOT_MESSAGE, depotKeys, depotNameIssue, depotNameOf, implicitRowDepot } from './depot-keys'
+import { AMBIGUOUS_SKU_PREFIX, ambiguousSkus } from './sku-keys'
+import {
+  NO_DEPOT_MESSAGE,
+  type NewDepotsPlan,
+  archivedDepotMessage,
+  depotKeys,
+  depotNameIssue,
+  depotNameOf,
+  implicitRowDepot,
+  newDepotUnconfirmedMessage,
+} from './depot-keys'
 import {
   type ImportIssue,
   type PreviewRow,
@@ -24,6 +33,7 @@ import {
   messageOf,
   parseUnit,
   previewImport,
+  unitMismatchMessage,
 } from './import'
 import {
   INVENTORY_COLUMN_LABELS,
@@ -157,6 +167,8 @@ export interface InventoryPreview {
   }
   /** Stoğu yazılacak satırların depoları; `isNew` onayda açılacak. */
   depots: { name: string; isNew: boolean }[]
+  /** Dosyanın yeni depoları ve onay durumu (B4); yeni depo yoksa `null`. */
+  newDepots: NewDepotsPlan | null
   /** Ürün adımlarının ürün aktarımı önizlemesi (fiyat sayıları ve örnekleri için). */
   productRows: PreviewRow[]
   /** Sunucuda, kaydedilen hücrelerden hesaplanan içerik parmak izi (K3); stok yoksa boş. */
@@ -252,10 +264,8 @@ interface ExistingProduct {
 interface LookedUp {
   depots: Awaited<ReturnType<typeof depotKeys>>
   productBySku: Map<string, ExistingProduct>
-  /** Tam eşleşmeyen kod → aynı sayılabilecek mevcut ürün kodları. */
-  looseProducts: Map<string, string[]>
-  /** Tam eşleşmeyen kod → gevşek anahtarı (dosya içi çakışma için). */
-  looseKeyOf: Map<string, string>
+  /** Tam eşleşmeyen ve belirsiz kod → satır hatası (`sku-keys.ts`). */
+  ambiguous: Map<string, string>
   /** Ürün → depo (null = atanmamış) → miktar (ölçekli). */
   stock: Map<string, Map<string | null, bigint>>
 }
@@ -292,21 +302,8 @@ async function lookup(tenantId: string, depotNames: string[], skus: string[], db
       const matched = new Set(exact.map((p) => p.sku))
       const unmatched = skus.filter((s) => !matched.has(s))
 
-      // BELİRSİZ EŞLEŞME: büyük/küçük harf ve baştaki sıfırlar dışında aynı kod.
-      // "abc-1" ile "ABC-1", "00123" ile "123" aynı malzeme olabilir de olmayabilir
-      // de; otomatik eşleştirmek ya da yeni ürün açmak ikisi de sessiz hata olurdu.
-      const loose =
-        unmatched.length === 0
-          ? []
-          : [
-              ...(await tx.execute<{ file_sku: string; loose: string; product_sku: string | null }>(sql`
-                SELECT f.sku AS file_sku, ltrim(tr_norm(f.sku), '0') AS loose, p.sku AS product_sku
-                  FROM jsonb_array_elements_text(${JSON.stringify(unmatched)}::jsonb) AS f(sku)
-                  LEFT JOIN products p
-                    ON p.tenant_id = ${tenantId}::uuid
-                   AND ltrim(tr_norm(p.sku), '0') = ltrim(tr_norm(f.sku), '0')
-              `)),
-            ]
+      // BELİRSİZ EŞLEŞME (`sku-keys.ts`): Mal Kabul ile aynı kural.
+      const ambiguous = await ambiguousSkus(tx, tenantId, unmatched)
 
       const ids = exact.map((p) => p.id)
       const sums =
@@ -322,12 +319,6 @@ async function lookup(tenantId: string, depotNames: string[], skus: string[], db
               .where(and(eq(stockMovements.tenantId, tenantId), inArray(stockMovements.productId, ids)))
               .groupBy(stockMovements.productId, stockMovements.depotId)
 
-      const looseProducts = new Map<string, string[]>()
-      const looseKeyOf = new Map<string, string>()
-      for (const r of loose) {
-        looseKeyOf.set(r.file_sku, r.loose)
-        if (r.product_sku !== null) looseProducts.set(r.file_sku, [...(looseProducts.get(r.file_sku) ?? []), r.product_sku])
-      }
       const stock = new Map<string, Map<string | null, bigint>>()
       for (const s of sums) {
         const byDepot = stock.get(s.productId) ?? new Map<string | null, bigint>()
@@ -356,8 +347,7 @@ async function lookup(tenantId: string, depotNames: string[], skus: string[], db
             },
           ]),
         ),
-        looseProducts,
-        looseKeyOf,
+        ambiguous,
         stock,
       }
     },
@@ -418,9 +408,16 @@ function cellKey(field: InventoryField, text: string): string {
 export async function previewInventory(
   actor: Actor,
   raw: RawInventoryRow[],
-  options: { db?: Db; columns?: readonly InventoryField[]; priceUpdates?: PriceUpdateOptions } = {},
+  options: {
+    db?: Db
+    columns?: readonly InventoryField[]
+    priceUpdates?: PriceUpdateOptions
+    /** Dosyanın yeni depolarının açılması onaylandı mı (B4); yoksa kapalı. */
+    createNewDepots?: boolean
+  } = {},
 ): Promise<InventoryPreview> {
   requirePermission(actor, 'count:approve')
+  const depotsConfirmed = options.createNewDepots === true
   const columns = options.columns ?? INVENTORY_FIELDS.filter((f) => raw.some((r) => r.cells[f] !== undefined))
   const stockColumn = columns.includes('qty')
   // Sütunu olmayan fiyat güncellenemez (PRC-16); dosyada geçerli satır olmasa da
@@ -459,26 +456,14 @@ export async function previewInventory(
     }
   }
 
-  // Belirsiz eşleşme kod başına; gevşek anahtarları dosya içinde de çakışabilir.
-  const looseGroups = new Map<string, Set<string>>()
-  for (const [sku, key] of found.looseKeyOf) {
-    looseGroups.set(key, (looseGroups.get(key) ?? new Set()).add(sku))
-  }
+  // Belirsiz eşleşme kod başına (`sku-keys.ts`).
   for (const p of parsed) {
     if (p.sku === '' || found.productBySku.has(p.sku)) continue
-    const existing = found.looseProducts.get(p.sku)
-    const siblings = [...(looseGroups.get(found.looseKeyOf.get(p.sku) ?? '') ?? [])].filter((s) => s !== p.sku)
-    if (existing?.length || siblings.length > 0) {
-      p.issues.push({
-        column: label('sku'),
-        message: existing?.length
-          ? `Belirsiz eşleşme: sistemde "${existing[0]}" kodlu ürün var; kod tam aynı değil. Kodu düzeltin.`
-          : `Belirsiz eşleşme: dosyada "${siblings[0]}" kodu da var; aynı ürün mü anlaşılmıyor. Kodu düzeltin.`,
-      })
-    }
+    const message = found.ambiguous.get(p.sku)
+    if (message) p.issues.push({ column: label('sku'), message })
   }
   const ambiguous = new Set(
-    parsed.filter((p) => p.issues.some((i) => i.message.startsWith('Belirsiz eşleşme'))).map((p) => p.rowNumber),
+    parsed.filter((p) => p.issues.some((i) => i.message.startsWith(AMBIGUOUS_SKU_PREFIX))).map((p) => p.rowNumber),
   )
 
   // Satır kuralları (mevcut ürün): arşiv, birim, kesirli adet.
@@ -487,16 +472,33 @@ export async function previewInventory(
     if (!product) continue
     if (product.archived) p.issues.push({ column: label('sku'), message: 'Ürün arşivlenmiş; envanteri güncellenmez' })
     if (p.unit && p.unit !== product.unit) {
-      p.issues.push({ column: label('unit'), message: `Birim ürünün biriminden farklı (ürün: ${UNITS[product.unit].tr})` })
+      p.issues.push({ column: label('unit'), message: unitMismatchMessage(product.unit) })
     }
     if (p.qty !== undefined && !fitsUnit(p.qty, product.unit)) {
       p.issues.push({ column: label('qty'), message: FRACTIONAL_COUNT_MESSAGE })
     }
   }
 
+  // YENİ DEPO ONAYI YOK (B4, `depot-keys.ts`): yeni depoya stok yazacak satırın
+  // tamamı atlanıyor. Bu satırlar aşağıdaki ürün birleştirmesine ve sahip satır
+  // seçimine GİRMİYOR: girseydi atlanan satırın adı ya da kategorisi aynı ürünün
+  // başka depodaki geçerli satırına yazılır, çelişkisi o satırı da düşürürdü.
+  // Miktarı boş satır da (KK2): stok yazmasa da onaylanmamış depoya açıkça atıf
+  // yapıyor; işlenseydi o satırın ürün ve fiyat değişikliği onaysız yazılırdı.
+  // Onayla işleniyor ama depo açmıyor: açılacak depoya yazılacak stok yok.
+  const unconfirmed = new Set<ParsedCells>()
+  if (!depotsConfirmed) {
+    for (const p of parsed) {
+      if (p.depotName === '' || depotNameIssue(p.depotName)) continue
+      if (found.depots.byKey.has(keyOf(p))) continue
+      p.issues.push({ column: label('depot'), message: newDepotUnconfirmedMessage(p.depotName) })
+      unconfirmed.add(p)
+    }
+  }
+
   // KOD BAŞINA ÜRÜN HÜCRELERİ: kodun bütün satırlarından birleştiriliyor.
   const bySku = new Map<string, ParsedCells[]>()
-  for (const p of parsed) if (p.sku !== '') bySku.set(p.sku, [...(bySku.get(p.sku) ?? []), p])
+  for (const p of parsed) if (p.sku !== '' && !unconfirmed.has(p)) bySku.set(p.sku, [...(bySku.get(p.sku) ?? []), p])
   const productFields = INVENTORY_PRODUCT_FIELDS.filter((f) => columns.includes(f))
   const merged = new Map<string, Partial<Record<InventoryField, string>>>()
   for (const [sku, group] of bySku) {
@@ -525,7 +527,7 @@ export async function previewInventory(
     const cells = merged.get(sku)!
     const isNew = !found.productBySku.has(sku)
     // Yeni üründe ad ve birim zorunlu (envanter kuralı); mevcut üründe birim gönderilmiyor (K5).
-    if (isNew && !cells.name) owner.issues.push({ column: label('name'), message: 'Yeni ürün için Malzeme Açıklaması gerekli' })
+    if (isNew && !cells.name) owner.issues.push({ column: label('name'), message: 'Yeni ürün için Ürün Adı gerekli' })
     else if (isNew && !cells.unit) owner.issues.push({ column: label('unit'), message: 'Yeni ürün için Birim gerekli' })
     if (owner.issues.length > 0) {
       for (const p of bySku.get(sku)!) if (p !== owner) p.issues.push(...owner.issues.map((i) => ({ ...i })))
@@ -603,9 +605,15 @@ export async function previewInventory(
         depotKey = implicit.key
         depotName = implicit.name
       }
+      const archivedDepot = depotKey ? found.depots.byKey.get(depotKey) : undefined
       if (p.depotName === '' && implicit.kind === 'multi') {
         data.stockSkip = 'NO_DEPOT'
         message = NO_DEPOT_MESSAGE
+      } else if (archivedDepot?.archived) {
+        // Arşivli depo sessizce etkinleşmiyor ve aynı adla yenisi açılmıyor (T226):
+        // sayım yazılmıyor, ürün bilgisi yine güncelleniyor.
+        data.stockSkip = 'NO_DEPOT'
+        message = archivedDepotMessage(archivedDepot.name)
       } else {
         const existingDepot = depotKey ? found.depots.byKey.get(depotKey) : undefined
         const byDepot = product ? found.stock.get(product.id) : undefined
@@ -654,6 +662,20 @@ export async function previewInventory(
     if (!key || r.data?.targetQty === undefined || depotsSeen.has(key)) continue
     depotsSeen.set(key, { name: r.data.depotName!, isNew: Boolean(r.data.newDepot) })
   }
+  // Onay yoksa yalnız başka hatası olmayan satırların depoları: onay verilince
+  // açılacak olanlar. Başka sebeple hatalı satır onayla da depo açmıyor.
+  const waiting = [...unconfirmed].filter((p) => p.issues.length === 1)
+  // Onayın konusu (`NewDepotsPlan`) iki durumda da aynı satırlar: Ambar'da yeni
+  // depo yazan ve başka hatası olmayanlar. Onaylıysa açılacaklar yalnız stok
+  // yazılan depolar; miktarı boş ya da depoya atama bekleyen satır depo açmıyor.
+  const asking = depotsConfirmed
+    ? parsed.filter(
+        (p) =>
+          p.issues.length === 0 && p.depotName !== '' && !depotNameIssue(p.depotName) && !found.depots.byKey.has(keyOf(p)),
+      )
+    : waiting
+  const pendingDepots = [...new Map(asking.map((p) => [keyOf(p), p.depotName])).values()]
+  const opensDepots = depotsConfirmed ? [...depotsSeen.values()].filter((d) => d.isNew).map((d) => d.name) : []
 
   const applicable = new Set(rows.filter((r) => r.action !== 'error').map((r) => r.sku))
   const count = (a: InventoryRowAction) => rows.filter((r) => r.action === a).length
@@ -681,6 +703,10 @@ export async function previewInventory(
       noDepot: rows.filter((r) => r.data?.stockSkip === 'NO_DEPOT').length,
     },
     depots: [...depotsSeen.values()],
+    newDepots:
+      pendingDepots.length > 0
+        ? { names: pendingDepots, opens: opensDepots, skippedRows: waiting.length, confirmed: depotsConfirmed }
+        : null,
     productRows: productPreview.rows.filter((r) => applicable.has(r.sku)),
     contentHash: contentHashOf(parsed, keyOf),
   }
@@ -736,8 +762,31 @@ export function inventoryKey(runId: string, rowNumber: number): string {
  *
  * Eşzamanlı ikinci açılışa dayanıklı (`ON CONFLICT`): aynı adı aynı anda
  * başka biri açtıysa o depo kullanılıyor. Ad, anahtarın dosyadaki ilk yazımı.
+ *
+ * YENİ DEPO ONAYI (B4): `allowNew` kullanıcının BU önizlemenin yeni depolarını
+ * onayladığı (`createNewDepots` + önizleme kimliği). Onay yokken açılacak depo
+ * kalmışsa hiçbir şey açılmıyor ve onay reddediliyor. Kontrol depoyu açan tek
+ * yolda: ekrandaki kutu ve önizleme istek doğrudan gönderilerek atlanabilirdi.
+ * "Açılacak" bugünkü veritabanına göre: önizlemeden sonra aynı adla açılmış depo
+ * onay istemiyor, çünkü yeni depo açılmıyor.
  */
-export async function resolveRunDepots(tx: Tx, tenantId: string, runId: string): Promise<void> {
+export async function resolveRunDepots(tx: Tx, tenantId: string, runId: string, allowNew: boolean): Promise<void> {
+  if (!allowNew) {
+    const [needed] = await tx.execute<{ name: string }>(sql`
+      SELECT r.data->>'depotName' AS name
+        FROM import_run_rows r
+       WHERE r.tenant_id = ${tenantId}::uuid AND r.run_id = ${runId}::uuid AND r.status = 'PENDING'
+         AND r.data->>'depotKey' IS NOT NULL
+         AND NOT EXISTS (SELECT 1 FROM depots d WHERE d.tenant_id = r.tenant_id AND d.name_key = r.data->>'depotKey')
+       LIMIT 1
+    `)
+    if (needed) {
+      throw new AppError('IMPORT_DEPOT_UNCONFIRMED', `import run ${runId} new depot not confirmed`, {
+        runId,
+        depot: needed.name,
+      })
+    }
+  }
   await tx.execute(sql`
     INSERT INTO depots (tenant_id, name)
     SELECT ${tenantId}::uuid, min(r.data->>'depotName')

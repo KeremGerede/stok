@@ -1,4 +1,5 @@
 import { type Locator, type Page, expect, test } from '@playwright/test'
+import { aktarVeOnayla, okuVeOnizle } from './aktarim-adimlari'
 
 /**
  * ============================================================================
@@ -36,7 +37,8 @@ async function girisYap(page: Page, hesap: { email: string; parola: string }) {
 async function urunSayfasi(page: Page, kod: string): Promise<string> {
   await page.goto(`/stok?ara=${encodeURIComponent(kod)}`)
   const href = (await page.locator('table a[href^="/urunler/"]').first().getAttribute('href'))!
-  await page.goto(href)
+  // Depo dağılımı ve transfer ürün sayfasının "Depolar" sekmesinde (T262).
+  await page.goto(`${href}?sekme=depolar`)
   return href
 }
 
@@ -68,16 +70,16 @@ test('depodan depoya transfer: iki depo değişiyor, toplam aynı; çalışan b�
     mimeType: 'text/csv',
     buffer: Buffer.from(
       [
-        'Malzeme Kodu;Malzeme Açıklaması;Ambar;Envanter Miktarı;Birim',
+        'Malzeme Kodu;Malzeme Adı;Ambar;Envanter Miktarı;Birim',
         `${kod};Transfer Ürünü;${depoA};10;AD`,
         `${kod};Transfer Ürünü;${depoB};1;AD`,
       ].join('\n'),
       'utf-8',
     ),
   })
-  await page.getByRole('button', { name: /oku ve önizle/i }).click()
+  await okuVeOnizle(page)
   await expect(page.locator('section[aria-label="Önizleme"]')).toBeVisible({ timeout: 30_000 })
-  await page.getByRole('button', { name: /satırı uygula/i }).click()
+  await aktarVeOnayla(page, page.getByRole('button', { name: /satırı uygula/i }), { yeniDepolar: true })
   await expect(page.locator('section[aria-label="Sonuç"]')).toBeVisible({ timeout: 60_000 })
 
   const urun = await urunSayfasi(page, kod)
@@ -118,7 +120,7 @@ test('depodan depoya transfer: iki depo değişiyor, toplam aynı; çalışan b�
   const calisan = await calisanBaglam.newPage()
   await girisYap(calisan, CALISAN)
   await calisan.goto(urun)
-  await expect(calisan.locator('section[aria-label="Mevcut durum"]')).toBeVisible()
+  await expect(calisan.locator('section[aria-label="Özet"]')).toBeVisible()
   await expect(calisan.locator('section[aria-label="Depolar arası transfer"]')).toHaveCount(0)
   await calisanBaglam.close()
 })

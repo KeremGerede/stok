@@ -1,4 +1,5 @@
 import { type Locator, type Page, expect, test } from '@playwright/test'
+import { aktarVeOnayla, okuVeOnizle } from './aktarim-adimlari'
 
 /**
  * ============================================================================
@@ -39,8 +40,23 @@ async function girisYap(page: Page, hesap: { email: string; parola: string }) {
 async function urunSayfasi(page: Page, kod: string): Promise<string> {
   await page.goto(`/stok?ara=${encodeURIComponent(kod)}`)
   const href = (await page.locator('table a[href^="/urunler/"]').first().getAttribute('href'))!
-  await page.goto(href)
+  // Depo dağılımı ve atama ürün sayfasının "Depolar" sekmesinde (T262).
+  await page.goto(`${href}?sekme=depolar`)
   return href
+}
+
+/**
+ * Stok sekmesindeki işlemi "Sayım" kipinde açar; iş bitince Depolar sekmesine
+ * dönülür. Tıklama hidrasyondan önce düşerse yeniden deneniyor.
+ */
+async function sayimKipi(page: Page, beklenen: string): Promise<Locator> {
+  const islem = page.locator('form[aria-label="Stok işlemi"]')
+  await expect(async () => {
+    await page.getByRole('tab', { name: 'Stok' }).click()
+    await islem.getByRole('radio', { name: 'Sayım', exact: true }).check()
+    await expect(islem.getByText(beklenen)).toBeVisible({ timeout: 1_000 })
+  }).toPass({ timeout: 20_000 })
+  return islem
 }
 
 /** "38 adet" → 38 (adetli ürün). */
@@ -67,16 +83,16 @@ test('kısmi, sonra tam atama: toplam değişmiyor, sayım düzeltmesi açılıy
     mimeType: 'text/csv',
     buffer: Buffer.from(
       [
-        'Malzeme Kodu;Malzeme Açıklaması;Ambar;Envanter Miktarı;Birim',
+        'Malzeme Kodu;Malzeme Adı;Ambar;Envanter Miktarı;Birim',
         `ATD-${n};Atama Deposu Ürünü;${depoA};1;AD`,
         `ATD-${n};Atama Deposu Ürünü;${depoB};1;AD`,
       ].join('\n'),
       'utf-8',
     ),
   })
-  await page.getByRole('button', { name: /oku ve önizle/i }).click()
+  await okuVeOnizle(page)
   await expect(page.locator('section[aria-label="Önizleme"]')).toBeVisible({ timeout: 30_000 })
-  await page.getByRole('button', { name: /satırı uygula/i }).click()
+  await aktarVeOnayla(page, page.getByRole('button', { name: /satırı uygula/i }), { yeniDepolar: true })
   await expect(page.locator('section[aria-label="Sonuç"]')).toBeVisible({ timeout: 60_000 })
 
   const urun = await urunSayfasi(page, ESKI_STOKLU)
@@ -86,7 +102,9 @@ test('kısmi, sonra tam atama: toplam değişmiyor, sayım düzeltmesi açılıy
   const toplam = await miktar(dagilim.getByRole('row', { name: /^Toplam/ }))
   expect(eski).toBeGreaterThan(3)
   // Atanmamış stok varken sayım düzeltmesi kapalı (T232).
-  await expect(page.locator('section[aria-label="Stoğu düzelt"] input[name="hedef"]')).toHaveCount(0)
+  let islem = await sayimKipi(page, 'henüz bir depoya atanmamış stok var')
+  await expect(islem.locator('input[name="miktar"]')).toHaveCount(0)
+  await page.getByRole('tab', { name: 'Depolar' }).click()
 
   const bolum = page.locator('section[aria-label="Depoya ata"]')
   await expect(bolum.locator('input[name="miktar"]')).toHaveValue(String(eski))
@@ -112,7 +130,8 @@ test('kısmi, sonra tam atama: toplam değişmiyor, sayım düzeltmesi açılıy
   await expect(dagilim.getByRole('row', { name: new RegExp(`^${depoB}`) })).toContainText(`${eski - 3} adet`)
   expect(await miktar(dagilim.getByRole('row', { name: /^Toplam/ }))).toBe(toplam)
   await expect(page.locator('section[aria-label="Depoya ata"]')).toHaveCount(0)
-  await expect(page.locator('section[aria-label="Stoğu düzelt"] input[name="hedef"]')).toHaveCount(1)
+  islem = await sayimKipi(page, 'Düzeltmeyi uygula')
+  await expect(islem.locator('input[name="miktar"]')).toHaveCount(1)
 
   await page.goto(`/hareketler?urun=${urun.split('/').pop()}`)
   await expect(page.getByRole('cell', { name: 'Depo transferi (giriş)', exact: true })).toHaveCount(2)
@@ -123,6 +142,6 @@ test('çalışan depoya atama bölümünü görmüyor', async ({ page }) => {
   await girisYap(page, CALISAN)
   // DEM-0001 hep atanmamış stoklu kalıyor (yukarıdaki test DEM-0005'i kullanıyor).
   await urunSayfasi(page, 'DEM-0001')
-  await expect(page.locator('section[aria-label="Mevcut durum"]')).toBeVisible()
+  await expect(page.locator('section[aria-label="Özet"]')).toBeVisible()
   await expect(page.locator('section[aria-label="Depoya ata"]')).toHaveCount(0)
 })

@@ -3,6 +3,7 @@ import {
   MOVEMENT_REASON_VALUES,
   type MovementReason,
   type PriceOverrideReason,
+  isReversibleReason,
   priceOverrideReasonLabel,
   reasonLabel,
   reasonPriceBasis,
@@ -14,10 +15,12 @@ import { redirect } from 'next/navigation'
 import { ExportControl } from '@/components/export-control'
 import { EmptyState } from '@/components/empty-state'
 import { Pagination } from '@/components/pagination'
+import { ReversalStatus } from '@/components/reversal-status'
 import { dayEndIso, dayStartIso, formatDateTime, formatIsoDate, formatMoney } from '@/lib/format'
 import { type FormParams, errorQuery, messageFrom } from '@/server/form'
 import { exportHref, exportPlanFor } from '@/server/export'
 import { currentActor } from '@/server/session'
+import { ReverseMovementButton } from './reverse-movement'
 
 /**
  * ============================================================================
@@ -88,7 +91,11 @@ export default async function MovementsPage({
   const from = dayStartIso(params.baslangic)
   const to = dayEndIso(params.bitis)
 
-  const canFilterByUser = actor.role === 'ADMIN'
+  // Rol değil yetki (U3): yetkili çalışan da bütün hareketleri ve kullanıcı
+  // filtresini görüyor; `listMovements` kapsamı aynı yetkiden daraltıyor.
+  const canFilterByUser = actorCan(actor, 'movement:read:all')
+  // Rol değil yetki: `movement:reverse` matrisi değişirse düğme de değişsin (T127).
+  const canReverse = actorCan(actor, 'movement:reverse')
 
   const db = appDb()
   const [rows, product, people] = await Promise.all([
@@ -197,7 +204,7 @@ export default async function MovementsPage({
         </div>
       ) : null}
 
-      {actor.role !== 'ADMIN' ? (
+      {!canFilterByUser ? (
         <p className="mb-4 rounded-card border border-line bg-surface shadow-card p-3 text-sm text-ink-2">
           Bu listede yalnızca sizin yaptığınız hareketler görünür.
         </p>
@@ -324,7 +331,11 @@ export default async function MovementsPage({
             />
           )
         ) : (
-          <div className="overflow-x-auto">
+          // `relative`: başlıktaki "Geri alma" `sr-only` alanı `absolute`.
+          // Konumlu ata yokken kutusu sayfanın kendisi oluyor, `overflow-x-auto`
+          // kırpmasından kaçıp dar ekranda sayfayı 939 px'e genişletiyordu (T303,
+          // `/stok`'taki T300 ile aynı kök neden). Tablo kendi kutusunda kayıyor.
+          <div className="relative overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="text-left text-ink-3">
                 <tr>
@@ -340,6 +351,11 @@ export default async function MovementsPage({
                     <th className="px-4 py-2 font-medium">Sapma</th>
                   ) : null}
                   <th className="px-4 py-2 font-medium">Not</th>
+                  {canReverse ? (
+                    <th className="px-4 py-2 font-medium">
+                      <span className="sr-only">Geri alma</span>
+                    </th>
+                  ) : null}
                 </tr>
               </thead>
               <tbody>
@@ -369,6 +385,7 @@ export default async function MovementsPage({
                     </td>
                     <td className="px-4 py-2 text-ink-2">
                       {reasonLabel(m.reason as MovementReason)}
+                      <ReversalStatus row={m} />
                     </td>
                     {showPrice ? (
                       <td className="tabular px-4 py-2 text-right text-ink-2">
@@ -422,6 +439,22 @@ export default async function MovementsPage({
                       </td>
                     ) : null}
                     <td className="px-4 py-2 text-ink-2">{m.note ?? ''}</td>
+                    {canReverse ? (
+                      <td className="px-4 py-2 text-right">
+                        {/* Düğme yalnız geri alınabilir satırda: ters hareketin kendisi ve
+                            zaten geri alınmış hareket kapıda da reddediliyor. Transferin
+                            İKİ satırında da düğme var ve ikisi aynı işlemi açıyor: kapı
+                            iki bacağı birlikte geri alıyor (T271). Arşiv ve stok engelleri
+                            pencerede açıklanıyor; düğmeyi gizlemek kullanıcıya nedenini
+                            söylemezdi. */}
+                        {isReversibleReason(m.reason as MovementReason) && !m.reversedBy && !m.reverses ? (
+                          <ReverseMovementButton
+                            movementId={m.id}
+                            label={`${m.productName}, ${reasonLabel(m.reason as MovementReason)}, ${formatDateTime(m.createdAt)}`}
+                          />
+                        ) : null}
+                      </td>
+                    ) : null}
                   </tr>
                 ))}
               </tbody>

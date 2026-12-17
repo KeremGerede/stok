@@ -35,10 +35,15 @@ sonra operasyonel kolaylık kazanır.
 |---|---|---|
 | İşletme sahibi / yönetici | `ADMIN` | "Bir sorun var mı?" sorusuna tek bakışta cevap, kasa açığının görünür olması, rapor, kullanıcı ve ürün yönetimi |
 | Depocu / tezgâhtar | `STAFF` | Hızlı mal girişi/çıkışı, ürün ve stok sorgusu. Alış fiyatını görmez, yalnız kendi hareketlerini görür |
+| Yetkili çalışan (vardiya sorumlusu, depo şefi) | `STAFF` + `authorized_staff` | Ürün ve fiyat yönetimi, sayım onayı, transfer, tedarikçi ve depo, Excel, bütün hareketler ve geri alma. Kullanıcı yönetimi, veri temizleme, negatif stok ve Sistem Sağlığı yok (`SEC-17`) |
 | Muhasebeci (dolaylı) | — | Excel çıktısı; maliyet yöntemi kararı onun (`DAT-15`) |
 
-Yalnız iki rol var. Rol matrisi kodda tek kaynak (`packages/shared/src/roles.ts`)
-ve sunucuda zorlanır; arayüzde düğmeyi gizlemek yetki kontrolü değildir.
+Yalnız iki rol var: `ADMIN` ve `STAFF`. Yetkili çalışan üçüncü bir rol değil: rol
+`STAFF` kalır, `users.authorized_staff` bayrağı sabit bir ek izin grubunu seçer
+(`AUTHORIZED_STAFF_PERMISSIONS`, ADR-011). Yetkili çalışan yönetici sayılmaz (son
+yönetici koruması, veri temizleme, cron). Rol matrisi ve izin grubu kodda tek kaynak
+(`packages/shared/src/roles.ts`) ve sunucuda zorlanır; arayüzde düğmeyi gizlemek yetki
+kontrolü değildir.
 
 ## 3. Temel kullanım senaryoları
 
@@ -115,8 +120,14 @@ birlikte siler; tek kayıt silme yok, UPDATE hiçbir yoldan yok.
 **Projeksiyon** `current_stock` bir önbellek değil, denetlenen bir kopya. INSERT
 sonrası trigger yazıyor; yani hareketi kim yazarsa yazsın güncellenir.
 
-**Yazma kapısı** `createMovement()` (`packages/core/src/movements.ts`, `DAT-26`); iki bacaklı depo
-transferi aynı modüldeki `transferStock()` ile, aynı kilit ve idempotency kurallarıyla (`DAT-27`). Sıra:
+**Yazma kapısı** `createMovement()` (`packages/core/src/movements.ts`, `DAT-32`); iki bacaklı depo
+transferi aynı modüldeki `transferStock()` ile (`DAT-27`), bir hareketin geri alınması
+`reverseMovement()` ile (`DAT-33`); üçü aynı kilit ve idempotency kurallarını kullanır. Ters hareket
+özgün satırı değiştirmez: aynı depo kovasına tam ters miktarla, `reverses_id` ile bağlı yeni satır
+yazar. Transfer ve depoya atama iki bacağıyla birlikte geri alınır: iki ters satır tek
+transaction'da yazılır, toplam değişmez; tek bacağı geri alan işlemi veritabanı COMMIT anında
+reddeder (`DAT-33` T271 eki). Faaliyet göstergeleri iki satırı birlikte dışarıda tutar, stok hesabı ikisini de sayar
+(`DAT-34`). `createMovement` sırası:
 
 1. Yetki kontrolü (envanter düzeltmesinde ayrıca `count:approve`)
 2. zod doğrulaması
@@ -228,12 +239,18 @@ Yenileme maliyeti (Adım 3) henüz yazılmadı (`PRC-08`, `PRC-11`).
    yazamadığı için kalıcı hâle getirme işini `/oturum/yenile` yapar.
 4. **Mobil taşıması** (planlı): `Authorization: Bearer`, aynı `actorFromAccessToken`.
 5. **Yetki**: `Actor { tenantId, userId, role }` token'dan gelir, istemciden asla.
-   - `requirePermission` ihlalde 403 fırlatır.
+   - `authorizedStaff` token'da yok: web her istekte bir kez (`resolveSession`, `cache()`)
+     veritabanından okur (`withCurrentAuthorization` → `readUserAuthorization`, FORCE RLS).
+     Yalnız aktif `STAFF` satırında açılır; okuma başarısızsa false. Bayrak kaldırma bir
+     sonraki istekte etkili; rol ve aktiflik değişikliği yukarıdaki 15 dk gecikmeyle (T284).
+   - Tek karar noktası `canWith(role, authorizedStaff, permission)`; `requirePermission`
+     ihlalde 403 fırlatır, `actorCan` ve `canSeePrices` aynı aktörü alır.
    - Fiyat gizleme ayrı bir katmandır (`redact*`). Ekran rolü ikinci kez
      yorumlamaz, cevabın şeklinden türetir.
-   - Çalışan yalnız kendi hareketlerini görür (`movementUserScope`).
+   - `movement:read:all` olmayan yalnız kendi hareketlerini görür (`movementUserScope`).
+   - Kuyruktaki iş (Excel) isteyenin çalışma anındaki yetkisiyle üretilir (`SEC-18`).
 
-Tehditler, korumalar ve bilinen açıklar: `docs/SECURITY_MODEL.md` (S1–S17).
+Tehditler, korumalar ve bilinen açıklar: `docs/SECURITY_MODEL.md` (S1–S23).
 
 ## 10. Arka plan işleri ve cron
 
@@ -260,14 +277,14 @@ Bunlardan birini bozan değişiklik, testler yeşil olsa bile bozuktur.
 |---|---|---|
 | INV-1 | Her ürün için `SUM(stock_movements.delta) = current_stock.qty` | Trigger; `createMovement` transaction içi kontrolü; cron/sağlık `checkStockInvariant`; `invariant.test.ts` |
 | INV-2 | Defter append-only: UPDATE yok; DELETE yalnız bütün işletme temizliğinde (`DAT-30`, ADR-010) | Yetki + trigger (migration 0002, istisna 0019: `current_user = 'stok_reset'` ve kendi kiracısı); `rls.test.ts`, `tenant-reset.test.ts` |
-| INV-3 | Stoğu yalnız `movements.ts`'teki iki kapı değiştirir: `createMovement()` ve depo transferi için `transferStock()` (`DAT-26`); bütün işletme temizliği (`DAT-30`) defter ve projeksiyonu birlikte boşaltır, INV-1 korunur | Konvansiyon + grep. `current_stock` uygulama rolüne yazılabilir; sertleştirme TODOS'ta |
+| INV-3 | Stoğu yalnız `movements.ts`'teki üç kapı değiştirir: `createMovement()`, depo transferi için `transferStock()` ve geri alma için `reverseMovement()` (`DAT-32`); bütün işletme temizliği (`DAT-30`) defter ve projeksiyonu birlikte boşaltır, INV-1 korunur | Konvansiyon + grep. `current_stock` uygulama rolüne yazılabilir; sertleştirme TODOS'ta |
 | INV-4 | Uygulama `stok_app` ile bağlanır; her tabloda FORCE RLS; kiracı bağlamı yalnız `withTenant` | `rls.test.ts`, Biome kuralı |
 | INV-5 | Çıkış kilit altında kontrol edilir; eşzamanlı çıkışlar stoğu yetkisiz negatife düşüremez | `FOR UPDATE`; `concurrency.test.ts` |
 | INV-6 | Aynı idempotency anahtarı ikinci bir hareket üretmez | UNIQUE indeks; `kaos.test.ts`, `movements.test.ts` |
 | INV-7 | Liste fiyatından sapma sebepsiz kaydedilemez; liste fiyatı istemciden alınmaz | DB CHECK + sunucu çözümü; `prices.test.ts` |
 | INV-8 | Miktar/para hesabında kayan nokta yok | `numeric.ts`, `NUMERIC` sütunlar |
 | INV-9 | Sebep/rol/birim/barkod türü/iş türü listeleri tek kaynaktan; DB CHECK onlardan üretilir | `schema-sync.test.ts` |
-| INV-10 | Alış fiyatı çalışana hiçbir yoldan gitmez (cevap, hata metni, log, Excel) | `role-matrix.test.ts`, `prices.test.ts`, e2e |
+| INV-10 | Alış fiyatı `price:read` yetkisi olmayana (düz çalışan) hiçbir yoldan gitmez (cevap, hata metni, log, Excel). Yetki aktörden okunur (`canSeePrices(actor)`: rol + yetkili çalışan bayrağı); yetkili çalışan fiyatı görür (`SEC-17`) | `role-matrix.test.ts`, `prices.test.ts`, `authorized-staff.test.ts`, e2e |
 
 Depo miktarı ayrı bir kopya olarak tutulmadığı için INV-1'in depo düzeyinde bir eşi gerekmiyor:
 depolar + atanmamış = `current_stock`, aynı defter satırlarından hesaplanıyor (§6, ADR-008).
@@ -317,7 +334,8 @@ Depo bazlı çıkış kontrolü INV-5'in kilidini kullanıyor (`depots.test.ts`)
 - Boş durum bir özelliktir: "henüz ürün yok" ekranı toplu aktarmaya götürür.
 - Türkçe tek dil; Türkçe sayı ve tarih biçimi; Türkçe büyük/küçük harf kuralları.
 - Tasarım token'ları ve ölçüler: `apps/web/src/app/globals.css`, `components/field.tsx`.
-  Kurallar tuvali `design/`.
+- Görsel dil v2 (Kraft palet, cam yüzeyler, hareket): `design/v2/TASARIM.md`, karar
+  `UX-10`. Eski kurallar tuvali `design/*.dc.html` v2 ile çeliştiği yerde geçersiz.
 
 ## 14. Bilinçli kapsam dışı
 

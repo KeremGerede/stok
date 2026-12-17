@@ -20,7 +20,8 @@ import {
   users,
   withTenant,
 } from '@stok/db'
-import { and, asc, eq, gte, isNull, lte, or, sql } from 'drizzle-orm'
+import { and, asc, eq, gte, isNull, lte, sql } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/pg-core'
 import { type Actor, canSeePrices, movementUserScope, requirePermission } from './authz'
 import {
   type MovementExportRow,
@@ -31,9 +32,10 @@ import {
   stockColumns,
 } from './excel'
 import { type JobRecord, enqueueJob, requesterEmail } from './jobs'
+import { readUserAuthorization } from './users'
 import { type MailTransport, XLSX_CONTENT_TYPE } from './mail'
 import { parseScaled, scaledToNumber } from './numeric'
-import { awaitingAssignmentCondition } from './stock'
+import { awaitingAssignmentCondition, missingPriceCondition, stockSearchCondition } from './stock'
 import { criticalStockCondition, outOfStockCondition } from './stock-rules'
 import { parseOrThrow } from './validate'
 
@@ -120,15 +122,11 @@ function stockWhere(actor: Actor, q: ExportStockInput) {
     q.onlyCritical ? criticalStockCondition() : undefined,
     q.onlyOutOfStock ? outOfStockCondition() : undefined,
     q.awaitingAssignment ? awaitingAssignmentCondition(actor.tenantId) : undefined,
-    // `listStock` ile BİREBİR aynı koşul (tr_norm, hem ad hem stok kodu).
-    // İki yerde farklı yazılsaydı ekranda 12 satır görüp Excel'de 13 satır
-    // almak mümkün olurdu ve hangisinin doğru olduğu belli olmazdı.
-    search
-      ? or(
-          sql`${products.nameNorm} LIKE '%' || tr_norm(${search}) || '%'`,
-          sql`tr_norm(${products.sku}) LIKE '%' || tr_norm(${search}) || '%'`,
-        )
-      : undefined,
+    q.onlyMissingPrice ? missingPriceCondition() : undefined,
+    // `listStock` ile AYNI fonksiyon (ad, stok kodu, aktif barkod; T211).
+    // Kopya olsaydı ekranda 12 satır görüp Excel'de 13 satır almak mümkün
+    // olurdu ve hangisinin doğru olduğu belli olmazdı.
+    search ? stockSearchCondition(actor.tenantId, search) : undefined,
   )
 }
 
@@ -218,6 +216,8 @@ async function loadMovements(
   q: ExportMovementsInput,
   scopedUserId: string | undefined,
 ): Promise<MovementExportRow[]> {
+  const reversal = alias(stockMovements, 'reversal')
+  const reversedOriginal = alias(stockMovements, 'reversed_original')
   const rows = await tx
     .select({
       createdAt: stockMovements.createdAt,
@@ -234,10 +234,20 @@ async function loadMovements(
       priceOverrideReason: stockMovements.priceOverrideReason,
       priceDate: stockMovements.priceDate,
       priceSource: stockMovements.priceSource,
+      reversedAt: reversal.createdAt,
+      reversesAt: reversedOriginal.createdAt,
     })
     .from(stockMovements)
     .innerJoin(products, eq(products.id, stockMovements.productId))
     .innerJoin(users, eq(users.id, stockMovements.userId))
+    // Bağlı satır kullanıcı kapsamına ya da tarih süzgecine sokulmuyor: durum
+    // satırın kendisinin bilgisi; bağlı satır başka gün ya da başka kullanıcıda
+    // diye "Geri alındı" boş kalsaydı döküm o hareketi geçerli gösterirdi.
+    .leftJoin(reversal, and(eq(reversal.tenantId, stockMovements.tenantId), eq(reversal.reversesId, stockMovements.id)))
+    .leftJoin(
+      reversedOriginal,
+      and(eq(reversedOriginal.tenantId, stockMovements.tenantId), eq(reversedOriginal.id, stockMovements.reversesId)),
+    )
     .where(movementWhere(actor, q, scopedUserId))
     .orderBy(asc(stockMovements.createdAt))
 
@@ -251,6 +261,8 @@ async function loadMovements(
     reason: r.reason as MovementReason,
     delta: scaledToNumber(parseScaled(r.delta)),
     note: r.note,
+    reversalState: r.reversedAt ? ('REVERSED' as const) : r.reversesAt ? ('REVERSAL' as const) : null,
+    linkedAt: r.reversedAt ?? r.reversesAt,
     unitPrice: r.unitPrice === null ? null : Number(r.unitPrice),
     listPrice: r.listPrice === null ? null : Number(r.listPrice),
     priceOverrideReason: r.priceOverrideReason as PriceOverrideReason | null,
@@ -328,6 +340,8 @@ export async function planExport(
   const rowCount = await (kind === 'STOCK_EXPORT'
     ? (async () => {
         const q = parseOrThrow(exportStockSchema, raw)
+        // `listStock` ile aynı kapı (INV-10): sayı da fiyatın varlığını söylüyor.
+        if (q.onlyMissingPrice) requirePermission(actor, 'price:read')
         return withTenant(actor.tenantId, (tx) => countStock(tx, actor, q), options.db)
       })()
     : (async () => {
@@ -351,6 +365,7 @@ export async function exportStock(
 ): Promise<ExportResult> {
   requirePermission(actor, 'export:excel')
   const q = parseOrThrow(exportStockSchema, raw)
+  if (q.onlyMissingPrice) requirePermission(actor, 'price:read')
   const now = new Date(options.now?.() ?? Date.now())
 
   const limits = limitsOf(options)
@@ -364,7 +379,7 @@ export async function exportStock(
   const rows = await withTenant(actor.tenantId, (tx) => loadStock(tx, actor, q), options.db)
   const buffer = await buildWorkbook({
     name: 'Stok',
-    columns: stockColumns(canSeePrices(actor.role)),
+    columns: stockColumns(canSeePrices(actor)),
     rows,
   })
   return { mode: 'inline', fileName: exportFileName('stok', now), buffer, rowCount: rows.length }
@@ -401,7 +416,7 @@ export async function exportMovements(
   )
   const buffer = await buildWorkbook({
     name: 'Hareketler',
-    columns: movementColumns(canSeePrices(actor.role)),
+    columns: movementColumns(canSeePrices(actor)),
     rows,
   })
   return { mode: 'inline', fileName: exportFileName('hareket', now), buffer, rowCount: rows.length }
@@ -419,9 +434,10 @@ async function queue(
     actor,
     {
       kind,
-      // Rolü de saklıyoruz: iş çalıştığında fiyat sütunlarının görünüp
-      // görünmeyeceğini isteyen kişinin rolü belirliyor, işçinin değil.
-      params: { ...params, role: actor.role, rowCount },
+      // Rol SAKLANMIYOR (T285): iş çalıştığında isteyenin güncel rolü ve
+      // yetkisi veritabanından okunuyor. Saklanan rol, yetkisi bu arada
+      // kaldırılan birine fiyatlı dosya gönderirdi.
+      params: { ...params, rowCount },
       notifyEmail,
     },
     options,
@@ -446,12 +462,7 @@ async function queue(
 export function createExportJobHandler(mail: MailTransport, options: ExportOptions = {}) {
   return async (job: JobRecord): Promise<Record<string, unknown>> => {
     const params = job.params as Record<string, unknown>
-    const role = (params.role as Role | undefined) ?? 'ADMIN'
-    const actor: Actor = {
-      tenantId: job.tenantId,
-      userId: job.requestedBy ?? '',
-      role,
-    }
+    const actor = await currentRequester(job, options)
     const now = new Date(options.now?.() ?? Date.now())
 
     const { buffer, fileName, rowCount, subject } =
@@ -473,6 +484,36 @@ export function createExportJobHandler(mail: MailTransport, options: ExportOptio
   }
 }
 
+/**
+ * İsteyen kullanıcının İŞ ÇALIŞTIĞI ANDAKİ yetkisi (T285).
+ *
+ * Eskiden aktör iş kaydındaki rolden kuruluyordu ve rol yoksa ADMIN
+ * varsayılıyordu; `requestedBy` boşsa `userId: ''` ile yönetici aktörü
+ * oluşuyordu. Kayıt bozulsa ya da yetki kaldırılsa bile dosya fiyatlı ve
+ * bütün kullanıcıların hareketleriyle gidebilirdi.
+ *
+ * Şimdi: isteyen yoksa, bulunamıyorsa (başka işletme dahil: RLS satırı
+ * göstermiyor), pasifse ya da `export:excel` yetkisi kalmadıysa FORBIDDEN.
+ * Hata `runQueuedJobs`'un mevcut yolundan geçer: bir tekrar, sonra FAILED;
+ * dosya gönderilmez. Rol ve bayrak veritabanından; `params` yok sayılır.
+ */
+async function currentRequester(job: JobRecord, options: ExportOptions): Promise<Actor> {
+  const forbidden = (why: string) =>
+    new AppError('FORBIDDEN', `export job ${job.id}: ${why}`, { jobId: job.id })
+  if (!job.requestedBy) throw forbidden('no requester')
+  const auth = await readUserAuthorization(job.tenantId, job.requestedBy, options)
+  if (!auth) throw forbidden('requester not found')
+  if (!auth.active) throw forbidden('requester inactive')
+  const actor: Actor = {
+    tenantId: job.tenantId,
+    userId: job.requestedBy,
+    role: auth.role,
+    authorizedStaff: auth.role === 'STAFF' && auth.authorizedStaff,
+  }
+  requirePermission(actor, 'export:excel')
+  return actor
+}
+
 async function buildStockAttachment(
   actor: Actor,
   params: Record<string, unknown>,
@@ -480,11 +521,13 @@ async function buildStockAttachment(
   options: ExportOptions,
 ) {
   const q = exportStockSchema.parse(params)
+  // Kuyruğa alınırken kontrol edilmişti; yetki o zamandan beri kalkmış olabilir.
+  if (q.onlyMissingPrice) requirePermission(actor, 'price:read')
   const rows = await withTenant(actor.tenantId, (tx) => loadStock(tx, actor, q), options.db)
   return {
     buffer: await buildWorkbook({
       name: 'Stok',
-      columns: stockColumns(canSeePrices(actor.role)),
+      columns: stockColumns(canSeePrices(actor)),
       rows,
     }),
     fileName: exportFileName('stok', now),
@@ -509,7 +552,7 @@ async function buildMovementAttachment(
   return {
     buffer: await buildWorkbook({
       name: 'Hareketler',
-      columns: movementColumns(canSeePrices(actor.role)),
+      columns: movementColumns(canSeePrices(actor)),
       rows,
     }),
     fileName: exportFileName('hareket', now),

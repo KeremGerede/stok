@@ -1,4 +1,5 @@
 import { type Page, expect, test } from '@playwright/test'
+import { aktarVeOnayla, okuVeOnizle } from './aktarim-adimlari'
 
 /**
  * ============================================================================
@@ -48,12 +49,12 @@ async function onizle(page: Page, satirlar: string[]) {
     mimeType: 'text/csv',
     buffer: Buffer.from(satirlar.join('\n'), 'utf-8'),
   })
-  await page.getByRole('button', { name: /oku ve önizle/i }).click()
+  await okuVeOnizle(page)
   await expect(page.locator('section[aria-label="Önizleme"]')).toBeVisible()
 }
 
 async function aktar(page: Page) {
-  await page.getByRole('button', { name: /satırı aktar/i }).click()
+  await aktarVeOnayla(page, page.getByRole('button', { name: /satırı aktar/i }))
   const sonuc = page.locator('section[aria-label="Sonuç"]')
   await expect(sonuc, 'aktarım sonuç paneli gelmedi').toBeVisible()
   return sonuc
@@ -79,7 +80,9 @@ test('Gelen Miktar\'lı CSV: önizleme mal kabulünü, okunmayan "Miktar" ve "A�
   const onizleme = page.locator('section[aria-label="Önizleme"]')
   await expect(onizleme).toContainText('"Miktar" sütunu Gelen Miktar olarak okunmadı')
   await expect(onizleme).toContainText('"Açılış Stoğu" sütunu okunmadı: açılış stoğu artık dosyadan yazılmıyor')
-  await expect(onizleme).toContainText('Mal kabulü: 1 üründe Gelen Miktar mevcut stoğa eklenecek')
+  // S6: sayı kutuda; paragraf kutuyu ve kuralı tekrarlamıyor.
+  await expect(onizleme).toContainText('Stoğa eklenecek1')
+  await expect(onizleme).not.toContainText('Mal kabulü:')
 
   const sonuc = await aktar(page)
   await expect(sonuc).toContainText('Stok eklendi1')

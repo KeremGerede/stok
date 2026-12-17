@@ -177,6 +177,30 @@ const MATRIX: MatrixRow[] = [
     staff: false,
     servis: 'resetTenantData',
   },
+  {
+    // T226 ile eklendi. Servis yolunun reddi depot-management.test.ts'te.
+    islem: 'Depo yönetimi (aç, yeniden adlandır, arşivle)',
+    permissions: ['depot:manage'],
+    admin: true,
+    staff: false,
+    servis: 'createDepot, renameDepot, archiveDepot, restoreDepot',
+  },
+  {
+    // T127 ile eklendi (DAT-33). Servis yolunun reddi reversal.test.ts'te.
+    islem: 'Hareketi geri al',
+    permissions: ['movement:reverse'],
+    admin: true,
+    staff: false,
+    servis: 'reverseMovement, getReversalPreview',
+  },
+  {
+    // T245 ile eklendi (DAT-35). Servis yolunun reddi product-changes.test.ts'te.
+    islem: 'Ürün değişiklik geçmişini gör',
+    permissions: ['product:readHistory'],
+    admin: true,
+    staff: false,
+    servis: 'listProductChanges',
+  },
 ]
 
 function expectForbidden(fn: () => void, permission: Permission) {
@@ -218,8 +242,8 @@ describe('T47 - matrisin satırları (plandaki 11 + PRD-14), tek boğazdan', () 
     },
   )
 
-  it('matris planın 11 satırını, tedarikçi (PRD-14), eşik (PRD-25) ve veri temizleme (T257) satırlarını kapsıyor', () => {
-    expect(MATRIX).toHaveLength(14)
+  it('matris planın 11 satırını, tedarikçi (PRD-14), eşik (PRD-25), veri temizleme (T257), depo yönetimi (T226), geri alma (T127) ve değişiklik geçmişi (T245) satırlarını kapsıyor', () => {
+    expect(MATRIX).toHaveLength(17)
   })
 
   it('her yetki en az bir matris satırında geçiyor', () => {

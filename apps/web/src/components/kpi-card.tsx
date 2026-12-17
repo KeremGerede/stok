@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { Sayac, type SayacSayi } from './sayac'
 
 /**
  * ============================================================================
@@ -7,9 +8,13 @@ import Link from 'next/link'
  * Referans görselin en belirgin öğesi: etiket + büyük sayı + sağ üstte tint
  * zeminli ikon karesi + altta değişim satırı.
  *
- * SAYI 31 px VE `tabular-nums`. İki metre öteden okunmalı (eski Kural 01
- * korundu). Tabular rakam olmadan "1.248" ile "987" farklı genişlikte basılır
- * ve dört kart yan yana dururken sayılar hizasız görünür.
+ * SAYI 34 px VE `tabular-nums` (v2: videodaki gibi daha büyük, daha ince).
+ * Tabular rakam olmadan "1.248" ile "987" farklı genişlikte basılır ve
+ * kartlar yan yana dururken sayılar hizasız görünür; sayma sırasında da
+ * rakam genişliği oynar ve sayı titrer.
+ *
+ * v2: cam kart, kademeli giriş (H8), üzerine gelince yükselme (H13), sayı
+ * sayma (H5). Değerler design/v2/TASARIM.md.
  *
  * BİRİM VE KAPSAM SAYININ YANINDA. Yalnız bir rakam yorumsuz kalıyor:
  * "24" mü ürün mü hareket mi, bugün mü toplam mı? `unit` ve `foot` bunu
@@ -45,6 +50,8 @@ export function KpiCard({
   tone = 'accent',
   icon,
   href,
+  sayi,
+  i = 0,
 }: {
   label: string
   /** Biçimlenmiş hâli. Biçimlendirme çağıranda: para, adet ve sayı farklı. */
@@ -57,37 +64,59 @@ export function KpiCard({
   icon: React.ReactNode
   /** Verilirse kart tıklanabilir olur ve ilgili listeye götürür. */
   href?: string
+  /**
+   * v2 H5: verilirse sayı sıfırdan sayarak gelir. `value` ile AYNI sayıyı ve
+   * aynı biçimi tarif etmeli; son karede sayaç metni gerçek metne eşit.
+   */
+  sayi?: SayacSayi
+  /** v2 H8: kademeli girişteki sırası. */
+  i?: number
 }) {
+  const numClass = `tabular mt-2 font-display text-[34px] leading-tight font-medium tracking-tight ${NUM_TONE[tone]}`
+  const tail = unit ? <span className="ml-1.5 text-base font-normal text-ink-3">{unit}</span> : null
+
+  // Kartın İLK `<p>`'si büyük sayı: testler kartı etiketinden bulup
+  // `locator('p').first()` ile sayıyı okuyor. Sayaç katmanı bu yüzden `p`
+  // değil `div` (sayac.tsx).
   const body = (
     <>
       <div className="flex items-start gap-3">
         <span className="text-[13.5px] font-medium text-ink-2">{label}</span>
         <span
           aria-hidden
-          className={`ml-auto grid size-[42px] shrink-0 place-items-center rounded-control ${ICON_BG[tone]}`}
+          className={`ml-auto grid size-[42px] shrink-0 place-items-center rounded-full ${ICON_BG[tone]}`}
         >
           {icon}
         </span>
       </div>
 
-      <p className={`tabular mt-2 font-display text-[31px] leading-tight font-semibold tracking-tight ${NUM_TONE[tone]}`}>
-        {value}
-        {unit ? <span className="ml-1.5 text-base font-normal text-ink-3">{unit}</span> : null}
-      </p>
+      {sayi ? (
+        <Sayac sayi={sayi} className={numClass} tail={tail}>
+          {value}
+        </Sayac>
+      ) : (
+        <p className={numClass}>
+          {value}
+          {tail}
+        </p>
+      )}
 
       {foot ? <p className="mt-1.5 text-[12.5px] text-ink-3">{foot}</p> : null}
     </>
   )
 
-  const shell = 'rounded-card border border-line bg-surface p-4 shadow-card'
+  const shell = 'cam kademe kart-yukari p-5'
+  const style = { '--i': i } as React.CSSProperties
 
   // Tıklanabilir kart gerçek bir `<a>`: JavaScript kapalıyken de çalışıyor,
   // orta tıkla yeni sekmede açılıyor ve klavyeyle sıraya giriyor.
   return href ? (
-    <Link href={href} className={`${shell} block hover:border-line-control`}>
+    <Link href={href} className={`${shell} block`} style={style}>
       {body}
     </Link>
   ) : (
-    <div className={shell}>{body}</div>
+    <div className={shell} style={style}>
+      {body}
+    </div>
   )
 }

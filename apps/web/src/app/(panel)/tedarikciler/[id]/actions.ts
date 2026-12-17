@@ -16,6 +16,7 @@ import { revalidatePath } from 'next/cache'
 import { MAX_UPLOAD_BYTES, MAX_UPLOAD_LABEL, SUPPLIER_SAVE_BLOB_LIMIT } from '@/server/config'
 import { logServerFault } from '@/server/form'
 import { logUnexpected } from '@/server/safe-log'
+import { HIDDEN_SECTIONS } from '@/lib/release'
 import { currentActor } from '@/server/session'
 
 /**
@@ -99,6 +100,8 @@ export async function previewRefreshAction(
 ): Promise<RefreshState> {
   const actor = await currentActor()
   if (!actor) return { error: errorText('TOKEN_INVALID', {}) }
+  // İlk yayında gizli (PRD-33): eylem kimliği sayfa kapalıyken de çağrılabilir.
+  if (HIDDEN_SECTIONS.suppliers) return { error: errorText('FORBIDDEN', {}) }
   // Dosya okunmadan ÖNCE: yetkisiz biri sunucuya dosya çözümletemesin.
   // Asıl kontrol core'da da var.
   if (!actorCan(actor, 'supplier:manage')) return { error: errorText('FORBIDDEN', {}) }
@@ -136,6 +139,8 @@ export async function saveRefreshAction(
 ): Promise<RefreshState> {
   const actor = await currentActor()
   if (!actor) return { error: errorText('TOKEN_INVALID', {}) }
+  // İlk yayında gizli (PRD-33): eylem kimliği sayfa kapalıyken de çağrılabilir.
+  if (HIDDEN_SECTIONS.suppliers) return { error: errorText('FORBIDDEN', {}) }
   if (!actorCan(actor, 'supplier:manage')) return { error: errorText('FORBIDDEN', {}) }
 
   const supplierId = String(form.get('tedarikciId') ?? '')

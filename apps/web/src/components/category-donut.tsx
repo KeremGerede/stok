@@ -28,7 +28,10 @@ interface Slice {
  * Açık ve koyu temada da ayırt edilebilir olsunlar diye orta tonlardan
  * seçildi; hiçbiri --ok / --warn / --crit ile karışacak kadar yakın değil.
  */
-const SLICE = ['#5B5BD6', '#3B82C4', '#2F9E8F', '#B0722B', '#8A5FA8', '#7A8194']
+// v2 Kraft: karamel başta (markanın rengi), ardından soğuk tonlar ki sıcak
+// palette dilimler birbirine karışmasın. Adaçayı yeşili (--ok) ve tuğla
+// (--crit) BİLEREK yok: "iyi/kötü kategori" gibi okunurlardı.
+const SLICE = ['#B0773F', '#4E7DA6', '#5E9A92', '#A86B7A', '#8C7BB0', '#9A8A74']
 
 const numFmt = new Intl.NumberFormat('tr-TR')
 

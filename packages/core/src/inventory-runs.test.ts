@@ -87,12 +87,22 @@ afterAll(async () => {
   await admin.client.end()
 })
 
+// Ad sütunu "Malzeme Adı": ERP'nin "Malzeme Açıklaması" sütunu artık otomatik ad
+// sayılmıyor (T279; o davranış `column-mapping.test.ts` ve `header-row.test.ts`'te).
 const HEADER =
-  'Malzeme Türü;Malzeme Kodu;Malzeme Açıklaması;Ambar;Envanter Miktarı;Birim;Ortalama Değer;Envanter Tutarı;Envanter Tutarı (RD)'
+  'Malzeme Türü;Malzeme Kodu;Malzeme Adı;Ambar;Envanter Miktarı;Birim;Ortalama Değer;Envanter Tutarı;Envanter Tutarı (RD)'
 /** Gerçek ERP satırının biçimi; fiyat ve tutar sütunları dolu ama okunmamalı. */
 const line = (sku: string, name: string, depot: string, qty: string, unit = 'AD') =>
   `Ticari Mal;${sku};${name};${depot};${qty};${unit};12,50;99,90;99,90`
 const csv = (lines: string[]) => new Uint8Array(Buffer.from([HEADER, ...lines].join('\n'), 'utf8'))
+
+/**
+ * Bu dosyanın testleri yeni depo açan dosyaları ONAYLI yüklüyor (B4): sınanan
+ * şey depo açılışından sonraki davranış. Onaysız yol `receipt-import.test.ts`
+ * ve `inventory-update.test.ts`'teki B4 testlerinde. Onay önizleme kimliğiyle.
+ */
+const depotConsent = new Map<string, { createNewDepots: true; depotConfirmation: string }>()
+const consent = (runId: string) => depotConsent.get(runId) ?? {}
 
 /** Tarayıcının yaptığını yapar: dosyayı ayrıştırır, satırları gönderir, önizler. */
 async function upload(actor: Actor, lines: string[], fileName = 'envanter.csv') {
@@ -103,12 +113,13 @@ async function upload(actor: Actor, lines: string[], fileName = 'envanter.csv') 
     opts,
   )
   await appendInventoryRows(actor, runId, { rows: file.rows }, opts)
-  const preview = await finalizeInventoryPreview(actor, runId, opts)
+  const preview = await finalizeInventoryPreview(actor, runId, { ...opts, previewOptions: { createNewDepots: true } })
+  depotConsent.set(runId, { createNewDepots: true, depotConfirmation: preview.previewToken })
   return { runId, preview }
 }
 
 async function runToEnd(actor: Actor, runId: string, begin: { confirmNewCount?: boolean } = {}) {
-  await beginInventoryRun(actor, runId, begin, opts)
+  await beginInventoryRun(actor, runId, { ...begin, ...consent(runId) }, opts)
   return drain(actor, runId)
 }
 
@@ -182,7 +193,7 @@ describe('dosya okuma', () => {
   })
 
   it('Ambar ve Envanter Miktarı isteğe bağlı (PRD-26); Malzeme Kodu olmayan dosya sessizce geçilmiyor', async () => {
-    const optional = await parseInventoryFile(new Uint8Array(Buffer.from('Malzeme Kodu;Malzeme Açıklaması\nA;Ad', 'utf8')), 'urun.csv')
+    const optional = await parseInventoryFile(new Uint8Array(Buffer.from('Malzeme Kodu;Malzeme Adı\nA;Ad', 'utf8')), 'urun.csv')
     expect(optional.columns).toEqual(['sku', 'name'])
     const data = new Uint8Array(Buffer.from('Malzeme Açıklaması;Envanter Miktarı\nA;5', 'utf8'))
     const err = await parseInventoryFile(data, 'eksik.csv').catch((e: unknown) => e)
@@ -213,7 +224,7 @@ describe('ilk kurulum: tek dosyadan ürün, depo ve stok', () => {
     ])
     // ILK-C'nin miktarı 0: yeni ürün ama ne artış ne azalış.
     expect(preview.counts).toMatchObject({ newProducts: 4, create: 5, update: 0, error: 0, increase: 4, decrease: 0 })
-    expect(preview.columns).toEqual(['Malzeme Kodu', 'Malzeme Açıklaması', 'Ambar (Depo)', 'Envanter Miktarı', 'Birim'])
+    expect(preview.columns).toEqual(['Malzeme Kodu', 'Ürün Adı', 'Ambar (Depo)', 'Envanter Miktarı', 'Birim'])
     expect(preview.depots).toEqual([
       { name: 'Merkez Depo', isNew: true },
       { name: 'Şube Deposu', isNew: true },
@@ -355,7 +366,7 @@ describe('hatalı satırlar varsayılana dönmüyor', () => {
     expect(message(5)).toContain('belirsiz')
     expect(message(6)).toContain('tam sayı olmalı')
     expect(message(7)).toContain('Birim tanınmadı')
-    expect(message(8)).toContain('Malzeme Açıklaması gerekli')
+    expect(message(8)).toContain('Ürün Adı gerekli')
     expect(message(9)).toContain('satır 10')
     expect(message(10)).toContain('satır 9')
 
@@ -446,7 +457,7 @@ describe('tekrar ve kesinti', () => {
 
   it('uygulanmadan kesilen satır yeniden deneniyor ve bir kez yazılıyor', async () => {
     const { runId } = await upload(boss, [line('TK-3', 'Zımba', 'TK Depo', '4')])
-    await beginInventoryRun(boss, runId, {}, opts)
+    await beginInventoryRun(boss, runId, consent(runId), opts)
     await admin.client`
       UPDATE import_run_rows SET status = 'IN_PROGRESS', claimed_at = now() - interval '5 minutes',
              claim_token = ${randomUUID()}
@@ -473,7 +484,7 @@ describe('tekrar ve kesinti', () => {
     expect(again.preview.repeatOf).toMatchObject({ fileName: 'sayim-ekim.csv' })
     expect(again.preview.counts.unchanged).toBe(2)
 
-    expect(await codeOf(beginInventoryRun(boss, again.runId, {}, opts))).toBe('IMPORT_REPEAT_UNCONFIRMED')
+    expect(await codeOf(beginInventoryRun(boss, again.runId, consent(again.runId), opts))).toBe('IMPORT_REPEAT_UNCONFIRMED')
     expect((await getInventoryRunProgress(boss, again.runId, opts)).status).toBe('PREVIEWED')
 
     const movements = (await counts(tenant, 'RP-')).movements
@@ -556,7 +567,7 @@ describe('yetki, kiracı ve aktarım türü izolasyonu', () => {
 
   it('ürün aktarımı işlevleri envanter kaydına, envanter işlevleri ürün kaydına dokunamıyor', async () => {
     const { runId } = await upload(boss, [line('TR-1', 'Gönye', 'TR Depo', '1')])
-    await beginInventoryRun(boss, runId, {}, opts)
+    await beginInventoryRun(boss, runId, consent(runId), opts)
     const productRows = [{ rowNumber: 3, cells: { sku: 'TR-2', name: 'Ürün' } }]
     expect(await codeOf(appendImportRows(boss, runId, { rows: productRows }, opts))).toBe('NOT_FOUND')
     expect(await codeOf(processImportChunk(boss, runId, opts))).toBe('NOT_FOUND')
@@ -620,8 +631,8 @@ describe('ürün sayfası ve ürün aktarımı (T219)', () => {
     const k1 = await productId(tenant, 'K1-A')
     expect(await getProductDepotStock(boss, k1, opts)).toEqual({
       depots: [
-        { depotId: await depotId(tenant, 'K1 Depo 1'), name: 'K1 Depo 1', qty: 5 },
-        { depotId: await depotId(tenant, 'K1 Depo 2'), name: 'K1 Depo 2', qty: 20 },
+        { depotId: await depotId(tenant, 'K1 Depo 1'), name: 'K1 Depo 1', qty: 5, archived: false },
+        { depotId: await depotId(tenant, 'K1 Depo 2'), name: 'K1 Depo 2', qty: 20, archived: false },
       ],
       unassigned: 0,
       total: 25,

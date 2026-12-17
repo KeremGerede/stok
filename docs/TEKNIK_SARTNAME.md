@@ -31,27 +31,32 @@ Güncelleme kuralı: `CLAUDE.md` → "Doküman senkronu".
 
 Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelliğe özgü teknoloji yazılır.
 
+Bütün ekranlar için (`feature/tasarim-v2-temel`, T299; push yok): görsel dil v2 `UX-10`
+(`design/v2/TASARIM.md`); açılış perdesi, kart, başlık ve sayaç animasyonları açık onaysız
+değişmez (`UX-11`); gezinme rayı ve alt çubuk `PRD-34` (`nav-items.tsx`); ilk yayında gizli
+bölümler `PRD-33` (tek kaynak `apps/web/src/lib/release.ts`).
+
 ## Katalog
 
 | ID | Özellik | Durum |
 |---|---|---|
-| F-01 | Ürün, barkod ve kategori yönetimi | Uygulandı |
+| F-01 | Ürün, barkod ve kategori yönetimi | Uygulandı (başlangıç stoğu T259: Geliştiriliyor, `development`'ta `8773242`, CI #168; manuel kabul ertelendi. Sekmeli ürün ekranı T262 Aşama 1: Geliştiriliyor, `development`'ta `b069781`, CI #172; manuel kabul ertelendi) |
 | F-02 | Excel/CSV toplu ürün aktarma | Uygulandı (T171: 20.000 satır, kabul 2026-11-03; Lightsail ölçümü açık). `PRD-26` ile Mal Kabul, tek "Dosyadan aktar" ekranında (CI #157) |
-| F-03 | Stok hareketleri ve append-only defter | Uygulandı |
+| F-03 | Stok hareketleri ve append-only defter | Uygulandı (ürün sayfasından giriş/çıkış/sayım T262 Aşama 1: Geliştiriliyor, `development`'ta `b069781`, CI #172; manuel kabul ertelendi) |
 | F-04 | Fiyat defteri ve kasa açığı | Uygulandı (kısmi) |
 | F-05 | Çok kiracılılık ve RLS | Uygulandı |
-| F-06 | Giriş, oturum, roller ve kullanıcı yönetimi | Uygulandı |
-| F-07 | Panel, stok listesi, kritik stok ve bildirim | Uygulandı |
+| F-06 | Giriş, oturum, roller ve kullanıcı yönetimi | Uygulandı (yetkili çalışan `SEC-17`, migration 0024) |
+| F-07 | Panel, stok listesi, kritik stok ve bildirim | Uygulandı (listeden fiyat güncelleme T260: Geliştiriliyor, `development`'ta `6025c87`, CI #170; manuel kabul ertelendi. Listeden hızlı stok işlemi T262 Aşama 2: Geliştiriliyor, `development`'ta `3a54183`, CI #174; manuel kabul ertelendi. Yazarken arama T258: Geliştiriliyor, yerelde, commit yok. Panel düzeni `DAT-40`: `feature/tasarim-v2-temel` S8a–S8c, manuel kabul 2026-12-17, migration 0025, push yok) |
 | F-08 | Raporlar ve Excel dışa aktarma | Uygulandı |
 | F-09 | Arka plan işleri, cron, e-posta ve sistem sağlığı | Uygulandı (kısmi) |
 | F-10 | Telefonla barkod okutma köprüsü (pilot) | Uygulandı (pilot, varsayılan kapalı) |
 | F-11 | Yerel yedek ve güvenli veritabanı sıfırlama | Uygulandı |
 | F-14 | Windows tek tıkla başlatma (`BASLAT.bat`) | Uygulandı |
 | F-12 | B2B tedarikçi verisi V1 | **Geliştiriliyor** (Dilim 1 bitti, UAT kabul 2026-10-22; Dilim 2 T201'den sonra) |
-| F-13 | İnternetten erişilebilir test ortamı | **Geliştiriliyor** (S1 imajı ve compose kodda; Lightsail staging/demo'da çalışıyor (kullanıcı bildirimi, `OPS-14`); sunucu `development` dalında, Git HEAD `f64e716`; çalışan imajın commit'i ve otomatik dağıtım yokluğu kanıtlanmadı) |
+| F-13 | İnternetten erişilebilir test ortamı | **Geliştiriliyor** (S1 imajı ve compose kodda; Lightsail staging/demo'da `94e0f3d` çalışıyor (kullanıcı bildirimi 2026-11-29, `OPS-14`); `CRON_SECRET` yok (T112); sunucu Git HEAD'i ve otomatik dağıtım yokluğu bu dağıtım için doğrulanmadı) |
 | F-15 | Envanteri Güncelle: depo bazlı envanter dosyası ve tek dosyayla ilk kurulum | **Geliştiriliyor** (Dilim 1–4 kabul edildi 2026-11-03; T232 kabul edildi 2026-11-05; T223 ve T233 geliştirildi, manuel kabul bekliyor; kalan T221 rozeti; `PRD-26` Envanteri Güncelle ve tek ekran CI #157) |
-| F-16 | Excel ile kontrollü alış ve satış fiyatı güncellemesi ve fiyat geçmişi | **Uygulandı** (Dilim 1 fiyat geçmişi çekirdeği, CI #149; Dilim 2 ürün aktarımı çekirdeği, CI #150; Dilim 3 ürün aktarımı arayüzü, CI #152; Envanteri Güncelle `PRD-26`, CI #156–#157. Geçmiş ekranı ertelendi: T255) |
-| F-17 | Tüm verileri temizleme (işletme verisini sıfırlama) | **Uygulandı** (T257 `632fe6e`, CI #161; kullanıcı kabulü bekliyor; ADR-010) |
+| F-16 | Excel ile kontrollü alış ve satış fiyatı güncellemesi ve fiyat geçmişi | **Uygulandı** (Dilim 1 fiyat geçmişi çekirdeği, CI #149; Dilim 2 ürün aktarımı çekirdeği, CI #150; Dilim 3 ürün aktarımı arayüzü, CI #152; Envanteri Güncelle `PRD-26`, CI #156–#157. Geçmiş ekranı ertelendi: T255. Canlıda `94e0f3d`, 2026-11-29) |
+| F-17 | Tüm verileri temizleme (işletme verisini sıfırlama) | **Uygulandı** (T257 `632fe6e`, CI #161; canlıda `94e0f3d`, migration 0019 ve güvenlik kontrolleri başarılı (kullanıcı bildirimi 2026-11-29); manuel kabul ertelendi; ADR-010) |
 
 ---
 
@@ -63,8 +68,27 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
   Barkod türü ve koli çarpanı, harekette miktarı ürünün birimine çevirir.
 - **Neden böyle:** USB barkod okuyucu klavye gibi yazar, ürünü barkodla bulmak girişi hızlandırır;
   koli barkodu çarpanla adede çevrildiği için stok tek birimde tutulur.
+- **Başlangıç stoğu (T259, Geliştiriliyor):** yeni ürün formunda isteğe bağlı "Başlangıç stoğu". Boş
+  ya da 0: hareket yok. Pozitif: `createProduct` → `insertProduct` aynı `withTenant` içinde
+  `writeInitialStock` (`movements.ts`, INV-3) ile OPENING yazar; stok reddedilirse ürün de yazılmaz.
+  Depo `DAT-23`: depo yoksa atanmamış, tek depo otomatik, birden çok depoda seçim zorunlu
+  (`DEPOT_REQUIRED`). Fiyatlar isteğe bağlı, fiyatsız OPENING yalnız bu yolda (`PRC-05` istisnası).
+  Stok listesinde eksik alış/satış fiyatının yanında açıklamalı uyarı simgesi (yalnız fiyatı gören
+  rol, INV-10); simge T260'tan beri tıklanır ve fiyatı listede düzenletir (F-07). Ürün formu fiyatı
+  binlik ayırıcısız doldurur (`formatMoneyInput`, T260): "1.234,50" ayrıştırılamıyor, 1.000 ₺ üstü
+  ürün kaydedilemiyordu. Kanıt `initial-stock.test.ts`, e2e `t38-kritik-akislar`.
+- **Sekmeli ürün ekranı (T262 Aşama 1, Geliştiriliyor):** üstte her sekmede görünen özet kartları:
+  yönetici toplam stok, envanter değeri (`getProductDetail.stockValue`, SQL `numeric`, alış fiyatı
+  yoksa "Alış fiyatı yok"), alış ve satış fiyatı; çalışan toplam stok, kritik eşik, son hareket
+  (INV-10). Sekmeler: Ürün Bilgileri (varsayılan; ürün formu, çalışanın eşik formu, barkodlar,
+  tedarikçi fiyatları, arşiv), Stok (`StockOperation`, F-03), Depolar (depo dağılımı, atama ve
+  transfer; deposuz işletmede boş durum ve genel envanter), Geçmiş (son 20 hareket, kapsam
+  `listMovements`'ta; "Tümünü gör" → `/hareketler?urun=`). Sekmeler bir kez basılır, geçiş
+  istemcide (`product-tabs.tsx`); seçim `?sekme=` ile adreste, yönlendiren eylemler (atama,
+  transfer) aynı sekmeye döner. Kabul: e2e `t262-urun-sekmeleri` (sekme geçişinde sunucu isteği
+  yok; giriş/çıkış sonrası kartlar güncel), `product-value.test.ts`.
 - **Kararlar:** `DAT-17` (birim hassasiyeti, koli çarpanı); `PRD-19` (barkod isteğe bağlı, sahte barkod yok);
-  listeler tek kaynaktan (INV-9).
+  `PRC-05` (başlangıç stoğu istisnası); listeler tek kaynaktan (INV-9).
 - **Dosyalar:** `packages/core/src/products.ts`, `packages/db/src/schema.ts`, `apps/web/src/app/(panel)/urunler/`.
 - **Sınırlar:** ürün formu barkodsuz ürünü kabul ediyor ve son barkod da kaldırılabiliyor
   (`LAST_BARCODE` kaldırıldı; T220, `1b759a6`, manuel kabul 2026-11-03); ürün aktarımı yeni üründe hâlâ
@@ -173,6 +197,8 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
   açılır; önizleme bunu "yeni depo" diye gösterir.
   Mal kabulü satırının ürün yazımı ile hareketi ayrı transaction: arada kira kaybedilirse ürün
   yazılmış, stok eklenmemiş kalır ve sonuç bunu söyler.
+  Aktarım sonucundaki "Kaydedilen değişiklikler" yalnız aktarıma bağlı kayıtlardan okunur; önizleme
+  tahmini gerçekleşen değişiklik sayılmaz (`DAT-39`).
   20.000 satır ~25 dk sürüyor (T235). Deftere bağlı aktarım kaydı 30 günde silinmez
   (`DAT-25`); başlamış mal kabulünün başlığı kalır, ham satırları 30 gün sonra silinir.
 
@@ -198,11 +224,26 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
   `?urunId=` ile harekete geçer. Eski stoğun depoya atanması (T223) ve depolar arası transfer
   (T233) ürün sayfasında, ikinci yazma kapısı `transferStock` ile (`DAT-26`, `DAT-27`, F-15); tek
   ürün sayım düzeltmesi de ürün sayfasında (T232, `PRD-20`).
+- **Ürün sayfasından stok işlemi (T262 Aşama 1, Geliştiriliyor):** "Stok" sekmesindeki
+  `components/stock-operation.tsx` giriş, çıkış ve sayım kiplerini taşır (sayım yalnız
+  `count:approve`). Eylemler `server/stock-operation.ts`: `recordStockMovement` sebebi seçilen yönün
+  hızlı listesinde (`quickReasons` = `selectableReasons` − OPENING) arar, `allowNegative` göndermez,
+  `createMovement`'a gider; `recordStockCount` `inventory: true` ile (`DAT-24`) ve sabit açıklamayla
+  (`COUNT_NOTE_PREFIX`). Varsayılan sebep yok (`PRD-24`); fiyat açılabilir ve isteğe bağlı
+  (girilmezse NULL; ürünün liste fiyatını değiştirmez; sapma sebebi kuralı kapıda); not isteğe bağlı;
+  depo yalnız depolu işletmede, Atanmamış Stok yalnız çıkışta (A1). Önizleme "mevcut → sonra"
+  binde birlik tamsayıyla. Kayıttan sonra `router.refresh()`; idempotency anahtarı sunucuda
+  üretilir, yenileme yeni anahtarı getirene kadar "Kaydet" kapalı. Devir ve fiyat tarihi için
+  "Detaylı hareket ekranı" (`/hareket?urunId=`). Aşama 2: aynı bileşen stok listesindeki pencerede
+  (F-07). Kabul: `server/stock-operation.test.ts` (yetki, devir ve ters yön reddi, yetersiz
+  stok, kesirli adet, fiyat ve sapma, idempotency, kiracı, depo kuralı, bayat sayım, INV-1),
+  e2e `t262-urun-sekmeleri`, `t232-stok-duzeltme`.
 - **Neden böyle:** stok bir sayı değil, değiştirilemez defterin toplamı; geçmiş ancak böyle
   sorgulanabilir. Tek yazma kapısı ve DB tetikleyicisi defter ile stoğun ayrışmasını önler;
   satır kilidi eşzamanlı çıkışların stoğu yetkisiz eksiye düşürmesini engeller.
 - **Kararlar:** ADR-001, ADR-008; INV-1…INV-6 (`PROJECT_BRAIN` §6, §11); `DAT-21`–`DAT-25`.
 - **Dosyalar:** `packages/core/src/movements.ts`, `packages/shared/src/reasons.ts`, `packages/shared/src/schemas.ts`,
+  `apps/web/src/components/stock-operation.tsx`, `apps/web/src/server/stock-operation.ts`, `apps/web/src/lib/stock-operation.ts`,
   `packages/db/migrations/0014_depots.sql`, `apps/web/src/app/(panel)/hareket/`, `hareketler/`.
 - **Kabul (depo):** `depots.test.ts`: deposu olmayan işletmede davranış aynı; tek/çok depo kuralı;
   başka kiracının depo ve ürün kimliği NOT_FOUND; toplam yetse de depo yetmiyorsa çıkış reddi;
@@ -235,7 +276,11 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
 - **Neden böyle:** 15 dakikalık access token yalnız imzadan doğrulanır (her istekte DB yok);
   refresh her kullanımda DB'den denetlenir: hız ile oturum iptali arasında bilinçli takas.
   Yetki istemciden değil token'dan; arayüzde düğme gizlemek yetki sayılmaz.
-- **Kararlar:** `PRD-06`, `SEC-14` (Open); ayrıntı `PROJECT_BRAIN` §9; S5, S6, S9.
+- **Yetkili çalışan:** üçüncü rol yok; rol `STAFF` kalır, `users.authorized_staff` sabit bir izin
+  grubunu açar (`SEC-17`, migration 0024). Bayrağı açmak ve çalışan kalan kişide kaldırmak
+  yöneticinin açık onayını ister (rol yükseltme ve pasifleştirme hariç); kuyruktaki Excel işi
+  çalıştığı andaki yetkiyle üretilir (`SEC-18`).
+- **Kararlar:** `PRD-06`, `SEC-14` (Open), `SEC-17`, `SEC-18`; ayrıntı `PROJECT_BRAIN` §9; S5, S6, S9.
 - **Dosyalar:** `packages/core/src/auth.ts`, `authz.ts`, `users.ts`, `packages/shared/src/roles.ts`, `apps/web/src/server/session.ts`.
 - **Sınırlar:** aynı e-posta birden çok kiracıda (T123); parola kurtarma yok (T163); refresh rotasyonu yok (T134).
 
@@ -255,10 +300,44 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
   birleşim. Kanıt `stock.test.ts` "panelde toplam stok", `transfers.test.ts` "göstergeler", e2e
   `prd26-dosyadan-aktar`. Manuel kabul bekliyor: karışık birimler ve adetsiz (yalnız kg, metre
   ya da litre) işletme (TODOS T256).
+  Listeden fiyat güncelleme (T260, Geliştiriliyor): alış ve satış hücresi düz metin; fiyata, kalem
+  simgesine ya da eksik fiyat simgesine tıklanınca hücre içi form (Kaydet, İptal, fiyat varsa onaylı
+  "Fiyatı kaldır"). Yalnız düzenlenen alan `updateProduct`'a gider (yetki `product:update`, fiyat
+  geçmişi `FORM`, değer `PRC-12`); stok ve hareket değişmez. 0 ₺ geçerli, boş giriş kaydedilmez,
+  kaldırma `NULL` yazar. Kayıttan sonra sayfa yerinde yenilenir (arama, süzgeç, sayfa korunur).
+  "Fiyatı eksik" süzgeci: alış ya da satış `NULL`; ekran ve Excel aynı koşul; `price:read` ister
+  (INV-10), çalışan ne süzgeci ne fiyatı ne düğmeyi görür. Kanıt `missing-price.test.ts`,
+  `stok/actions.test.ts`, e2e `t38-kritik-akislar`.
+  Listeden hızlı stok işlemi (T262 Aşama 2, Geliştiriliyor; `PRD-27`): Stok hücresindeki miktar ve
+  yanındaki simge (`movement:create`; arşivli üründe yok) pencereyi açar: masaüstünde ortada,
+  mobilde alttan panel (`stok/stock-quick.tsx`, `body`'ye portal; Escape, arka plan ve kapat
+  düğmesi kapatır, odak düğmeye döner). İçerik ürün sayfasının Stok sekmesindeki `StockOperation`
+  (F-03): giriş, çıkış, yöneticiye sayım; aynı eylemler, yeni yazma yolu yok. Açılışta
+  `loadStockOperation` ürün adı, mevcut stok, depo miktarları, sayım engeli, fiyatlar (yalnız
+  `price:read`) ve sunucuda üretilen idempotency anahtarını getirir. Başarıda pencere kapanır, liste
+  yerinde yenilenir (arama, süzgeç, sayfa korunur); hatada pencere ve girdi kalır. Kayıt sürerken
+  pencere kapanmaz: kapanıp yeniden açılsaydı yeni anahtarla aynı hareket ikinci kez yazılabilirdi.
+  Kanıt
+  `server/stock-operation.test.ts`, e2e `t262-urun-sekmeleri`.
+  Yazarken arama (T258, Geliştiriliyor; yerelde, commit yok): arama alanı yazma durduktan 300 ms
+  sonra adresi `router.replace` (`scroll: false`) ile değiştirir; sorgu sunucuda aynı
+  (`listStock`, `DAT-11`). Adres formun o anki değerlerinden kurulur (süzgeçler korunur, sayfa
+  sıfırlanır), en az karakter sınırı yok, odak alanda kalır. Enter, Filtrele ve JavaScript'siz
+  GET formu aynı. Bekleyen arama gönderimde, sayfadan ayrılınca ve adres dışarıdan değişince
+  (Temizle, geri tuşu) iptal olur; form adresten yeniden doldurulur (`stok/search-field.tsx`).
+  Barkodla arama yok (T211). Kanıt e2e `t258-anlik-arama`.
+  Panel düzeni (`DAT-40`, S8a–S8c): her kullanıcı kendi panelinde özet kartlarını gizler, gövde
+  ve ray kartlarını gizler ya da geniş yapar; sıra sabit, sürükle-bırak yok; koyu bant sabit.
+  "Paneli düzenle" (`/panel?duzenle=1`) yerinde düzenleme açar: taslak yalnız Kaydet'te yazılır
+  ("Varsayılana dön" dahil), kayıt sürerken ikinci gönderim yok, hata olursa taslak kalır, kart
+  içeriği `inert`. Düzen yetki vermez (fiyat kartı `price:read`'e bağlı). Açılış ve kart
+  animasyonları `UX-11`; düzenlemede yeniden oynamaz. Kanıt `dashboard-layout.test.ts`,
+  `panel-layout.test.ts`, e2e `s8-panel-duzeni`, `s8c-panel-duzenleme`.
 - **Neden böyle:** yönetici önce sorunu görmeli, sonra tabloyu; tasarım ilkeleri `PROJECT_BRAIN` §13.
 - **Dosyalar:** `apps/web/src/app/(panel)/panel/`, `stok/`, `apps/web/src/components/alert-bell.tsx`,
   `components/badge.tsx`, `urunler/[id]/` (eşik formu), `packages/core/src/products.ts`
-  (`setProductThreshold`).
+  (`setProductThreshold`); panel düzeni `panel/panel-layout.tsx`, `panel/panel-editor.tsx`,
+  `packages/core/src/dashboard-layout.ts`, `packages/shared/src/dashboard.ts`.
 - **Sınırlar:** push bildirimi yok; tükenme tahmini ertelendi (T179). Panel ve kategori değeri
   yalnız alış fiyatı bilinen ürünleri topluyor, fiyatı olmayan stoklu ürün sayısını gösteriyor
   (`PRC-12`; `7fe8770`, T221). Stok listesi yalnız toplamı gösteriyor; depo dağılımı ürün
@@ -434,7 +513,8 @@ Katman kuralları `PROJECT_BRAIN` §5, ilkeler §12. Kayıtlarda yalnız özelli
 - **Uygulanan:** AWS Lightsail adayı için Docker imajı ve production compose (S1, `4472fa5`) ile
   log döndürme (S4.0, `f64e716`); yerelde boş volume'le doğrulandı (runbook "L"). Kullanıcı
   bildirimi (2026-11-02): uygulama Lightsail'de çalışıyor; çalışan commit doğrulanmadı; otomatik
-  şifreli S3 yedeği sürüyor, tamamlanmadı.
+  şifreli S3 yedeği sürüyor, tamamlanmadı. Güncel dağıtım (2026-11-29, kullanıcı bildirimi):
+  `94e0f3d`; yedek, geri yükleme testi ve geri dönüş imajı `CURRENT_STATE` "Deploy"da.
 - **İşler ve sıra:** T144, B2B V1'in ilk BUILD diliminden sonraki yakın adım (B2B'yi geciktirmez);
   üretim ayrı iş T42.
 

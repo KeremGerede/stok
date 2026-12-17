@@ -1,13 +1,16 @@
 'use server'
 
 import {
+  type ImportRunChangesPage,
   type ImportRunProgress,
   type ImportRunReportRow,
   type InventoryRunPreview,
   appendInventoryRows,
   beginInventoryRun,
   cancelInventoryRun,
+  discardInventoryPreview,
   finalizeInventoryPreview,
+  inventoryRunChanges,
   inventoryRunReport,
   processInventoryChunk,
   startInventoryRun,
@@ -50,7 +53,7 @@ export async function previewInventoryAction(
   priceOptions?: unknown,
 ): Promise<ActionResult<InventoryRunPreview>> {
   return guarded('inventory preview', (actor, db) =>
-    finalizeInventoryPreview(actor, runId, { db, priceUpdates: priceOptions ?? {} }),
+    finalizeInventoryPreview(actor, runId, { db, previewOptions: priceOptions ?? {} }),
   )
 }
 
@@ -71,7 +74,17 @@ export async function cancelInventoryAction(runId: string): Promise<ActionResult
   return guarded('inventory cancel', (actor, db) => cancelInventoryRun(actor, runId, { db }))
 }
 
+/** "Eşleştirmeyi değiştir" (T229): yalnız önizlemedeki kaydı bırakır; çalışan aktarıma dokunmaz. */
+export async function discardInventoryPreviewAction(runId: string): Promise<ActionResult<ImportRunProgress>> {
+  return guarded('inventory discard', (actor, db) => discardInventoryPreview(actor, runId, { db }))
+}
+
 /** Sonuç ekranındaki ilk sorunlu satırlar; tamamı rapor dosyasında. */
 export async function inventoryReportAction(runId: string): Promise<ActionResult<ImportRunReportRow[]>> {
   return guarded('inventory report', (actor, db) => inventoryRunReport(actor, runId, { db, limit: 50 }))
+}
+
+/** Sonuçtaki "Kaydedilen değişiklikler" (T304); kural `importChangesAction` ile aynı, yetki `count:approve`. */
+export async function inventoryChangesAction(runId: string, offset: number): Promise<ActionResult<ImportRunChangesPage>> {
+  return guarded('inventory changes', (actor, db) => inventoryRunChanges(actor, runId, offset, { db }))
 }

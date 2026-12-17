@@ -54,6 +54,19 @@ export function formatMoney(value: number): string {
   return moneyFmt.format(value)
 }
 
+/**
+ * Fiyat GİRİŞ kutusunun ön değeri: "1234,50", binlik ayırıcı YOK.
+ *
+ * Kutuya `formatMoney` yazılıyordu: 1.000 ₺ ve üstünde "1.234,50" geliyor,
+ * form ayrıştırıcısı (`optionalNumber`) yalnız virgülü noktaya çevirdiği için
+ * "1.234.50" → NaN oluyor ve kullanıcı fiyata dokunmadan kaydettiğinde bile
+ * "Tutar sayı olmalı" alıyordu. Ayrıştırıcıya binlik nokta öğretilmedi:
+ * "1.5" yazanın 1,5 mi 15 mi demek istediği belirsiz kalırdı.
+ */
+export function formatMoneyInput(value: number): string {
+  return value.toFixed(2).replace('.', ',')
+}
+
 const countFmt = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 0 })
 
 /** Sayım: "5.000 kalem". Ham `{n}` "5000" yazar; aynı ekrandaki sayfalama "5.000" diyor. */

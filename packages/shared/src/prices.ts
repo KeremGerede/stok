@@ -133,6 +133,23 @@ export type ProductPriceField = (typeof PRODUCT_PRICE_FIELD_VALUES)[number]
 export const PRODUCT_PRICE_CHANGE_SOURCE_VALUES = ['FORM', 'PRODUCT_IMPORT', 'INVENTORY_IMPORT'] as const
 export type ProductPriceChangeSource = (typeof PRODUCT_PRICE_CHANGE_SOURCE_VALUES)[number]
 
+/** Fiyat geçmişi ekranındaki adlar (T255). */
+export const PRODUCT_PRICE_FIELD_LABELS: Record<ProductPriceField, string> = {
+  PURCHASE: 'Alış',
+  SALE: 'Satış',
+}
+
+/**
+ * `PRODUCT_IMPORT` "Mal Kabul" değil "Dosyadan aktarım": kaynak değeri Mal
+ * Kabul'den (PRD-26) eski; o günden önceki satırlar Ürün Toplu Aktarma'dan
+ * geldi ve "Mal Kabul" etiketi onlar için yanlış olurdu.
+ */
+export const PRODUCT_PRICE_CHANGE_SOURCE_LABELS: Record<ProductPriceChangeSource, string> = {
+  FORM: 'Elle güncelleme',
+  PRODUCT_IMPORT: 'Dosyadan aktarım',
+  INVENTORY_IMPORT: 'Envanteri Güncelle',
+}
+
 export function productPriceFieldCheckConstraint(column = 'field'): string {
   return `${column} IN (${PRODUCT_PRICE_FIELD_VALUES.map((v) => `'${v}'`).join(', ')})`
 }

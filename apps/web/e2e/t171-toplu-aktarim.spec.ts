@@ -1,4 +1,5 @@
 import { type Locator, type Page, expect, test } from '@playwright/test'
+import { aktarVeOnayla, okuVeOnizle } from './aktarim-adimlari'
 
 /**
  * ============================================================================
@@ -40,7 +41,7 @@ async function onizle(page: Page, dosya: string[]) {
     mimeType: 'text/csv',
     buffer: Buffer.from(dosya.join('\n'), 'utf-8'),
   })
-  await page.getByRole('button', { name: /oku ve önizle/i }).click()
+  await okuVeOnizle(page)
   const onizleme = page.locator('section[aria-label="Önizleme"]')
   await expect(onizleme, 'önizleme gelmedi').toBeVisible({ timeout: 30_000 })
   return onizleme
@@ -77,7 +78,7 @@ test('dosya tarayıcıda okunuyor, ilerleme görünüyor, sonuç ve rapor iniyor
       if (document.querySelector('[role="progressbar"]')) w.ilerlemeGorundu = true
     }).observe(document.body, { childList: true, subtree: true })
   })
-  await page.getByRole('button', { name: /satırı aktar/i }).click()
+  await aktarVeOnayla(page, page.getByRole('button', { name: /satırı aktar/i }))
 
   const sonuc = page.locator('section[aria-label="Sonuç"]')
   await expect(sonuc, 'sonuç paneli gelmedi').toBeVisible({ timeout: 60_000 })
@@ -102,7 +103,7 @@ test('boş fiyat hücresi fiyatı korur; fiyat ürün formundan temizlenir (PRC-
   await girisYap(page)
 
   async function uygula() {
-    await page.getByRole('button', { name: /satırı aktar/i }).click()
+    await aktarVeOnayla(page, page.getByRole('button', { name: /satırı aktar/i }))
     await expect(page.locator('section[aria-label="Sonuç"]')).toContainText('Aktarım tamamlandı.', { timeout: 60_000 })
   }
 
@@ -135,7 +136,7 @@ test('iptal: aktarım duruyor, işlenen satırlar kalıyor, kalanlar "işlenmedi
   await girisYap(page)
   await onizle(page, [BASLIK, ...satirlar(n, toplam)])
 
-  await page.getByRole('button', { name: /satırı aktar/i }).click()
+  await aktarVeOnayla(page, page.getByRole('button', { name: /satırı aktar/i }))
   const ilerleme = page.locator('section[aria-label="Aktarım"]')
   await expect(ilerleme.getByRole('progressbar')).toBeVisible()
   await ilerleme.getByRole('button', { name: 'İptal et' }).click()

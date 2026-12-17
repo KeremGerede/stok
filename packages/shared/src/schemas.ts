@@ -10,7 +10,13 @@ import {
   type PriceOverrideReason,
   type PriceSource,
 } from './prices'
-import { MOVEMENT_REASON_VALUES, MOVEMENT_REASONS, type MovementReason } from './reasons'
+import {
+  MOVEMENT_REASON_VALUES,
+  MOVEMENT_REASONS,
+  type MovementReason,
+  REVERSAL_NOTE_MAX,
+  REVERSAL_NOTE_MIN,
+} from './reasons'
 import { ROLE_VALUES, type Role } from './roles'
 import {
   CURRENCY_VALUES,
@@ -288,6 +294,81 @@ export const inventoryAdjustmentSchema = z.object({
 })
 
 export type InventoryAdjustmentInput = z.infer<typeof inventoryAdjustmentSchema>
+
+/**
+ * ============================================================================
+ * TERS HAREKET (T127)
+ *
+ * Miktar, sebep, ürün ve depo BURADA YOK: hepsini sunucu özgün hareketten
+ * okuyor. İstemci gönderseydi "100'lük girişi 10 ile geri al" gibi kısmi ya da
+ * başka depoya yazılan bir "düzeltme" mümkün olurdu ve özgün satırla ters
+ * satır birbirini götürmezdi.
+ *
+ * `expectedQty`, onay penceresinde gösterilen güncel toplam stok. Kilit
+ * altında farklıysa hareket yazılmıyor (`REVERSAL_CONFIRM_REQUIRED`): kullanıcı
+ * "120 → 20" görüp onayladıysa "90 → −10"u onaylamadı. İsteğe bağlı: ekranı
+ * olmayan çağıran göndermeyebilir, yeterlilik kontrolü yine kilit altında.
+ *
+ * `acknowledgeLaterCount`: sayımın geri alınmasında, sonradan başka bir sayım
+ * yapıldığını kullanıcının gördüğü. Sunucu durumu kilit altında yeniden
+ * hesaplıyor; uyarı gösterilmeden onaylanan isteği reddediyor.
+ *
+ * TRANSFER VE DEPOYA ATAMA (T271): `movementId` iki bacaktan HERHANGİ BİRİ
+ * olabilir; sunucu çifti `transfer_id` ile buluyor ve ikisini birlikte geri
+ * alıyor. Toplam stok değişmediği için `expectedQty` tek başına bir şey
+ * kanıtlamıyor: pencerede gösterilen kaynak ve hedef kova miktarları
+ * `expectedFromQty` / `expectedToQty` ile gönderiliyor ve kilit altında
+ * karşılaştırılıyor. `acknowledgeLaterCount` burada iki kovadan birinde
+ * transferden sonra yapılmış sayım için. Onay BELİRLİ sayımlara verilir:
+ * önizlemenin döndürdüğü kaynak ve hedef sayım kimlikleri
+ * `acknowledgedFromCountId` / `acknowledgedToCountId` ile geri gönderilir.
+ * Kilit altında güncel kimliklerle tutmuyorsa (onaydan sonra yeni sayım) ya da
+ * gönderilmemişse onay geçersizdir; miktarların aynı kalması bunu değiştirmez.
+ * ============================================================================
+ */
+const shownQty = z
+  .number({ error: 'Miktar sayı olmalı' })
+  .min(-1_000_000_000)
+  .max(1_000_000_000)
+  .refine(hasValidPrecision, { message: `En fazla ${MAX_DECIMALS} ondalık basamak` })
+  .optional()
+
+export const reverseMovementSchema = z.object({
+  idempotencyKey: z.string().uuid(),
+  movementId: z.string().uuid(),
+  note: z
+    .string({ error: 'Geri alma nedeni yazılmalı' })
+    .trim()
+    .min(REVERSAL_NOTE_MIN, `Geri alma nedeni en az ${REVERSAL_NOTE_MIN} karakter olmalı`)
+    .max(REVERSAL_NOTE_MAX, `Geri alma nedeni en fazla ${REVERSAL_NOTE_MAX} karakter olabilir`),
+  expectedQty: shownQty,
+  expectedFromQty: shownQty,
+  expectedToQty: shownQty,
+  acknowledgeLaterCount: z.boolean().optional(),
+  acknowledgedFromCountId: z.string().uuid().nullable().optional(),
+  acknowledgedToCountId: z.string().uuid().nullable().optional(),
+  clientCreatedAt: z.string().datetime({ offset: true }),
+})
+
+export type ReverseMovementInput = z.infer<typeof reverseMovementSchema>
+
+export interface ReverseMovementResponse {
+  /** Yeni yazılan ters hareket. */
+  movementId: string
+  /** Geri alınan özgün hareket. */
+  reversesId: string
+  productId: string
+  productName: string
+  /** Ters hareketin işaretli miktarı (özgünün tam tersi). */
+  delta: number
+  newQty: number
+  duplicate: boolean
+  /**
+   * Yalnız transfer ve depoya atamada (T271): diğer bacağı geri alan satır.
+   * `movementId` / `reversesId` isteğin gösterdiği bacağa ait.
+   */
+  pairMovementId?: string
+}
 
 /**
  * Depo transferi. Kaynak `null` ise depoya atanmamış eski stoğu bir depoya
@@ -667,6 +748,16 @@ export const createUserSchema = z.object({
     .trim()
     .regex(/^\d{4,8}$/, 'PIN 4-8 rakam olmalı')
     .optional(),
+  /**
+   * Yetkili çalışan (C mimarisi). Varsayılan kapalı. Yalnız STAFF'ta anlamlı;
+   * yönetici rolünde servis false yazar (DB CHECK `users_authorized_staff_ck`).
+   */
+  authorizedStaff: z.boolean().default(false),
+  /**
+   * K13 (S7): yetkiyle doğan kullanıcı da yetki VERİLMESİDİR; yönetici
+   * verilecek yetkileri gördüğünü açıkça onaylamadan kayıt reddedilir.
+   */
+  authorizedStaffConfirmed: z.boolean().default(false),
 })
 
 export type CreateUserInput = z.infer<typeof createUserSchema>
@@ -688,6 +779,17 @@ export const updateUserSchema = z.object({
     .regex(/^\d{4,8}$/, 'PIN 4-8 rakam olmalı')
     .nullable()
     .optional(),
+  /**
+   * YOKLUK "DOKUNMA" DEMEK, açık `false` "kaldır". Varsayılan verilseydi adı
+   * düzelten her güncelleme yetkiyi sessizce kaldırırdı.
+   */
+  authorizedStaff: z.boolean().optional(),
+  /**
+   * K13 (S7): bayrağın değişimini onaylar; false → true ve çalışan kalan
+   * kişide true → false olurken aranır. Önceki değer veritabanından okunur;
+   * formdan gelen "zaten yetkiliydi" bilgisine güvenilmez.
+   */
+  authorizedStaffConfirmed: z.boolean().optional(),
 })
 
 export type UpdateUserInput = z.infer<typeof updateUserSchema>
@@ -799,6 +901,8 @@ export const exportStockSchema = z.object({
   onlyOutOfStock: z.boolean().default(false),
   /** Ekrandaki "Depoya atama bekleyen" süzgeci (T221); eski kuyruk işlerinde yok, varsayılan kapalı. */
   awaitingAssignment: z.boolean().default(false),
+  /** Ekrandaki "Fiyatı eksik" süzgeci (T260); eski kuyruk işlerinde yok, varsayılan kapalı. */
+  onlyMissingPrice: z.boolean().default(false),
   category: z.string().trim().max(100).optional(),
 })
 
@@ -820,6 +924,12 @@ export const listStockSchema = z.object({
   onlyOutOfStock: z.boolean().default(false),
   /** Yalnız artı atanmamış stoğu olan ürünler (T221); deposuz işletmede sonuç boş. */
   awaitingAssignment: z.boolean().default(false),
+  /**
+   * Yalnız alış ya da satış fiyatı tanımsız (NULL) ürünler (T260). 0 ₺ girilmiş
+   * fiyat tanımlıdır, eşleşmez. `price:read` ister: hangi ürünün fiyatı olduğu
+   * da alış fiyatından türeyen bilgi (INV-10).
+   */
+  onlyMissingPrice: z.boolean().default(false),
   includeArchived: z.boolean().default(false),
   limit: z.number().int().positive().max(200).default(50),
   offset: z.number().int().nonnegative().default(0),
