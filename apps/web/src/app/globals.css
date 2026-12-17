@@ -2,62 +2,94 @@
 
 /*
  * ============================================================================
- * TASARIM TOKEN'LARI  —  T65  (tasarım incelemesi 2026-08-25, karar TD1)
+ * TASARIM TOKEN'LARI — v2 "Kraft" (design/v2/TASARIM.md)
  *
- * Referans görselin tasarım dili uygulandı: mor vurgu, yumuşak kart, tint
- * ikon karesi, dolgu rozet, koyu tema. Görselin HİSSİ alındı, ölçüleri
- * alınmadı: her renk çifti WCAG 2.1 ile hesaplandı ve geçirildi.
+ * Mor palet yerine espresso / karamel / krem. Token ADLARI değişmedi:
+ * `--surface`, `--accent`, `--ok` 18 ekranda kullanılıyor; adları değiştirmek
+ * o ekranların hepsini aynı commit'te elden geçirmek demekti ve tek bir
+ * kaçırılan sınıf kritik stok uyarısını renksiz bırakırdı. Değerler kaydı,
+ * ekranlar kendiliğinden yeni renge geçti.
  *
- * Depoda ışık kötü, ekran parlıyor, eldiven var. Bu yüzden "yaklaşık olsun"
- * diye bir değer yok; oranlar yorum satırında yazılı ve bağlayıcı.
+ * Her metin çifti WCAG 2.1 formülüyle hesaplandı, oranlar satır sonunda.
  *
  * İKİ AYRI KENARLIK TOKEN'I VAR VE KARIŞTIRILMASI YASAK:
  *   --line          dekoratif ayırıcı (kart kenarı, tablo satırı). Oran şartı yok.
  *   --line-control  girdi/düğme SINIRI. WCAG 1.4.11 gereği en az 3:1.
- * Bir kartın kenarı bilgi taşımıyor; bir girdinin kenarı taşıyor.
  * ============================================================================
  */
 
 :root {
   color-scheme: light dark;
 
-  /* Zeminler — nötrler mora doğru hafif kaydırıldı ki vurgu zemine yapışsın */
-  --ground: #f6f7fb;
-  --surface: #ffffff;
-  --surface-2: #f1f3f9;
+  /* Zeminler */
+  --ground: #f4eee5;
+  --surface: #fffdf9;
+  --surface-2: #f3ebdf;
 
   /* Kenarlıklar */
-  --line: #e4e7f0; /* dekoratif, oran şartı yok */
-  --line-control: #848aa8; /* beyaza 3,40:1 · zemine 3,17:1 — WCAG 1.4.11 */
+  --line: #e8dccb;
+  --line-control: #93806e; /* yüzeye 3,72:1 · zemine 3,28:1 — WCAG 1.4.11 */
 
   /* Metin */
-  --ink: #171827; /* beyaza 17,55:1 */
-  --ink-2: #565a73; /* beyaza  6,76:1 */
-  --ink-3: #6e7391; /* beyaza  4,64:1 — 14px+ ikincil metin ve yer tutucu. 12px İÇİN KULLANMA (T55) */
+  --ink: #2b1d14; /* 15,27:1 */
+  --ink-2: #6b5646; /*  6,46:1 */
+  --ink-3: #7a6555; /*  5,15:1 · zemine 4,77:1 */
 
-  /* Vurgu — SADECE gezinme, birincil eylem ve bağlantıda.
-     Tablo hücresine, rozete, sayıya GİRMEZ: orada anlam renkleri konuşur. */
-  --accent: #5b5bd6; /* beyaza 5,37:1 · üstündeki beyaz metin 5,37:1 */
+  /* Vurgu: karamel. Yalnızca gezinme, birincil eylem ve bağlantıda. */
+  --accent: #9c6332; /* krem üstünde metin 4,64:1 · üstündeki beyaz 4,95:1 */
   --accent-ink: #ffffff;
-  --accent-soft: #ededfb;
-  --accent-soft-ink: #4646c0; /* soft üstünde 6,25:1 */
-  --focus: #4646c0; /* beyaza 7,25:1 · zemine 6,77:1 */
+  --accent-soft: #f3e3cc;
+  --accent-soft-ink: #7e4f27; /* soft üstünde 5,49:1 */
+  --focus: #7e4f27; /* zemine 6,00:1 */
 
-  /* Anlam renkleri — giriş / düşük / kritik. Dördüncüsü eklenmez. */
-  --ok: #0f7b4f; /* 5,29:1 */
-  --ok-soft: #e4f4eb;
-  --ok-soft-ink: #0c6742; /* soft üstünde 6,08:1 */
+  /* Anlam renkleri. Kahverengi içinde kaybolmasınlar diye TON olarak
+     ayrıldılar: adaçayı yeşili, hardal, tuğla. "Düşük" turuncu olsaydı
+     karamel düğmeyle karışırdı, hardala çekildi. */
+  --ok: #3f6b45; /* 5,79:1 */
+  --ok-soft: #dce8d6;
+  --ok-soft-ink: #2f5535; /* 6,70:1 */
 
-  --warn: #8a5300; /* 6,33:1 */
-  --warn-soft: #fbf0dc;
-  --warn-soft-ink: #7a4900; /* soft üstünde 6,69:1 */
+  --warn: #8a5a00; /* 5,55:1 */
+  --warn-soft: #f6e3bc;
+  --warn-soft-ink: #6e4800; /* 6,42:1 */
 
-  --crit: #c2261f; /* 5,85:1 */
-  --crit-soft: #fceae9;
-  --crit-soft-ink: #a81e18; /* soft üstünde 6,31:1 */
+  --crit: #a3361f; /* 6,34:1 */
+  --crit-soft: #f6d9d0;
+  --crit-soft-ink: #8a2c18; /* 6,42:1 */
 
-  --card-shadow:
-    0 1px 2px rgb(23 24 39 / 0.06), 0 1px 3px rgb(23 24 39 / 0.04);
+  --card-shadow: 0 1px 2px rgb(43 29 20 / 0.06), 0 1px 3px rgb(43 29 20 / 0.04);
+
+  /* ── v2: kenar rayı ve koyu bant. İki temada da koyu kalıyorlar; video
+     dilinin omurgası bu karşıtlık. ── */
+  --rail: #2b1d14;
+  --rail-ink: #d9c7b2; /* 9,90:1 */
+  --rail-active: #e9c9a0;
+  --rail-active-ink: #2b1d14; /* 10,34:1 */
+  --band: #2b1d14;
+  --band-ink: #f6eee3; /* 14,17:1 */
+  --band-ink-2: #d9c7b2; /* 9,90:1 */
+  --band-accent: #e2b07a; /* 8,32:1 — italik vurgu kelimesi */
+
+  /* ── v2: cam. Arkada renk değişimi olmazsa backdrop-filter görünmez,
+     bu yüzden gövde zemini lekeli (aşağıda `body`). ── */
+  --cam: rgb(255 253 249 / 0.72);
+  --cam-yogun: rgb(255 253 249 / 0.86);
+  --cam-kenar: rgb(255 255 255 / 0.65);
+  --cam-golge:
+    inset 0 1px 0 rgb(255 255 255 / 0.7), 0 12px 32px -8px rgb(43 29 20 / 0.14),
+    0 2px 6px rgb(43 29 20 / 0.06);
+  --cam-golge-ust:
+    inset 0 1px 0 rgb(255 255 255 / 0.7), 0 22px 40px -10px rgb(43 29 20 / 0.22),
+    0 4px 10px rgb(43 29 20 / 0.08);
+  --sahne-1: #ecd3b2; /* sol üst — karamel sisi */
+  --sahne-2: #f1ddd0; /* sağ — kum pembesi */
+  --sahne-3: #dadfd0; /* alt — adaçayı sisi, sıcaklığı dengeliyor */
+
+  /* ── v2: hareket. Süreler videodan kare sayımıyla (30 fps). ── */
+  --egri-cikis: cubic-bezier(0.22, 1, 0.36, 1);
+  --egri-giris: cubic-bezier(0.64, 0, 0.78, 0);
+  --kademe-kart: 60ms;
+  --kademe-harf: 25ms;
 }
 
 /*
@@ -68,59 +100,90 @@
  * Bir rengin TEK tanımı media veya [data-theme] bloğunun içinde OLMAMALI:
  * o zaman işaretlenmemiş durumda hiç uygulanmaz ve sayfa bir temanın metnini
  * diğerinin zemininde basar.
+ *
+ * Koyu Kraft: kavrulmuş kahve zemini, karamel vurgu açılıyor. Oranlar
+ * #211812 yüzeyine göre.
+ *
+ * Bant koyu temada zeminden AÇIK (kavrulmuş karamel): açık temadaki gibi
+ * en koyu öğe olsaydı koyu kartların arasında kaybolur, "ilk okunan şey"
+ * olma işini yapamazdı. Rolü koruyan şey koyuluk değil karşıtlık.
  */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --ground: #0f1017;
-    --surface: #171926;
-    --surface-2: #1f2233;
-    --line: #2c3049;
-    --line-control: #686e8e; /* 3,50:1 */
-    --ink: #edeef5; /* 15,08:1 */
-    --ink-2: #a5a9c4; /*  7,54:1 */
-    --ink-3: #8b90ad; /*  5,56:1 */
-    --accent: #9a9af5; /*  6,91:1 */
-    --accent-ink: #0f1017;
-    --accent-soft: #232640;
-    --accent-soft-ink: #b4b4f8;
-    --focus: #a9a9f8; /*  8,07:1 */
-    --ok: #4ade9b; /* 10,15:1 */
-    --ok-soft: #12281e;
-    --ok-soft-ink: #5fe3a8;
-    --warn: #f0b454; /*  9,44:1 */
-    --warn-soft: #2c2210;
-    --warn-soft-ink: #f5c270;
-    --crit: #ff7a73; /*  6,88:1 */
-    --crit-soft: #2e1614;
-    --crit-soft-ink: #ff938c;
+    --ground: #16100b;
+    --surface: #211812;
+    --surface-2: #2c2118;
+    --line: #3a2d22;
+    --line-control: #7d6a59; /* 3,39:1 */
+    --ink: #f4ece2; /* 14,90:1 */
+    --ink-2: #cdbca9; /*  9,44:1 */
+    --ink-3: #a8937f; /*  5,93:1 */
+    --accent: #e2b07a; /*  8,91:1 */
+    --accent-ink: #1f150e; /* 9,15:1 */
+    --accent-soft: #3a2a1c;
+    --accent-soft-ink: #ecc596; /* 8,50:1 */
+    --focus: #ecc596;
+    --ok: #8fc796;
+    --ok-soft: #1c2a1d;
+    --ok-soft-ink: #a6d6ab;
+    --warn: #e9b75a;
+    --warn-soft: #2e2310;
+    --warn-soft-ink: #f0c672;
+    --crit: #f08a73;
+    --crit-soft: #2f1a14;
+    --crit-soft-ink: #f5a08b;
     --card-shadow: 0 1px 2px rgb(0 0 0 / 0.5);
+    --rail: #0f0a07;
+    --rail-active: #e2b07a;
+    --rail-active-ink: #1f150e;
+    --band: #4a321d; /* metin 10,34 · ikincil 7,23 · vurgu 6,08 */
+    --cam: rgb(38 28 20 / 0.62);
+    --cam-yogun: rgb(38 28 20 / 0.8);
+    --cam-kenar: rgb(255 236 214 / 0.08);
+    --cam-golge: inset 0 1px 0 rgb(255 236 214 / 0.06), 0 14px 34px -10px rgb(0 0 0 / 0.6);
+    --cam-golge-ust: inset 0 1px 0 rgb(255 236 214 / 0.08), 0 24px 44px -12px rgb(0 0 0 / 0.7);
+    --sahne-1: #3a2717;
+    --sahne-2: #2e1d19;
+    --sahne-3: #1f251c;
   }
 }
 
 :root[data-theme='dark'] {
-  --ground: #0f1017;
-  --surface: #171926;
-  --surface-2: #1f2233;
-  --line: #2c3049;
-  --line-control: #686e8e;
-  --ink: #edeef5;
-  --ink-2: #a5a9c4;
-  --ink-3: #8b90ad;
-  --accent: #9a9af5;
-  --accent-ink: #0f1017;
-  --accent-soft: #232640;
-  --accent-soft-ink: #b4b4f8;
-  --focus: #a9a9f8;
-  --ok: #4ade9b;
-  --ok-soft: #12281e;
-  --ok-soft-ink: #5fe3a8;
-  --warn: #f0b454;
-  --warn-soft: #2c2210;
-  --warn-soft-ink: #f5c270;
-  --crit: #ff7a73;
-  --crit-soft: #2e1614;
-  --crit-soft-ink: #ff938c;
+  --ground: #16100b;
+  --surface: #211812;
+  --surface-2: #2c2118;
+  --line: #3a2d22;
+  --line-control: #7d6a59;
+  --ink: #f4ece2;
+  --ink-2: #cdbca9;
+  --ink-3: #a8937f;
+  --accent: #e2b07a;
+  --accent-ink: #1f150e;
+  --accent-soft: #3a2a1c;
+  --accent-soft-ink: #ecc596;
+  --focus: #ecc596;
+  --ok: #8fc796;
+  --ok-soft: #1c2a1d;
+  --ok-soft-ink: #a6d6ab;
+  --warn: #e9b75a;
+  --warn-soft: #2e2310;
+  --warn-soft-ink: #f0c672;
+  --crit: #f08a73;
+  --crit-soft: #2f1a14;
+  --crit-soft-ink: #f5a08b;
   --card-shadow: 0 1px 2px rgb(0 0 0 / 0.5);
+  --rail: #0f0a07;
+  --rail-active: #e2b07a;
+  --rail-active-ink: #1f150e;
+  --band: #4a321d; /* metin 10,34 · ikincil 7,23 · vurgu 6,08 */
+  --cam: rgb(38 28 20 / 0.62);
+  --cam-yogun: rgb(38 28 20 / 0.8);
+  --cam-kenar: rgb(255 236 214 / 0.08);
+  --cam-golge: inset 0 1px 0 rgb(255 236 214 / 0.06), 0 14px 34px -10px rgb(0 0 0 / 0.6);
+  --cam-golge-ust: inset 0 1px 0 rgb(255 236 214 / 0.08), 0 24px 44px -12px rgb(0 0 0 / 0.7);
+  --sahne-1: #3a2717;
+  --sahne-2: #2e1d19;
+  --sahne-3: #1f251c;
 }
 
 /*
@@ -152,23 +215,28 @@
   --color-crit: var(--crit);
   --color-crit-soft: var(--crit-soft);
   --color-crit-soft-ink: var(--crit-soft-ink);
+  --color-rail: var(--rail);
+  --color-rail-ink: var(--rail-ink);
+  --color-rail-active: var(--rail-active);
+  --color-rail-active-ink: var(--rail-active-ink);
+  --color-band: var(--band);
+  --color-band-ink: var(--band-ink);
+  --color-band-ink-2: var(--band-ink-2);
+  --color-band-accent: var(--band-accent);
 
   /* Yüzler `layout.tsx` içinde next/font ile yükleniyor ve bu değişkenlere
      bağlanıyor: CDN yok, düzen kayması yok, çevrimdışı derleme sonrası çalışır. */
   --font-display: var(--font-outfit), ui-sans-serif, system-ui, sans-serif;
   --font-sans: var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-plex-mono), ui-monospace, monospace;
+  --font-vurgu: var(--font-instrument), ui-serif, Georgia, serif;
 
   /*
-   * YARIÇAP ÖLÇEĞİ — T76.
-   *
-   * Üç adım, üçü de bir işi olan: kart, kontrol, jeton. Dördüncü bir değer
-   * eklemek "bu kutu neden 12px?" sorusunu doğurur ve cevabı olmaz.
-   *
-   * Adlandırılmış olmaları önemli: `rounded-[14px]` dağınık bir sihirli sayı,
-   * `rounded-card` bir karar. Yarıçap değişecekse tek yerde değişiyor.
+   * YARIÇAP ÖLÇEĞİ. v2 ile kart 14 → 20 px (videodaki cam kartlar 1440 px
+   * genişliğe ölçeklenmiş karede 20 px). Kontrol ve jeton değişmedi:
+   * girdilerin köşesi büyüdükçe metin alanı daralıyor.
    */
-  --radius-card: 14px; /* kart, bölüm, açılır panel */
+  --radius-card: 20px; /* kart, bölüm, açılır panel */
   --radius-control: 10px; /* girdi, düğme, filtre şeridi */
   --radius-chip: 9px; /* ürün jetonu, ikon karesi, gezinme satırı */
 
@@ -176,17 +244,8 @@
 
   /*
    * GERİYE UYUMLU TAKMA ADLAR — geçici, T76 kapatınca silinecek.
-   *
-   * Eski adlar 67 yerde kullanılıyor (`text-kritik`, `bg-kritik-bg`,
-   * `text-giris`, `text-cikis`, `border-giris`). Token dosyasını değiştirip
-   * o 67 çağrıyı aynı commit'te güncellemek, tek bir yazım hatasının kritik
-   * stok uyarısını görünmez bırakması demekti. Takma ad bu riski ortadan
-   * kaldırıyor: eski adlar YENİ değerleri gösteriyor, ekranlar tek tek
-   * geçirilirken hiçbir an kırık kalmıyor.
-   *
-   * `cikis` ile `kritik` aynı kırmızıya bağlı: ikisi de "stok azalıyor"
-   * anlamına geliyor ve eski `globals.css` de ikisini neredeyse aynı
-   * kırmızıda tutuyordu.
+   * Eski adlar YENİ değerleri gösteriyor, ekranlar tek tek geçirilirken
+   * hiçbir an kırık kalmıyor.
    */
   --color-kritik: var(--crit);
   --color-kritik-bg: var(--crit-soft);
@@ -194,23 +253,65 @@
   --color-cikis: var(--crit);
 }
 
+/*
+ * SAHNE: gövde zemini üç radyal leke. `fixed` çünkü cam kartlar kaydırılırken
+ * arkalarındaki renk de kaysaydı uzun tablolarda zemin tekrar eder, lekeler
+ * şerit gibi görünürdü.
+ */
 body {
-  background: var(--ground);
+  background:
+    radial-gradient(60% 55% at 0% 0%, var(--sahne-1), transparent 70%),
+    radial-gradient(50% 60% at 100% 35%, var(--sahne-2), transparent 70%),
+    radial-gradient(60% 50% at 35% 100%, var(--sahne-3), transparent 70%),
+    var(--ground);
+  background-attachment: fixed;
   color: var(--ink);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
 }
 
 /*
+ * CAM KART. Yoğun metin taşıyan kartlar `cam-yogun` alıyor: tablo
+ * satırlarının arkasından leke sızarsa ince yazının kontrastı konuma göre
+ * değişir.
+ *
+ * `@layer components` ŞART: Tailwind v4 yardımcıları `utilities`
+ * katmanında ve katmansız CSS her katmanı ezer. Bu kurallar katmansız
+ * olsaydı `cam rounded-none` yazan yer köşeyi düzleştiremezdi ve sebebi
+ * sınıf listesinden okunmazdı.
+ */
+@layer components {
+  .cam,
+  .cam-yogun {
+    background: var(--cam);
+    backdrop-filter: blur(20px) saturate(140%);
+    -webkit-backdrop-filter: blur(20px) saturate(140%);
+    border: 1px solid var(--cam-kenar);
+    border-radius: var(--radius-card);
+    box-shadow: var(--cam-golge);
+  }
+  .cam-yogun {
+    background: var(--cam-yogun);
+  }
+
+  /* Üzerine gelince 5 px yükselme (videodaki kod: `whileHover={{ y: -5 }}`). */
+  .kart-yukari {
+    transition:
+      transform 180ms var(--egri-cikis),
+      box-shadow 180ms var(--egri-cikis);
+  }
+  .kart-yukari:hover {
+    transform: translateY(-5px);
+    box-shadow: var(--cam-golge-ust);
+  }
+}
+
+/*
  * ODAK HALKASI — Kural 08, tavizsiz.
  *
- * Eski kod `outline-none focus:border-slate-900` kullanıyordu: klavyeyle
- * gezinen kullanıcının tek işareti 1 px'lik bir ton farkıydı ve parlayan
- * ekranda görünmüyordu. Admin barkod okuyucuyu klavye olarak kullanıyor ve
- * faresi yok; hangi alana yazdığını göremezse okuttuğu şey yanlış yere gider.
- *
- * `:focus-visible` kullanılıyor, `:focus` değil: fareyle tıklamada halka
- * çıkmıyor, klavyeyle gelince çıkıyor.
+ * Admin barkod okuyucuyu klavye olarak kullanıyor ve faresi yok; hangi
+ * alana yazdığını göremezse okuttuğu şey yanlış yere gider.
+ * `:focus-visible`: fareyle tıklamada halka çıkmıyor, klavyeyle çıkıyor.
  */
 :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
   outline: 3px solid var(--focus);
@@ -224,9 +325,7 @@ body {
 }
 
 /*
- * İskelet ekran nabzı (T69). `prefers-reduced-motion` açıksa duruyor:
- * vestibüler rahatsızlığı olan kullanıcı için yanıp sönen bir yüzey,
- * bilgi taşımadığı halde rahatsız edici.
+ * İskelet ekran nabzı (T69).
  */
 @keyframes iskelet-nabiz {
   0%,
@@ -244,8 +343,241 @@ body {
   animation: iskelet-nabiz 1.4s ease-in-out infinite;
 }
 
+/*
+ * ============================================================================
+ * HAREKET — design/v2/TASARIM.md tablo H1–H13
+ *
+ * GİRİŞ ANİMASYONLARI CSS İLE, JS İLE DEĞİL. Sunucu bileşenleri bunları
+ * hidrasyonu beklemeden oynatıyor; JS ile yapılsaydı içerik hidrasyona kadar
+ * `opacity: 0` kalırdı ve yavaş telefonda panel bir saniye boş görünürdü.
+ * `motion` yalnızca CSS'in yapamadığı yerde: kayan menü göstergesi (H11),
+ * sayı sayma (H5) ve açılış (H1–H3).
+ * ============================================================================
+ */
+
+/*
+ * DOLGU KİPİ `backwards`, `both` DEĞİL. `both` bitişte son kareyi tutuyor:
+ * `filter` taşıyan bir ata içindeki camın `backdrop-filter`ını bozar,
+ * `transform` tutan kart da `.kart-yukari` üzerine gelme dönüşümüyle
+ * çakışırdı. `backwards` yalnız gecikme süresince başlangıç halini tutuyor.
+ */
+
+/* H6/H7 — sayfa girişi: buzlu ve saydamdan net hale. */
+@keyframes sayfa-giris {
+  from {
+    opacity: 0;
+    filter: blur(8px);
+  }
+}
+.sayfa-giris {
+  animation: sayfa-giris 380ms var(--egri-cikis) backwards;
+}
+
+/* H8 — kademeli kart girişi. Gecikme öğenin `--i` sırasından. */
+@keyframes kart-giris {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+    filter: blur(6px);
+  }
+}
+.kademe {
+  animation: kart-giris 560ms var(--egri-cikis) backwards;
+  animation-delay: calc(var(--i, 0) * var(--kademe-kart));
+}
+
+/* H8'in tablo satırı hâli: bulanıklık yok. 50 satırın her biri aynı anda
+   `filter` boyatırsa zayıf telefonda yazarken arama sırasında kare düşer
+   (ölçülmedi, bilinen maliyet); satır için 6 px kayma ve soluklaşma yetiyor. */
+@keyframes satir-giris {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.satir-giris {
+  animation: satir-giris 320ms var(--egri-cikis) backwards;
+  animation-delay: calc(120ms + var(--i, 0) * 22ms);
+}
+
+/* H4 — harf harf başlık. */
+@keyframes harf-giris {
+  from {
+    opacity: 0;
+    transform: translateY(0.35em);
+    filter: blur(4px);
+  }
+}
+.harf {
+  display: inline-block;
+  white-space: pre;
+  animation: harf-giris 480ms var(--egri-cikis) backwards;
+  animation-delay: calc(120ms + var(--h, 0) * var(--kademe-harf));
+}
+
+/* H10 — çubuk ve ilerleme dolumu. `fill-box` olmadan SVG dikdörtgeni
+   tuvalin köşesinden ölçeklenir ve çubuklar yandan uçarak gelirdi. */
+@keyframes cubuk-yukari {
+  from {
+    transform: scaleY(0);
+  }
+}
+.cubuk {
+  transform-box: fill-box;
+  animation: cubuk-yukari 620ms var(--egri-cikis) backwards;
+  animation-delay: calc(250ms + var(--i, 0) * 30ms);
+}
+.cubuk-ust {
+  transform-origin: bottom;
+}
+.cubuk-alt {
+  transform-origin: top;
+}
+
+/*
+ * H5 — sayı sayma. Gerçek sayı (`.sayac-gercek`) DOM'da her an doğru
+ * duruyor; testler ve ekran okuyucu onu okuyor. Sayan görüntü ayrı,
+ * `aria-hidden` bir katman. Sunucudan `bekliyor` gelir: JS hiç çalışmazsa
+ * yedek animasyon 2,5 s sonra gerçek sayıyı gösterir, yani sayı asla
+ * kalıcı olarak kaybolmaz.
+ */
+@keyframes sayac-yedek {
+  to {
+    opacity: 1;
+  }
+}
+[data-sayac='bekliyor'] .sayac-gercek {
+  opacity: 0;
+  animation: sayac-yedek 0s 2.5s forwards;
+}
+[data-sayac='sayiyor'] .sayac-gercek {
+  opacity: 0;
+}
+
+/* Ray bağlantısı: üzerine gelince ortadan büyüyen hale, basınca çökme.
+   Zemin rengini anında değiştirmek yerine daire büyüyor: videodaki
+   ikonlar "dokunulabilir düğme" gibi tepki veriyor. */
+.ray-hale {
+  opacity: 0;
+  transform: scale(0.6);
+  transition:
+    opacity 160ms var(--egri-cikis),
+    transform 220ms var(--egri-cikis);
+}
+.ray-baglanti:hover > .ray-hale {
+  opacity: 1;
+  transform: none;
+}
+.ray-baglanti[data-yanik] > .ray-hale {
+  opacity: 0;
+}
+.ray-baglanti {
+  transition:
+    color 200ms var(--egri-cikis),
+    transform 160ms var(--egri-cikis);
+}
+.ray-baglanti:active {
+  transform: scale(0.92);
+}
+/* Yanan ikon bir kez sıçrıyor; `key` değiştiği için öğe yeniden takılıyor
+   ve animasyon her yanışta baştan oynuyor. */
+@keyframes ikon-sicrama {
+  0% {
+    transform: scale(0.7) rotate(-8deg);
+  }
+  55% {
+    transform: scale(1.12) rotate(2deg);
+  }
+}
+.ray-baglanti[data-yanik] > .ray-ikon {
+  animation: ikon-sicrama 420ms var(--egri-cikis);
+}
+
+/* H6 — sayfa ÇIKIŞI. Geçiş yalnız `[data-cikis]` kuralında: öznitelik
+   kalkınca (yeni sayfa geldi) içerik ANINDA net, geri dönüş animasyonu
+   yok; yoksa yeni sayfa buzdan çözülürken bir de bu geçiş üstüne binerdi.
+   `filter` yalnız bu 170 ms'de var; sürekli olsaydı içerikteki
+   `position: fixed` öğeler (diyaloglar) ekran yerine bu kutuya yapışırdı. */
+.gecis-icerik[data-cikis] {
+  opacity: 0.2;
+  filter: blur(8px) saturate(0.8);
+  transform: translateY(6px) scale(0.99);
+  pointer-events: none;
+  transition:
+    opacity 170ms var(--egri-giris),
+    filter 170ms var(--egri-giris),
+    transform 170ms var(--egri-giris);
+}
+
+/* Koyu bant içinde odak halkası karamel. Genel odak rengi (`--focus`)
+   açık temada koyu kahve: bant zemininde 1,3:1, yani halka görünmüyor ve
+   barkod okuyucuyla çalışan kişi hangi alana yazdığını kaybediyor. Karamel
+   iki temanın bandında da 6:1'in üstünde. */
+.bant :focus-visible {
+  outline-color: var(--band-accent);
+}
+
+/* Kayıt onayı: şerit hafifçe büyüyüp yerine oturuyor, onay dairesi bir
+   kez sıçrıyor ve yeşil bir halka dışa doğru sönüyor. Sesli onay (T81)
+   ile aynı anda: göz ve kulak aynı olayı aynı anda alıyor. */
+@keyframes onay-giris {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.97);
+  }
+}
+.onay-giris {
+  animation: onay-giris 420ms var(--egri-cikis) backwards;
+}
+@keyframes onay-isaret {
+  0% {
+    transform: scale(0.3);
+    box-shadow: 0 0 0 0 rgb(63 107 69 / 0.45);
+  }
+  45% {
+    transform: scale(1.15);
+  }
+  100% {
+    box-shadow: 0 0 0 14px rgb(63 107 69 / 0);
+  }
+}
+.onay-isaret {
+  animation: onay-isaret 650ms var(--egri-cikis) 120ms backwards;
+}
+
+/* Açılış perdesi (H1–H3): bu oturumda görüldüyse hiç çizilmiyor. Bayrağı
+   `<html>`e, perde çizilmeden ÖNCE satır içi betik koyuyor (acilis.tsx). */
+[data-acilis='goruldu'] .acilis-perde {
+  display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .iskelet {
+  .iskelet,
+  .sayfa-giris,
+  .kademe,
+  .satir-giris,
+  .harf,
+  .cubuk {
     animation: none;
+  }
+  .kart-yukari,
+  .kart-yukari:hover,
+  .ray-baglanti,
+  .ray-baglanti:active,
+  .ray-hale {
+    transition: none;
+    transform: none;
+  }
+  .ray-ikon,
+  .onay-giris,
+  .onay-isaret {
+    animation: none !important;
+  }
+  [data-sayac] .sayac-gercek {
+    opacity: 1 !important;
+    animation: none !important;
+  }
+  .acilis-perde {
+    display: none;
   }
 }

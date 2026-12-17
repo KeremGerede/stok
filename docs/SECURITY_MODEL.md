@@ -121,6 +121,16 @@ güncellenir. Yeni tehdit yeni ID alır; ID yeniden kullanılmaz.
     (`createUser`, `updateUser`); istemcinin gönderdiği değer yetki sayılmaz (bayrak hep
     veritabanından okunur). Yöneticiye yükseltmede servis bayrağı false yazar; DB CHECK
     `users_authorized_staff_ck` ADMIN satırında true'yu reddeder.
+  - **Açık onay (K13, S7):** bayrak false → true (yeni kullanıcı dahil, yönetici → çalışan + bayrak
+    dahil) yalnız `authorizedStaffConfirmed: true` ile; yoksa `AUTHORIZED_STAFF_UNCONFIRMED`, hiçbir
+    alan yazılmaz. Çalışan kalan kişide bayrağın açıkça kaldırılması (true → false) da aynı alanla
+    onay ister (`AUTHORIZED_STAFF_REVOKE_UNCONFIRMED`, kullanıcı kararı 2026-12-17); yöneticiye
+    yükseltmede bayrağın kendiliğinden düşmesi ve pasifleştirme bu kuralın dışında. Önceki değer
+    veritabanından (`updateUser` hedef satırı), formdan değil. true → true onay istemez. Kontrol
+    core'da (`users.ts`); ekrandaki pencere atlanabilir. Test `authorized-staff.test.ts` "K13":
+    verme kontrolleri kaldırılınca 3, kaldırma kontrolü kaldırılınca 1 test kırmızı (dogrula,
+    2026-12-17).
+    Çalışan → Yönetici yükseltmesi onay istemiyor (T305).
   - **Yönetici sayılmaz:** son yönetici sorgusu (`role = 'ADMIN'`), veri temizleme kapısı
     (`tenant-reset.ts`, DB'deki rol) ve `cron_tenants()` bayrağa bakmıyor.
   - **Tazelik:** bayrak belirteçte yok; `resolveSession` istek başına bir kez okur (FORCE RLS,
@@ -172,6 +182,16 @@ güncellenir. Yeni tehdit yeni ID alır; ID yeniden kullanılmaz.
   `listProductPriceChanges` → `price:read` (yönetici ve yetkili çalışan); FORCE RLS ve `tenant_isolation`;
   `stok_app` satırı güncelleyemez ve silemez (append-only); ürün ve kullanıcıya kiracıyla birleşik
   FK, başka kiracının kimliği `23503`.
+- **Aktarımın kaydedilen değişiklikleri (T304, `DAT-39`):** `importRunChanges` /
+  `inventoryRunChanges` aktarım yetkisini aynen ister (`product:create`+`barcode:create` /
+  `count:approve`), kayıt kiracı, kimlik ve türle aranır (başka kiracı ya da tür `NOT_FOUND`).
+  `price:read` yoksa fiyat geçmişi hiç sorgulanmaz: `prices` alanı cevapta YOK ve yalnız fiyatı
+  değişen ürün listeye girmez (girseydi "fiyatı değişti" bilgisi sızardı); hareketin fiyat
+  sütunları hiç seçilmez. Test `import-run-changes-price.test.ts` (yetki taklidiyle; bugün
+  aktarım yapan her rol `price:read` taşıyor), süzgeç kaldırılınca kırmızı (dogrula, 2026-12-16).
+  Ürün alanı değişiklikleri ayrıca `product:readHistory` istemiyor: bugün aktarım yapan her rolde
+  açık ve liste yalnız bu aktarımın değerlerini gösterir (kim/ne zaman yok); aktarım yetkisi
+  readHistory'siz bir role verilirse bu karar yeniden düşünülür.
 - **"Fiyatı eksik" süzgeci (T260):** sonuç fiyatın kendisini değil VARLIĞINI söylüyor; yine de
   alış fiyatından türeyen bilgi. `listStock`, `planExport` ve `exportStock` süzgeç açıksa
   `price:read` ister (çalışana `FORBIDDEN`, süzgeçsiz sessiz liste değil). Ekran kutuyu ve hücre

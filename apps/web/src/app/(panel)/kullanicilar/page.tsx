@@ -1,4 +1,4 @@
-import { ROLES, ROLE_VALUES, type Role, roleLabelFor } from '@stok/shared'
+import { ROLES, ROLE_VALUES, type Role, authorizedStaffGrants, roleLabelFor } from '@stok/shared'
 import { actorCan, createUser, listTenantUsers, setUserPassword, updateUser } from '@stok/core'
 import { appDb } from '@stok/db'
 import Link from 'next/link'
@@ -6,11 +6,18 @@ import { redirect } from 'next/navigation'
 import { Alert, Notice, SelectField, SubmitButton, TextField } from '@/components/field'
 import { type FormParams, errorQuery, messageFrom, optionalText, text } from '@/server/form'
 import { currentActor } from '@/server/session'
+import { GrantGuardForm, NoscriptGrantConfirm } from './grant-guard-form'
 
 /**
  * Yetkili çalışan kutucuğunun açıklaması. Kullanıcı kararı (C mimarisi, U1–U6):
  * ek yetkiler sabit; kutucuk bir rol değil, çalışana eklenen grup.
  */
+/**
+ * K13 onayı formdan: pencere ya da JS'siz onay kutusu `yetkiliOnay=1` gönderir.
+ * `getAll`: JS'siz tarayıcıda gizli boş alan ile kutu aynı adı taşıyor.
+ */
+const grantConfirmed = (form: FormData) => form.getAll('yetkiliOnay').includes('1')
+
 const AUTHORIZED_STAFF_HINT =
   'Yetkili çalışanlar ürün, stok, fiyat, depo ve diğer operasyonel işlemleri yönetebilir. Kullanıcı yönetimi ve veri temizleme yetkileri bulunmaz.'
 
@@ -70,6 +77,7 @@ export default async function UsersPage({
           role: text(form, 'rol'),
           password: text(form, 'parola'),
           authorizedStaff: form.get('yetkili') === '1',
+          authorizedStaffConfirmed: grantConfirmed(form),
           ...(optionalText(form, 'pin') ? { pin: optionalText(form, 'pin') } : {}),
         },
         { db: appDb() },
@@ -95,6 +103,7 @@ export default async function UsersPage({
     // taşımıyor" ayırt edilemezdi. Gizli `yetkiliAlan` alanın bu formda
     // olduğunu söyler: varsa işaretsizlik açık bir `false`, yoksa dokunulmaz.
     if (form.get('yetkiliAlan') === '1') patch.authorizedStaff = form.get('yetkili') === '1'
+    if (grantConfirmed(form)) patch.authorizedStaffConfirmed = true
 
     let target: string
     try {
@@ -148,9 +157,22 @@ export default async function UsersPage({
         <h2 className="border-b border-line px-4 py-3 font-semibold">
           {people.length} kullanıcı
         </h2>
-        <p className="border-b border-line px-4 py-2 text-sm text-ink-2">
-          Yetkili çalışan: {AUTHORIZED_STAFF_HINT}
-        </p>
+        <div className="border-b border-line px-4 py-3">
+          <div className="rounded-control border-l-4 border-accent bg-accent-soft p-3 text-sm text-accent-soft-ink">
+            <p>
+              <span className="font-semibold">Yetkili çalışan:</span> {AUTHORIZED_STAFF_HINT} Yetki verilmeden önce
+              verilecek yetkiler gösterilir ve onayınız istenir.
+            </p>
+            <details className="mt-2">
+              <summary className="cursor-pointer font-semibold">Verilecek yetkiler</summary>
+              <ul className="mt-2 list-inside list-disc space-y-1">
+                {authorizedStaffGrants().added.map((label) => (
+                  <li key={label}>{label}</li>
+                ))}
+              </ul>
+            </details>
+          </div>
+        </div>
         <ul>
           {people.map((person) => (
             <li key={person.id} className="border-t border-line px-4 py-3 first:border-t-0">
@@ -171,7 +193,15 @@ export default async function UsersPage({
 
               <div className="mt-3 flex flex-wrap items-end gap-3">
                 {/* Rol değiştirme */}
-                <form action={changeUser} className="flex items-end gap-2">
+                {/* Anahtar kayıtlı değerden: kayıt değişince "değişiklik yok" karşılaştırması yeni değerle başlar. */}
+                <GrantGuardForm
+                  key={`${person.role}-${person.authorizedStaff}`}
+                  action={changeUser}
+                  className="flex flex-wrap items-end gap-2"
+                  grantedBefore={person.authorizedStaff}
+                  personName={person.name}
+                  submitLabel="Güncelle"
+                >
                   <input type="hidden" name="userId" value={person.id} />
                   <label className="text-sm">
                     <span className="block text-ink-2">Rol</span>
@@ -201,15 +231,10 @@ export default async function UsersPage({
                         />
                         Yetkili çalışan
                       </label>
+                      <NoscriptGrantConfirm mode={person.authorizedStaff ? 'revoke' : 'grant'} />
                     </>
                   ) : null}
-                  <button
-                    type="submit"
-                    className="h-11 rounded-control border border-line-control px-4 text-sm hover:bg-surface-2"
-                  >
-                    Değiştir
-                  </button>
-                </form>
+                </GrantGuardForm>
 
                 {/* Aktiflik */}
                 <form action={changeUser}>
@@ -263,9 +288,10 @@ export default async function UsersPage({
         </ul>
       </section>
 
-      <form
+      <GrantGuardForm
         action={addUser}
         className="max-w-2xl space-y-5 rounded-card border border-line bg-surface shadow-card p-5"
+        grantedBefore={false}
       >
         <h2 className="font-semibold">Yeni kullanıcı</h2>
 
@@ -301,8 +327,9 @@ export default async function UsersPage({
           </span>
         </label>
 
+        <NoscriptGrantConfirm />
         <SubmitButton>Kullanıcıyı ekle</SubmitButton>
-      </form>
+      </GrantGuardForm>
     </>
   )
 }

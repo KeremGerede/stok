@@ -39,14 +39,14 @@ import { formatDate, formatMoney, formatMoneyInput } from '@/lib/format'
 import {
   errorQuery,
   messageFrom,
-  nullableNumber,
-  nullableText,
   numberOr,
   optionalNumber,
   optionalText,
   text,
   type FormParams,
 } from '@/server/form'
+import { HIDDEN_SECTIONS } from '@/lib/release'
+import { productDetailsInput } from '@/server/product-form'
 import { currentActor } from '@/server/session'
 import { type AssignDepot, AssignForm } from './assign-form'
 import { ChangesList } from './changes-list'
@@ -137,11 +137,15 @@ export default async function ProductPage({
     !canEdit && actorCan(actor, 'product:setThreshold') && !product.archivedAt
   // Depo kullanmayan işletmede `null`: Depolar sekmesi boş durumu gösteriyor (T219).
   const [locations, depotStock, offers, history, priceChanges, changes] = await Promise.all([
-    canEdit ? listLocations(actor, { db }) : [],
+    canEdit && !HIDDEN_SECTIONS.locations ? listLocations(actor, { db }) : [],
     getProductDepotStock(actor, product.productId, { db }),
     // Tedarikçi fiyatı alış fiyatı niteliğinde (INV-10, T200): çalışan için
     // sorgu HİÇ çalışmıyor. Çalışsaydı core 403 fırlatır ve sayfa çökerdi.
-    actorCan(actor, 'supplier:read') ? listProductOffers(actor, product.productId, { db }) : null,
+    // İlk yayında Tedarikçiler gizli (PRD-33): kart ve içindeki kısayollar
+    // ("Tedarikçilere git", tedarikçi bağlantıları) kimseye çizilmiyor.
+    actorCan(actor, 'supplier:read') && !HIDDEN_SECTIONS.suppliers
+      ? listProductOffers(actor, product.productId, { db })
+      : null,
     // Kapsam kapıda: çalışan yalnız kendi hareketlerini alıyor (movement:read:own).
     listMovements(actor, { productId: product.productId, limit: HISTORY_LIMIT }, { db }),
     // Fiyat geçmişi alış fiyatı taşıyor (INV-10, T255): `price:read` yoksa
@@ -199,19 +203,8 @@ export default async function ProductPage({
       await updateProduct(
         owner,
         id,
-        {
-          sku: text(form, 'sku'),
-          name: text(form, 'ad'),
-          unit: text(form, 'birim'),
-          // Boş alan burada "temizle" demek, "dokunma" değil.
-          category: nullableText(form, 'kategori'),
-          brand: nullableText(form, 'marka'),
-          imageUrl: nullableText(form, 'gorsel'),
-          purchasePrice: nullableNumber(form, 'alis'),
-          salePrice: nullableNumber(form, 'satis'),
-          minStock: numberOr(form, 'minStok', 0),
-          locationId: nullableText(form, 'konum'),
-        },
+        // Raf gizliyken anahtar gitmiyor: mevcut raf korunuyor (PRD-33).
+        productDetailsInput(form, { locationField: !HIDDEN_SECTIONS.locations }),
         { db: appDb() },
       )
     } catch (err) {
@@ -402,7 +395,7 @@ export default async function ProductPage({
               />
             </div>
 
-            <div className="grid gap-5 sm:grid-cols-3">
+            <div className={`grid gap-5 ${HIDDEN_SECTIONS.locations ? 'sm:grid-cols-2' : 'sm:grid-cols-3'}`}>
               <SelectField
                 name="birim"
                 label="Birim"
@@ -416,13 +409,17 @@ export default async function ProductPage({
                 defaultValue={String(product.minStock)}
                 hint={MIN_STOCK_HINT}
               />
-              <SelectField
-                name="konum"
-                label="Raf / konum"
-                emptyLabel="Belirtilmedi"
-                defaultValue={locations.find((l) => l.code === product.locationCode)?.id ?? ''}
-                options={locations.map((l) => ({ value: l.id, label: `${l.code} — ${l.name}` }))}
-              />
+              {/* İlk yayında gizli (PRD-33). Alan yokken eylem raf anahtarını
+                  göndermiyor; mevcut raf korunuyor (server/product-form.ts). */}
+              {HIDDEN_SECTIONS.locations ? null : (
+                <SelectField
+                  name="konum"
+                  label="Raf / konum"
+                  emptyLabel="Belirtilmedi"
+                  defaultValue={locations.find((l) => l.code === product.locationCode)?.id ?? ''}
+                  options={locations.map((l) => ({ value: l.id, label: `${l.code} — ${l.name}` }))}
+                />
+              )}
             </div>
 
             <div className="grid gap-5 sm:grid-cols-2">

@@ -5,15 +5,21 @@ import {
   type ImportRowStatus,
   type ImportRunKind,
   type ImportRunStatus,
+  PRODUCT_CHANGE_FIELD_VALUES,
+  type BarcodeKind,
+  type ProductChangeField,
+  type ProductPriceField,
   type Unit,
 } from '@stok/shared'
 import { createHash, randomUUID } from 'node:crypto'
 import {
   type Db,
   type Tx,
+  depots,
   importRunRows,
   importRuns,
   isUniqueViolation,
+  productChanges,
   productPriceChanges,
   products,
   stockMovements,
@@ -21,7 +27,7 @@ import {
 } from '@stok/db'
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, ne, not, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
-import { type Actor, requirePermission } from './authz'
+import { type Actor, canSeePrices, requirePermission } from './authz'
 import type { SheetColumn } from './excel'
 import { type RunPriceGrant, issueRunPriceGrant } from './run-grant'
 import {
@@ -42,7 +48,7 @@ import {
   rawRowSchema,
   receiptKey,
 } from './import'
-import { formatScaled, scaledFromNumber } from './numeric'
+import { formatScaled, parseScaled, scaledFromNumber } from './numeric'
 import { parseTurkishNumber } from './sheet'
 import {
   INVENTORY_COLUMN_LABELS,
@@ -56,6 +62,7 @@ import {
 } from './inventory-file'
 import {
   applyInventoryRow,
+  inventoryKey,
   previewInventory,
   rawInventoryRowSchema,
   resolveRunDepots,
@@ -73,7 +80,7 @@ import {
   type ParsedRow,
   type RawRow,
 } from './product-file'
-import { PRODUCT_VERSION } from './products'
+import { PRODUCT_VERSION, type ProductChangeItem } from './products'
 import { parseOrThrow } from './validate'
 
 /**
@@ -493,34 +500,33 @@ function parsePreviewOptions(raw: unknown): { prices: PriceUpdateOptions; create
 }
 
 /**
- * Fiyat seçeneklerinin önizleme notları (T224 D4). Bugünkü ekran `notices`'i
- * olduğu gibi gösteriyor: seçenek kutuları gelmeden (Dilim 3) de kullanıcı
- * mevcut fiyatların artık güncellenmediğini önizlemede görüyor.
+ * Fiyat seçeneklerinin önizleme notu (T224 D4; S6'da sadeleşti). Yalnız KAPALI
+ * seçenekler için ve TEK not: dosyada sütunu olduğu halde mevcut ürüne
+ * yazılmayacak fiyat. Açık seçeneğin "N ürünün fiyatı değişecek (0,00 …)"
+ * bilgisi fiyat seçenekleri panelinde; "yeni ürünler dosyadaki fiyatla açılır"
+ * kuralı da orada. Not ikisini tekrarlıyordu: aynı ekranda aynı cümle üç kez.
+ * Saklanmıyor, yalnız önizleme cevabında üretiliyor.
  */
 function priceNotices(
   columns: string[],
   prices: PriceUpdateOptions,
-  summary: ImportRunPreview['priceChanges'],
   unapplied: ImportRunPreview['unappliedPriceChanges'],
 ): string[] {
-  const kinds = [
-    { key: 'purchasePrice', on: prices.updatePurchasePrices, label: 'Alış Fiyatı', noun: 'alış', s: summary.purchase, off: unapplied.purchase },
-    { key: 'salePrice', on: prices.updateSalePrices, label: 'Satış Fiyatı', noun: 'satış', s: summary.sale, off: unapplied.sale },
-  ] as const
-  const notes: string[] = []
-  for (const k of kinds) {
-    if (!columns.includes(k.key)) continue
-    if (k.on) {
-      const zero = k.s.zeroed > 0 ? ` (${k.s.zeroed} tanesi 0,00 olacak)` : ''
-      notes.push(`${k.label} güncellemesi açık: ${k.s.changed} mevcut ürünün ${k.noun} fiyatı değişecek${zero}.`)
-    } else {
-      const diff = k.off > 0 ? ` (${k.off} üründe dosyadaki değer farklı)` : ''
-      notes.push(
-        `Dosyada ${k.label} sütunu var, ama ${k.noun} fiyatı güncellemesi kapalı: mevcut ürünlerin ${k.noun} fiyatı değişmeyecek${diff}. Yeni ürünler dosyadaki fiyatla açılır.`,
-      )
-    }
-  }
-  return notes
+  const off = [
+    { key: 'purchasePrice', on: prices.updatePurchasePrices, noun: 'alış', n: unapplied.purchase },
+    { key: 'salePrice', on: prices.updateSalePrices, noun: 'satış', n: unapplied.sale },
+  ].filter((k) => columns.includes(k.key) && !k.on)
+  if (off.length === 0) return []
+  const nouns = off.map((k) => k.noun).join(' ve ')
+  const head = `${nouns.charAt(0).toLocaleUpperCase('tr-TR')}${nouns.slice(1)} fiyatı güncellemesi kapalı`
+  const differing = off.filter((k) => k.n > 0)
+  const diff =
+    differing.length === 0
+      ? ''
+      : off.length === 1
+        ? ` (${differing[0]!.n} üründe dosyadaki değer farklı)`
+        : ` (dosyadaki değeri farklı ürün: ${differing.map((k) => `${k.noun} ${k.n}`).join(', ')})`
+  return [`${head}: dosyadaki ${nouns} fiyatı mevcut ürünlere yazılmayacak${diff}.`]
 }
 
 /**
@@ -683,7 +689,7 @@ export async function finalizeImportPreview(
         : null,
     newDepots: preview.newDepots ?? null,
     repeatOf,
-    notices: [...run.notices, ...legacyNotices, ...priceNotices(columns, prices, priceChanges, unappliedPriceChanges)],
+    notices: [...run.notices, ...legacyNotices, ...priceNotices(columns, prices, unappliedPriceChanges)],
     roundedPriceCells: rounded.reduce((n, r) => n + r.roundedPrices!.length, 0),
     roundedPriceRows: rounded.length,
     roundings: rounded.slice(0, IMPORT_SAMPLE_SIZE).map((r) => ({
@@ -2186,7 +2192,7 @@ export async function finalizeInventoryPreview(
       newProduct: r.action === 'create',
       newDepot: Boolean(r.data!.newDepot),
     })),
-    notices: [...run.notices, ...priceNotices(columns, prices, priceChanges, unappliedPriceChanges)],
+    notices: [...run.notices, ...priceNotices(columns, prices, unappliedPriceChanges)],
     errors: errorRows
       .slice(0, IMPORT_SAMPLE_SIZE)
       .map((r) => ({ rowNumber: r.rowNumber, sku: r.sku, name: r.name, issues: r.issues })),
@@ -2418,4 +2424,284 @@ export async function inventoryRunReport(
 ): Promise<ImportRunReportRow[]> {
   requireInventory(actor)
   return reportOf(actor, runIdOf(runIdRaw), 'INVENTORY', options)
+}
+
+// ---------------------------------------------------------------------------
+
+/**
+ * ============================================================================
+ * KAYDEDİLEN DEĞİŞİKLİKLER (T304, S6)
+ *
+ * Aktarımın GERÇEKTEN yazdığı değişiklikler; kaynak yalnız kayda bağlı üç
+ * kayıt: stok defteri (`stock_movements`), ürün değişiklik geçmişi
+ * (`product_changes`) ve fiyat geçmişi (`product_price_changes`). Üçü de
+ * değişikliği yapan transaction'ın içinde, `import_run_id` ile yazılıyor.
+ * Önizleme (tahmin) ve bugünkü stok KULLANILMIYOR: ikisi de "kaydedilen"
+ * olmayan bir değeri kaydedilmiş gibi gösterirdi.
+ *
+ * Stokta önceki/yeni değer:
+ * - Mal Kabul: yalnız fark (+N). Defter önceki bakiyeyi saklamıyor; `created_at`
+ *   transaction başlangıcı olduğu için defter toplamıyla sıra kurmak da
+ *   güvenilir değil (`DAT-39`, migration yapılmadı).
+ * - Envanteri Güncelle: hareket yalnız kilit altında depo miktarı satırın
+ *   `expectedQty`'sine eşitse yazılıyor (`createMovement`, inventory). Önceki =
+ *   `expectedQty`, yeni = `targetQty`; ancak satır anahtarla eşleşiyor ve
+ *   `hedef − beklenen` hareketin farkına eşitse. Satır saklama süresinde
+ *   silindiyse ya da tutmuyorsa önceki/yeni yok, yalnız fark.
+ *
+ * Satır–hareket eşleşmesi idempotency anahtarıyla (`receiptKey` /
+ * `inventoryKey(runId, satır)`): ürün ve depo ile eşleştirilseydi aynı ürünün
+ * iki satırı birbirine karışırdı.
+ *
+ * FİYAT GİZLİLİĞİ (S7, INV-10): `price:read` yoksa fiyat geçmişi hiç
+ * okunmuyor; yalnız fiyatı değişen ürün listeye de girmiyor (girseydi "bu
+ * ürünün fiyatı değişti" bilgisi sızardı). Hareketin fiyat sütunları hiç seçilmiyor.
+ * ============================================================================
+ */
+
+export const IMPORT_RUN_CHANGES_PAGE = 100
+
+export interface ImportRunStockChange {
+  depotName: string | null
+  /** Defterdeki fark, `numeric` metni ("5.000", "-2.000"). */
+  delta: string
+  /** Yalnız Envanteri Güncelle ve güvenilir eşleşmede (yukarıdaki kural). */
+  before?: string
+  after?: string
+  /** Hareketi yazan satır; anahtarla eşleşmediyse yok. */
+  rowNumber?: number
+  /** Satırın sonucu; DONE değilse ekran bunu ayrıca söylüyor. */
+  rowStatus?: ImportRowStatus
+}
+
+export interface ImportRunPriceChange {
+  field: ProductPriceField
+  oldPrice: string | null
+  newPrice: string | null
+}
+
+export interface ImportRunChangedProduct {
+  productId: string
+  sku: string
+  name: string
+  /** Bu aktarım ürünü açtı (`product_changes` CREATED). */
+  created: boolean
+  stock: ImportRunStockChange[]
+  fields: ProductChangeItem[]
+  /** `price:read` yoksa alan YOK (null değil): S7. */
+  prices?: ImportRunPriceChange[]
+}
+
+export interface ImportRunChangesPage {
+  total: number
+  offset: number
+  nextOffset: number | null
+  products: ImportRunChangedProduct[]
+}
+
+const changesOffsetSchema = z.number().int().min(0).max(IMPORT_ROW_LIMIT)
+
+export async function importRunChanges(
+  actor: Actor,
+  runIdRaw: string,
+  offset: number,
+  options: ImportRunOptions = {},
+): Promise<ImportRunChangesPage> {
+  requireImport(actor)
+  return changesOf(actor, runIdOf(runIdRaw), 'PRODUCT', offset, options.db)
+}
+
+export async function inventoryRunChanges(
+  actor: Actor,
+  runIdRaw: string,
+  offset: number,
+  options: ImportRunOptions = {},
+): Promise<ImportRunChangesPage> {
+  requireInventory(actor)
+  return changesOf(actor, runIdOf(runIdRaw), 'INVENTORY', offset, options.db)
+}
+
+async function changesOf(
+  actor: Actor,
+  runId: string,
+  kind: ImportRunKind,
+  offsetRaw: number,
+  db?: Db,
+): Promise<ImportRunChangesPage> {
+  const offset = parseOrThrow(changesOffsetSchema, offsetRaw)
+  const withPrices = canSeePrices(actor)
+  const tenantId = actor.tenantId
+  return withTenant(
+    tenantId,
+    async (tx) => {
+      const [run] = await tx
+        .select({ id: importRuns.id })
+        .from(importRuns)
+        .where(and(eq(importRuns.tenantId, tenantId), eq(importRuns.id, runId), eq(importRuns.kind, kind)))
+      if (!run) throw notFound(runId)
+
+      const touched = sql`(
+        SELECT ${stockMovements.productId} FROM ${stockMovements}
+         WHERE ${stockMovements.tenantId} = ${tenantId} AND ${stockMovements.importRunId} = ${runId}
+        UNION
+        SELECT ${productChanges.productId} FROM ${productChanges}
+         WHERE ${productChanges.tenantId} = ${tenantId} AND ${productChanges.importRunId} = ${runId}
+        ${
+          withPrices
+            ? sql`UNION SELECT ${productPriceChanges.productId} FROM ${productPriceChanges}
+                   WHERE ${productPriceChanges.tenantId} = ${tenantId} AND ${productPriceChanges.importRunId} = ${runId}`
+            : sql``
+        }
+      )`
+      const scope = and(eq(products.tenantId, tenantId), sql`${products.id} IN ${touched}`)
+      const [counted] = await tx
+        .select({ n: sql<number>`count(*)::int` })
+        .from(products)
+        .where(scope)
+      const total = counted?.n ?? 0
+      const page = await tx
+        .select({ id: products.id, sku: products.sku, name: products.name })
+        .from(products)
+        .where(scope)
+        .orderBy(asc(products.sku), asc(products.id))
+        .limit(IMPORT_RUN_CHANGES_PAGE)
+        .offset(offset)
+      const nextOffset = offset + page.length < total ? offset + page.length : null
+      if (page.length === 0) return { total, offset, nextOffset, products: [] }
+      const ids = page.map((p) => p.id)
+
+      const moves = await tx
+        .select({
+          productId: stockMovements.productId,
+          delta: sql<string>`${stockMovements.delta}::text`,
+          key: stockMovements.idempotencyKey,
+          depotName: depots.name,
+        })
+        .from(stockMovements)
+        .leftJoin(depots, and(eq(depots.tenantId, stockMovements.tenantId), eq(depots.id, stockMovements.depotId)))
+        .where(
+          and(
+            eq(stockMovements.tenantId, tenantId),
+            eq(stockMovements.importRunId, runId),
+            inArray(stockMovements.productId, ids),
+          ),
+        )
+        .orderBy(asc(stockMovements.createdAt), asc(stockMovements.id))
+
+      // Hareketi yazan satır: anahtar satırdan hesaplanıyor (tek yönlü UUID v5).
+      const rows = await tx
+        .select({
+          rowNumber: importRunRows.rowNumber,
+          status: importRunRows.status,
+          expectedQty: sql<string | null>`${importRunRows.data}->>'expectedQty'`,
+          targetQty: sql<string | null>`${importRunRows.data}->>'targetQty'`,
+        })
+        .from(importRunRows)
+        .where(
+          and(
+            eq(importRunRows.tenantId, tenantId),
+            eq(importRunRows.runId, runId),
+            inArray(importRunRows.productId, ids),
+          ),
+        )
+      const keyOf = kind === 'INVENTORY' ? inventoryKey : receiptKey
+      const rowByKey = new Map(rows.map((r) => [keyOf(runId, r.rowNumber), r]))
+
+      const fieldRows = await tx
+        .select({
+          id: productChanges.id,
+          productId: productChanges.productId,
+          field: productChanges.field,
+          oldValue: productChanges.oldValue,
+          newValue: productChanges.newValue,
+          barcodeKind: productChanges.barcodeKind,
+        })
+        .from(productChanges)
+        .where(
+          and(
+            eq(productChanges.tenantId, tenantId),
+            eq(productChanges.importRunId, runId),
+            inArray(productChanges.productId, ids),
+          ),
+        )
+        .orderBy(asc(productChanges.changedAt), asc(productChanges.id))
+
+      const priceRows = withPrices
+        ? await tx
+            .select({
+              productId: productPriceChanges.productId,
+              field: productPriceChanges.field,
+              oldPrice: sql<string | null>`${productPriceChanges.oldPrice}::text`,
+              newPrice: sql<string | null>`${productPriceChanges.newPrice}::text`,
+            })
+            .from(productPriceChanges)
+            .where(
+              and(
+                eq(productPriceChanges.tenantId, tenantId),
+                eq(productPriceChanges.importRunId, runId),
+                inArray(productPriceChanges.productId, ids),
+              ),
+            )
+            .orderBy(asc(productPriceChanges.changedAt), asc(productPriceChanges.id))
+        : []
+
+      const order = (field: string) => PRODUCT_CHANGE_FIELD_VALUES.indexOf(field as ProductChangeField)
+      return {
+        total,
+        offset,
+        nextOffset,
+        products: page.map((p) => {
+          const own = fieldRows.filter((r) => r.productId === p.id)
+          return {
+            productId: p.id,
+            sku: p.sku,
+            name: p.name,
+            created: own.some((r) => r.field === 'CREATED'),
+            stock: moves
+              .filter((m) => m.productId === p.id)
+              .map((m) => stockChangeOf(m, rowByKey.get(m.key), kind)),
+            fields: own
+              .filter((r) => r.field !== 'CREATED')
+              .sort((a, b) => order(a.field) - order(b.field))
+              .map((r) => ({
+                id: r.id,
+                field: r.field as ProductChangeField,
+                oldValue: r.oldValue,
+                newValue: r.newValue,
+                barcodeKind: r.barcodeKind as BarcodeKind | null,
+              })),
+            ...(withPrices
+              ? {
+                  prices: priceRows
+                    .filter((r) => r.productId === p.id)
+                    .map((r) => ({ field: r.field as ProductPriceField, oldPrice: r.oldPrice, newPrice: r.newPrice })),
+                }
+              : {}),
+          }
+        }),
+      }
+    },
+    db,
+  )
+}
+
+/**
+ * Önceki/yeni yalnız envanterde ve satır hareketi tutarlıysa. `expectedQty` ve
+ * `targetQty` satıra sayı olarak yazılmış, uygulama da onları
+ * `scaledFromNumber` ile okuyor (`applyInventoryRow`); burada aynı yol.
+ */
+function stockChangeOf(
+  move: { delta: string; depotName: string | null },
+  row: { rowNumber: number; status: string; expectedQty: string | null; targetQty: string | null } | undefined,
+  kind: ImportRunKind,
+): ImportRunStockChange {
+  const base: ImportRunStockChange = { depotName: move.depotName, delta: move.delta }
+  if (!row) return base
+  const linked = { ...base, rowNumber: row.rowNumber, rowStatus: row.status as ImportRowStatus }
+  if (kind !== 'INVENTORY' || row.expectedQty === null || row.targetQty === null) return linked
+  if (!Number.isFinite(Number(row.expectedQty)) || !Number.isFinite(Number(row.targetQty))) return linked
+  const expected = scaledFromNumber(Number(row.expectedQty))
+  const target = scaledFromNumber(Number(row.targetQty))
+  if (target - expected !== parseScaled(move.delta)) return linked
+  return { ...linked, before: formatScaled(expected), after: formatScaled(target) }
 }

@@ -101,14 +101,19 @@ export function ActivityChart({ days }: { days: Day[] }) {
           const showLabel = i % 2 === 1 || i === days.length - 1
           return (
             <g key={d.day}>
+              {/* v2 H10: çubuklar sıfır çizgisinden büyüyor; giriş yukarı,
+                  çıkış aşağı. Büyüme yönü okuma yönüyle aynı, yani animasyon
+                  da "yukarı = giriş" bilgisini tekrar ediyor. */}
               {d.inQty > 0 ? (
                 <rect
                   x={cx - barW - 1}
                   y={MID - inH}
                   width={barW}
                   height={inH}
-                  rx="2"
+                  rx="3"
                   fill="var(--ok)"
+                  className="cubuk cubuk-ust"
+                  style={{ '--i': i } as React.CSSProperties}
                 />
               ) : null}
               {d.outQty > 0 ? (
@@ -117,8 +122,10 @@ export function ActivityChart({ days }: { days: Day[] }) {
                   y={MID}
                   width={barW}
                   height={outH}
-                  rx="2"
+                  rx="3"
                   fill="var(--crit)"
+                  className="cubuk cubuk-alt"
+                  style={{ '--i': i } as React.CSSProperties}
                 />
               ) : null}
               {showLabel ? (

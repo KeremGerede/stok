@@ -1,7 +1,16 @@
 import { randomUUID } from 'node:crypto'
 import { pgConstraint, pgErrorCode } from '@stok/db'
 import { type TestTenant, seedTestTenant, testAdminDb, testAppDb } from '@stok/db/testing'
-import { AppError, PERMISSIONS, authorizedStaffPermissions, can, canWith } from '@stok/shared'
+import {
+  AppError,
+  PERMISSIONS,
+  PERMISSION_LABELS,
+  authorizedStaffGrants,
+  authorizedStaffPermissions,
+  can,
+  canWith,
+  permissionsOf,
+} from '@stok/shared'
 import ExcelJS from 'exceljs'
 import { sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -172,7 +181,7 @@ describe('güncel yetki okuması (readUserAuthorization, withCurrentAuthorizatio
   it('pasif kullanıcıda bayrak açılmıyor', async () => {
     const u = await createUser(
       boss,
-      { email: `pasif-${randomUUID().slice(0, 6)}@yetkili.test`, name: 'Pasif Yetkili', role: 'STAFF', password: 'parola-123', authorizedStaff: true },
+      { email: `pasif-${randomUUID().slice(0, 6)}@yetkili.test`, name: 'Pasif Yetkili', role: 'STAFF', password: 'parola-123', authorizedStaff: true, authorizedStaffConfirmed: true },
       opts,
     )
     await updateUser(boss, u.id, { active: false }, opts)
@@ -201,6 +210,101 @@ describe('güncel yetki okuması (readUserAuthorization, withCurrentAuthorizatio
   })
 })
 
+describe('K13 — yetkili çalışan onayı (S7)', () => {
+  const codeOf = (p: Promise<unknown>) =>
+    p.then(
+      () => null,
+      (e: unknown) => (e as AppError).code,
+    )
+  const flagOf = async (userId: string) => (await readUserAuthorization(tenant.tenantId, userId, opts))?.authorizedStaff
+  const newStaff = (tag: string, extra: Record<string, unknown> = {}) =>
+    createUser(
+      boss,
+      { email: `k13-${tag}-${randomUUID().slice(0, 6)}@yetkili.test`, name: `K13 ${tag}`, role: 'STAFF', password: 'parola-123', ...extra },
+      opts,
+    )
+
+  it('onay penceresinin listesi izin kümelerinden türüyor', () => {
+    const staff = new Set(permissionsOf('STAFF'))
+    const grants = authorizedStaffGrants()
+    expect(grants.added).toEqual(authorizedStaffPermissions().filter((p) => !staff.has(p)).map((p) => PERMISSION_LABELS[p]))
+    expect(grants.withheld).toEqual(
+      [...PERMISSIONS].filter((p) => !canWith('STAFF', true, p)).map((p) => PERMISSION_LABELS[p]),
+    )
+    expect(grants.withheld).toContain(PERMISSION_LABELS['user:manage'])
+    expect(grants.added).not.toContain(PERMISSION_LABELS['data:reset'])
+  })
+
+  it('false → true onaysız reddediliyor, bayrak değişmiyor; onayla kaydediliyor', async () => {
+    const u = await newStaff('ver')
+    expect(await codeOf(updateUser(boss, u.id, { authorizedStaff: true }, opts))).toBe('AUTHORIZED_STAFF_UNCONFIRMED')
+    expect(await codeOf(updateUser(boss, u.id, { authorizedStaff: true, authorizedStaffConfirmed: false }, opts))).toBe(
+      'AUTHORIZED_STAFF_UNCONFIRMED',
+    )
+    expect(await flagOf(u.id)).toBe(false)
+    expect((await updateUser(boss, u.id, { authorizedStaff: true, authorizedStaffConfirmed: true }, opts)).authorizedStaff).toBe(true)
+  })
+
+  it('true → true onay istemiyor; kaldırma onaysız reddediliyor, bayrak kalıyor; onayla kaldırılıyor', async () => {
+    const u = await newStaff('kalan', { authorizedStaff: true, authorizedStaffConfirmed: true })
+    expect((await updateUser(boss, u.id, { authorizedStaff: true }, opts)).authorizedStaff).toBe(true)
+    expect(await codeOf(updateUser(boss, u.id, { authorizedStaff: false }, opts))).toBe('AUTHORIZED_STAFF_REVOKE_UNCONFIRMED')
+    // Aynı istekteki başka alan da yazılmıyor.
+    expect(await codeOf(updateUser(boss, u.id, { authorizedStaff: false, name: 'K13 Değişmeyen' }, opts))).toBe(
+      'AUTHORIZED_STAFF_REVOKE_UNCONFIRMED',
+    )
+    expect(await flagOf(u.id)).toBe(true)
+    expect((await listTenantUsers(boss, opts)).some((p) => p.name === 'K13 Değişmeyen')).toBe(false)
+    expect((await updateUser(boss, u.id, { authorizedStaff: false, authorizedStaffConfirmed: true }, opts)).authorizedStaff).toBe(
+      false,
+    )
+    // Zaten yetkisiz çalışanda açık false onay istemiyor (kaldırılacak yetki yok).
+    expect((await updateUser(boss, u.id, { authorizedStaff: false }, opts)).authorizedStaff).toBe(false)
+  })
+
+  it('kaldırma onayı yalnız bayrağa: yöneticiye yükseltme ve pasifleştirme etkilenmiyor', async () => {
+    const promoted = await newStaff('rol', { authorizedStaff: true, authorizedStaffConfirmed: true })
+    expect(await updateUser(boss, promoted.id, { role: 'ADMIN' }, opts)).toMatchObject({ role: 'ADMIN', authorizedStaff: false })
+    const paused = await newStaff('pasif', { authorizedStaff: true, authorizedStaffConfirmed: true })
+    expect(await updateUser(boss, paused.id, { active: false }, opts)).toMatchObject({ active: false, authorizedStaff: true })
+    expect(await updateUser(boss, paused.id, { active: true }, opts)).toMatchObject({ active: true, authorizedStaff: true })
+  })
+
+  it('yeni kullanıcı yetkiyle yalnız onayla açılıyor; onaysız kayıt hiç yazılmıyor', async () => {
+    const email = `k13-yeni-${randomUUID().slice(0, 6)}@yetkili.test`
+    const raw = { email, name: 'K13 Yeni', role: 'STAFF', password: 'parola-123', authorizedStaff: true }
+    expect(await codeOf(createUser(boss, raw, opts))).toBe('AUTHORIZED_STAFF_UNCONFIRMED')
+    expect((await listTenantUsers(boss, opts)).some((p) => p.name === 'K13 Yeni')).toBe(false)
+    expect(await createUser(boss, { ...raw, authorizedStaffConfirmed: true }, opts)).toMatchObject({ authorizedStaff: true })
+  })
+
+  it('yönetici rolünde onay aranmıyor, bayrak yine false (rol güvenliği değişmedi)', async () => {
+    const created = await createUser(
+      boss,
+      { email: `k13-yon-${randomUUID().slice(0, 6)}@yetkili.test`, name: 'K13 Yön', role: 'ADMIN', password: 'parola-123', authorizedStaff: true },
+      opts,
+    )
+    expect(created).toMatchObject({ role: 'ADMIN', authorizedStaff: false })
+    const u = await newStaff('yuksel')
+    expect(await updateUser(boss, u.id, { role: 'ADMIN', authorizedStaff: true }, opts)).toMatchObject({
+      role: 'ADMIN',
+      authorizedStaff: false,
+    })
+    // Yönetici → çalışan + yetki aynı istekte: bu da yetki verilmesi.
+    expect(await codeOf(updateUser(boss, u.id, { role: 'STAFF', authorizedStaff: true }, opts))).toBe(
+      'AUTHORIZED_STAFF_UNCONFIRMED',
+    )
+    expect(await flagOf(u.id)).toBe(false)
+  })
+
+  it('onay alanı yetkiyi tek başına açmıyor; yetki denetimi onaydan önce', async () => {
+    const u = await newStaff('yalniz')
+    expect((await updateUser(boss, u.id, { authorizedStaffConfirmed: true }, opts)).authorizedStaff).toBe(false)
+    await expectForbidden(updateUser(staffToken, u.id, { authorizedStaff: true, authorizedStaffConfirmed: true }, opts))
+    expect(await flagOf(u.id)).toBe(false)
+  })
+})
+
 describe('kullanıcı yönetimi', () => {
   it('yönetici yetki veriyor, alan gelmezse koruyor, açık false ile kaldırıyor', async () => {
     const u = await createUser(
@@ -210,16 +314,16 @@ describe('kullanıcı yönetimi', () => {
     )
     expect(u.authorizedStaff).toBe(false)
 
-    expect((await updateUser(boss, u.id, { authorizedStaff: true }, opts)).authorizedStaff).toBe(true)
+    expect((await updateUser(boss, u.id, { authorizedStaff: true, authorizedStaffConfirmed: true }, opts)).authorizedStaff).toBe(true)
     // Ad düzeltmesi bayrağa dokunmuyor.
     expect((await updateUser(boss, u.id, { name: 'Yetki Ver 2' }, opts)).authorizedStaff).toBe(true)
-    expect((await updateUser(boss, u.id, { authorizedStaff: false }, opts)).authorizedStaff).toBe(false)
+    expect((await updateUser(boss, u.id, { authorizedStaff: false, authorizedStaffConfirmed: true }, opts)).authorizedStaff).toBe(false)
   })
 
   it('yöneticiye yükseltmede bayrak sıfırlanıyor; geri düşürülünce yetkisiz çalışan', async () => {
     const u = await createUser(
       boss,
-      { email: `yuksel-${randomUUID().slice(0, 6)}@yetkili.test`, name: 'Yükselen', role: 'STAFF', password: 'parola-123', authorizedStaff: true },
+      { email: `yuksel-${randomUUID().slice(0, 6)}@yetkili.test`, name: 'Yükselen', role: 'STAFF', password: 'parola-123', authorizedStaff: true, authorizedStaffConfirmed: true },
       opts,
     )
     expect(u.authorizedStaff).toBe(true)
@@ -264,7 +368,7 @@ describe('kullanıcı yönetimi', () => {
   it('son yönetici koruması değişmedi: yetkili çalışan yönetici sayılmıyor', async () => {
     const solo = await seedTestTenant(admin.db, 'yetkili-solo')
     const soloBoss: Actor = { tenantId: solo.tenantId, userId: solo.adminUserId, role: 'ADMIN' }
-    await updateUser(soloBoss, solo.staffUserId, { authorizedStaff: true }, opts)
+    await updateUser(soloBoss, solo.staffUserId, { authorizedStaff: true, authorizedStaffConfirmed: true }, opts)
     // Tek yönetici kendini düşüremez; yetkili çalışanın varlığı bunu değiştirmez.
     const err = await updateUser(soloBoss, solo.adminUserId, { role: 'STAFF' }, opts).then(
       () => null,
@@ -417,7 +521,7 @@ describe('T285 - kuyruktaki Excel işi güncel kullanıcıyla çalışır', () =
   it('pasif kullanıcının işi reddediliyor', async () => {
     const u = await createUser(
       boss,
-      { email: `kuyruk-${randomUUID().slice(0, 6)}@yetkili.test`, name: 'Kuyruk', role: 'STAFF', password: 'parola-123', authorizedStaff: true },
+      { email: `kuyruk-${randomUUID().slice(0, 6)}@yetkili.test`, name: 'Kuyruk', role: 'STAFF', password: 'parola-123', authorizedStaff: true, authorizedStaffConfirmed: true },
       opts,
     )
     await updateUser(boss, u.id, { active: false }, opts)

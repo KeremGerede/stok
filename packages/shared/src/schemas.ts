@@ -753,6 +753,11 @@ export const createUserSchema = z.object({
    * yönetici rolünde servis false yazar (DB CHECK `users_authorized_staff_ck`).
    */
   authorizedStaff: z.boolean().default(false),
+  /**
+   * K13 (S7): yetkiyle doğan kullanıcı da yetki VERİLMESİDİR; yönetici
+   * verilecek yetkileri gördüğünü açıkça onaylamadan kayıt reddedilir.
+   */
+  authorizedStaffConfirmed: z.boolean().default(false),
 })
 
 export type CreateUserInput = z.infer<typeof createUserSchema>
@@ -779,6 +784,12 @@ export const updateUserSchema = z.object({
    * düzelten her güncelleme yetkiyi sessizce kaldırırdı.
    */
   authorizedStaff: z.boolean().optional(),
+  /**
+   * K13 (S7): bayrağın değişimini onaylar; false → true ve çalışan kalan
+   * kişide true → false olurken aranır. Önceki değer veritabanından okunur;
+   * formdan gelen "zaten yetkiliydi" bilgisine güvenilmez.
+   */
+  authorizedStaffConfirmed: z.boolean().optional(),
 })
 
 export type UpdateUserInput = z.infer<typeof updateUserSchema>

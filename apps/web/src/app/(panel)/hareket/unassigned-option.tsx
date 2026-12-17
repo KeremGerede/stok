@@ -48,7 +48,8 @@ export function UnassignedOption({
   return (
     <label
       hidden={!out}
-      className={`${out ? 'flex' : 'hidden'} min-h-[2.75rem] items-center gap-2 border-t border-line pt-1`}
+      // Diğer depo satırlarıyla aynı seçim dili (hareket/page.tsx `SECIM_SATIRI`).
+      className={`${out ? 'flex' : 'hidden'} min-h-11 cursor-pointer items-center gap-3 rounded-control px-3 transition-colors hover:bg-surface-2 has-[:checked]:bg-accent-soft has-[:checked]:font-semibold has-[:checked]:text-accent-soft-ink`}
     >
       <input
         ref={input}
@@ -58,7 +59,7 @@ export function UnassignedOption({
         required
         disabled={!out}
         defaultChecked={defaultChecked && initialOut}
-        className="size-5 shrink-0"
+        className="size-5 shrink-0 accent-accent"
       />
       {children}
     </label>

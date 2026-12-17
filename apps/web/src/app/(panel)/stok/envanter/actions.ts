@@ -1,6 +1,7 @@
 'use server'
 
 import {
+  type ImportRunChangesPage,
   type ImportRunProgress,
   type ImportRunReportRow,
   type InventoryRunPreview,
@@ -9,6 +10,7 @@ import {
   cancelInventoryRun,
   discardInventoryPreview,
   finalizeInventoryPreview,
+  inventoryRunChanges,
   inventoryRunReport,
   processInventoryChunk,
   startInventoryRun,
@@ -80,4 +82,9 @@ export async function discardInventoryPreviewAction(runId: string): Promise<Acti
 /** Sonuç ekranındaki ilk sorunlu satırlar; tamamı rapor dosyasında. */
 export async function inventoryReportAction(runId: string): Promise<ActionResult<ImportRunReportRow[]>> {
   return guarded('inventory report', (actor, db) => inventoryRunReport(actor, runId, { db, limit: 50 }))
+}
+
+/** Sonuçtaki "Kaydedilen değişiklikler" (T304); kural `importChangesAction` ile aynı, yetki `count:approve`. */
+export async function inventoryChangesAction(runId: string, offset: number): Promise<ActionResult<ImportRunChangesPage>> {
+  return guarded('inventory changes', (actor, db) => inventoryRunChanges(actor, runId, offset, { db }))
 }

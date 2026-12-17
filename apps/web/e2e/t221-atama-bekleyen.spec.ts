@@ -59,6 +59,8 @@ test.describe('depolu işletme', () => {
     // kalktığı için "ürün aktarımı açılış stoğu yazmaz" uyarısı yok; boş Ambar kuralı yazıyor.
     await expect(page.getByText('depo seçimi eklenene kadar')).toHaveCount(0)
     await expect(page.getByText('ürün aktarımı açılış stoğu yazmaz')).toHaveCount(0)
+    // S6: ayrıntılı dosya kuralları katlı; kural metni aynı, açınca görünüyor.
+    await page.getByText('Dosya kuralları: zorunlu sütunlar, depo, fiyat ve sınırlar').click()
     await expect(page.getByText(/birden fazla depo varsa stok değişmez/)).toBeVisible()
     await page.setInputFiles('input[type="file"]', {
       name: `t221-${n}.csv`,

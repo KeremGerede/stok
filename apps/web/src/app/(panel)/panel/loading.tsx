@@ -1,19 +1,17 @@
 import { SkCard, SkCardHead, SkKpis, SkRegion, SkRows } from '@/components/skeleton'
 
 /**
- * Yükleme durumu — T69 (karar TD3). Panel: uyarı şeridi, KPI satırı, son hareketler.
+ * Yükleme durumu — T69 (karar TD3), v2 düzeni. Panel: koyu bant (uyarılar),
+ * KPI satırı, son hareketler.
  *
- * Kabuk düzende olduğu için kenar çubuğu ve üst şerit YERİNDE KALIYOR;
- * yalnızca içerik alanı iskelete dönüyor. Kullanıcı nerede olduğunu ve
- * nereye gidebileceğini kaybetmiyor.
+ * Bant iskeleti de KOYU: açık bir yer tutucudan koyu banda geçiş, sayfa
+ * gelince ekranın üst üçte birinde bir ışık çakması gibi görünüyordu.
+ * Şekil ve ton gelecek içerikle aynı olunca geçiş fark edilmiyor.
  */
 export default function Loading() {
   return (
     <SkRegion label="Panel yükleniyor">
-      <div className="mb-6 grid gap-3 sm:grid-cols-2">
-        <SkCard className="h-16" />
-        <SkCard className="h-16" />
-      </div>
+      <div aria-hidden className="mb-4 h-[168px] animate-pulse rounded-card bg-band/90 motion-reduce:animate-none" />
 
       <SkKpis />
 

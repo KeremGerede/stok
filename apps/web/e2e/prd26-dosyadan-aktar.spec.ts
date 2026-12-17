@@ -154,7 +154,7 @@ test('stok, alış fiyatı ve stok değeri: mal kabulü, fiyat onaylı sayım, o
   const sayim = await onizle(page, 'envanter', `sayim-${n}.csv`, [ENVANTER, `${kod};Aktarım Ürünü;${depo};8;AD;12`])
   const alis = sayim.getByRole('checkbox', { name: 'Alış fiyatlarını güncelle' })
   await expect(alis).not.toBeChecked()
-  await expect(sayim).toContainText('alış fiyatı güncellemesi kapalı')
+  await expect(sayim).toContainText('Alış fiyatı güncellemesi kapalı')
   await alis.check()
   await expect(sayim).toContainText('1 mevcut ürünün alış fiyatı değişecek', { timeout: 30_000 })
   await expect(sayim).toContainText('10,00 → 12,00')

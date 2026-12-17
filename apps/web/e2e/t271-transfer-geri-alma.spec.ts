@@ -257,7 +257,9 @@ test('hedef depoda mal kalmadıysa pencere nedeni söyler ve geri almayı engell
   await form.getByRole('radio', { name: new RegExp(DEPO_B) }).check()
   await form.locator('input[name="miktar"]').fill('3')
   await form.getByRole('button', { name: 'Kaydet' }).click()
-  await expect(page.getByRole('status').filter({ hasText: `Yetersiz Hedef ${n}` })).toContainText('11 → 8')
+  await expect(page.getByRole('status').filter({ hasText: `Yetersiz Hedef ${n}` })).toContainText(
+    'Stok 11 birimden 8 birime değişti',
+  )
 
   const tablo = await hareketler(page, adres)
   const pencere = await pencereAc(page, bacak(page, tablo, 'çıkış'), 'Transferi geri al')

@@ -124,6 +124,13 @@ export const users = pgTable(
      * Varsayılan false: migration mevcut kimseye yetki açmaz.
      */
     authorizedStaff: boolean('authorized_staff').notNull().default(false),
+    /**
+     * Panel düzeni (S8, K3): gizli kartlar ve geniş kartlar. Kullanıcıya bağlı,
+     * cihaza değil: aynı kişi her cihazda aynı paneli görür. `null` = varsayılan
+     * düzen; "Varsayılana dön" satırı null'a çeker. İçerik `@stok/shared`
+     * şemasından geçer (`dashboardLayoutSchema`); yetki taşımaz.
+     */
+    dashboardLayout: jsonb('dashboard_layout').$type<unknown>(),
     createdAt: createdAt(),
   },
   (t) => [
@@ -137,6 +144,12 @@ export const users = pgTable(
     // Bayrak yalnız çalışanda anlamlı. Yöneticide true kalsaydı yönetici
     // çalışana düşürüldüğünde yetkili çalışan olarak kalırdı; kimse bunu seçmemişti.
     check('users_authorized_staff_ck', sql`${t.role} = 'STAFF' OR ${t.authorizedStaff} = false`),
+    // Core şemayı uyguluyor; bu sınır core'u atlayan bir yazmaya karşı: tercih
+    // alanı sınırsız büyüyüp her panel isteğinde okunan satırı şişirmesin.
+    check(
+      'users_dashboard_layout_ck',
+      sql`${t.dashboardLayout} IS NULL OR (jsonb_typeof(${t.dashboardLayout}) = 'object' AND length(${t.dashboardLayout}::text) <= 2000)`,
+    ),
   ],
 )
 

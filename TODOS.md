@@ -7,7 +7,7 @@ Gerçek iş listesi. **Güncel durum burada değil** (→ `CURRENT_STATE.md`),
 **Kurallar**
 
 - ID `T<n>`. Arşivdeki görevler numaralarını korur. Yeni görev en büyük
-  numaradan devam eder — **sıradaki boş numara: T297**. Numara yeniden
+  numaradan devam eder — **sıradaki boş numara: T316**. Numara yeniden
   kullanılmaz.
 - Biçim: `- [ ] **T<n> (P0–P3)** - <alan> - **Başlık**`. Altında kısa
   **Neden / Kanıt / Bağlı / Doğrula / Kaynak** satırları.
@@ -33,11 +33,22 @@ Gerçek iş listesi. **Güncel durum burada değil** (→ `CURRENT_STATE.md`),
     hesap/secret sahipliği listesi (GitHub; ileride Vercel, Supabase, SMTP, domain).
   - Durum (2026-11-03): repo `KeremGerede/stok`'a taşındı (aynı depo kimliği); hâlâ public.
     Kararlı dal `main` korumalı (T140). Kalan maddeler açık.
-  - Bağlı: T140. Kaynak: devralma denetimi 2026-10-08.
+  - Durum (2026-12-17, kullanıcı kararı): repo şimdilik public kalır; T120 ticari yayın görevi
+    olarak açık kalır.
+  - Referans görseller public Git geçmişinde (doğrulandı 2026-12-17): `design/v2/referans/`
+    altındaki 7 PNG (3.713.045 bayt; bir tanıtım videosundan çıkarılmış kareler, kaynak ve kullanım
+    izni belgelenmemiş, `design/v2/TASARIM.md` "Kaynak") `14ea424`'te eklendi. Bu commit public
+    `origin/feature/tasarim-v2` dalında (uç `68f7245`), yani kareler bugün GitHub'da herkese
+    açık. `bf67be6`'da ağaçtan silindi ama geçmişte duruyor; `feature/tasarim-v2-temel`
+    geçmişinde de var. Lisans ve kullanım izni ÇÖZÜLMEDİ. Geçmiş yeniden yazılmadı (kullanıcı
+    kararı); kaldırmak geçmiş yeniden yazma, force push ve önbellek için GitHub desteği ister,
+    ayrı karar.
+  - Bağlı: T140. Kaynak: devralma denetimi 2026-10-08; referans görsel bulgusu: push öncesi
+    geçmiş taraması, 2026-12-17.
 
 ## P1
 
-- [ ] **T290 (P1)** - mobil - **Barkod Oku ve Menü paneli Android gerçek cihazda kabul edilmedi**
+- [ ] **T290 (P1)** - mobil - **Barkod Oku gerçek cihaz kabulü tamamlanmadı (ölçülmemiş senaryolar)**
   - Neden: gerçek cihaz kabulü yalnız iPhone Safari'de yapıldı. Android Chrome'da kamera izni, arka
     kamera seçimi, yerleşik `BarcodeDetector` yolu (iOS ZXing WASM'a düşüyor) ve Menü yerleşimi
     denenmedi. E2E'deki kamera taklidi gerçek kamerayı sınamıyor. Doğrulanmadı.
@@ -49,7 +60,14 @@ Gerçek iş listesi. **Güncel durum burada değil** (→ `CURRENT_STATE.md`),
   - Doğrula: Android Chrome'da iPhone senaryolarının aynısı (yönetici ve çalışan): kamera izni verme
     ve reddetme, arka kamera, kayıtlı ve kayıtsız barkod, kameranın kapanması, Menü, yetki, çıkış.
     Yalnız sentetik veri, erişimi parolayla sınırlı geçici ortam; tünel ayrı kullanıcı onayıyla.
-  - Bağlı: T289, T169 (kamera yolu CI'da yok), T167.
+  - Durum (v2 yayın öncesi kabulü, kullanıcı raporu, 2026-12-17): yerel HTTPS ile (test CA, LAN
+    `https://192.168.1.11:3443` → 3203; internete açılmadı, ön sunucu test sonunda durduruldu).
+    iPhone Safari: kamera açıldı, okuma hızlı (gözlem; süre ölçülmedi), doğru okumada doğru ürün;
+    küçük barkodlarda zaman zaman yanlış numara (T315), başka kayıtlı ürüne yönlendirme
+    gözlenmedi. Android (ek kabul, kullanıcı raporu, 2026-12-17): uygulama çalışıyor; kamera
+    erişimi ve gerçek barkod okuma çalıştı (süre ölçülmedi). Raporda olmayan senaryolar geçmiş sayılmaz: ölçülmüş okuma süresi, izin reddi ve
+    yeniden izin, barkod türleri, ışık ve mesafe, çalışan rolünde okuma. Görev açık kalır.
+  - Bağlı: T289, T169 (kamera yolu CI'da yok), T167, T315.
   - Kaynak: T289 manuel kabul, 2026-12-14.
 
 - [ ] **T248 (P1)** - güvenlik - **Next.js 16.3.4'teki kritik ve yüksek açıklar: `next@16.4.5`'e yükselt**
@@ -346,6 +364,13 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     `SHOW timezone` = UTC (2026-10-08).
   - Bağlı: `DAT-16` (Open), T121.
   - Doğrula: TZ=UTC ve TZ=Europe/Istanbul altında 23:30 / 00:30 / 02:59 vakaları.
+  - Yeniden görüldü (2026-12-13 00:36 TSİ, `feature/tasarim-v2`, core koduna dokunulmamıştı):
+    `cron.test.ts` "açık e-postanın GÖVDESİNDE" (`expected +0 to be 1`) ve "sapma miktarla
+    ÇARPILIYOR" (`expected +0 to be 30`) kırmızı; 23:45'te yeşildi. `dayKey` (`cron.ts`)
+    süreç saatiyle, `dailySummary` `created_at::date` ile DB oturum saatinde (UTC) gün
+    kuruyor; gece yarısından sonraki satış ve kasa açığı (T88.1) o günün raporunda yok,
+    patron bunu fark etmez (`OPS-09`). Tasarım dalı bu bulguyu T285 olarak açmıştı;
+    aynı kusur olduğu için birleştirmede (2026-12-16) buraya taşındı.
   - Yeniden üretildi (2026-10-10 00:25 ve 01:36, yerel UTC+3, DB UTC): `cron.test.ts`'in
     üç testi (T88.1 kasa açığı ×2, T36 sağlık alarmı) yerel saatle kırmızı, `TZ=UTC` ile
     19/19 yeşil. Gece 00:00–03:00 arası yerel test koşusu bu yüzden kırılıyor.
@@ -497,6 +522,214 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     T90'dan önce yapılmalı.
 
 ## P2
+
+- [ ] **T315 (P2)** - mobil - **Küçük barkodlarda kamera zaman zaman yanlış numara okuyor**
+  - Neden: iPhone Safari gerçek cihaz kabulünde küçük barkodlarda zaman zaman etikettekinden farklı
+    bir numara ekrana düştü (kullanıcı raporu, 2026-12-17). Başka bir kayıtlı ürüne yönlendirme
+    gözlenmedi; ama yanlış değer kayıtlı bir barkoda denk gelirse yanlış ürün açılır ve o ürüne
+    hareket yazılabilir. Kayıtsız değerde yönetici yanlış barkodla "Yeni ürün oluştur"a gidebilir.
+  - Kanıt (kod incelemesi; neden gerçek cihazda kanıtlanmadı): kabul iki ardışık çözümlemenin aynı
+    değeri vermesine bağlı (`nextScanState`, `apps/web/src/app/tara/scan-logic.ts:68`), ardışık
+    kareler neredeyse aynı görüntü; barkodsuz kare adayı silmiyor. Biçimler EAN-13, EAN-8, UPC-A,
+    UPC-E, Code 128 (`scan-logic.ts:14`); EAN-8 ve UPC-E kısmi EAN-13 okumasının bilinen kaynağı.
+    ZXing (iPhone her zaman WASM) varsayılanlarla: `tryHarder`, `tryRotate`, `tryInvert` açık,
+    `minLineCount: 2` (barcode-detector 3.2.2). `/barkod` okunan biçimi göstermiyor ve
+    kaydetmiyor; yanlış okumanın biçimi bilinmiyor. Yanlış okuma örneği (beklenen/okunan) yok.
+  - Seçenekler (karar değil): teyit sayısını ya da teyitler arası süreyi artırmak; kullanılmayan
+    biçimleri kapatmak; `tryInvert`/`tryRotate`'i sınamak; okunan biçimi ekranda göstermek;
+    bilinmeyen barkodda "Yeni ürün oluştur"dan önce barkodu teyit ettirmek.
+  - Bağlı: T290 (gerçek cihaz kabulü), T168, WS-SCAN.
+  - Doğrula: küçük ve normal boy etiketlerle gerçek cihazda yanlış okuma örnekleri (beklenen,
+    okunan, hane sayısı, sonuç) toplanır; düzeltmeden sonra aynı etiketlerle tekrar; okuma hızı
+    ölçülerek gerilemediği gösterilir.
+  - Kaynak: v2 yayın öncesi manuel kabul (kullanıcı), 2026-12-17.
+
+- [ ] **T311 (P2)** - test - **`cron.test.ts` "bütün tenant listesi (T34)" grubu tam paket yükünde 30 sn sınırını aşıyor**
+  - Neden: yerel `pnpm test`'te core paketi bu gruptaki testlerde 30 sn'de zaman aşımına düşüyor;
+    `pnpm -r` ilk hatada durduğu için web paketi hiç koşmuyor. Gerçek bir cron kırmızısı bu
+    gürültünün içinde gözden kaçabilir ve web testlerinin koşmadığı fark edilmeyebilir. Cron
+    davranışı bozulmuyor: dosya tek başına yeşil.
+  - Kanıt: S8a (2026-12-17) ve S9 (2026-12-17, saat 12:32–12:45, T122 penceresi dışında) tam
+    koşuda "deneme hakkı bitince tur BAŞARISIZ dönüyor" ve "düşen tenant hatası cron yanıtına sorgu
+    değerlerini taşımıyor (T204)" 30,0 sn'de kırmızı; `pnpm exec vitest run src/cron.test.ts`
+    20/20 yeşil (12,9 sn). `packages/core/src/cron.test.ts:289`. CI sonucu bu dalda yok.
+  - Bağlı: T207 (aynı makinede aynı sınır), T122 (00:00–03:00 cron kırmızısı, ayrı neden), T109
+    (kararsız test kapı dışına alınmaz).
+  - Doğrula: tam `pnpm --filter @stok/core run test` koşusunda grubun süresi ölçülür; darboğaz
+    (paylaşılan veritabanı yükü mü, `seedTestTenant` mı) belirlenmeden sınır gevşetilmez, test kapı
+    dışına alınmaz.
+  - Kaynak: T299 S9, 2026-12-17.
+
+- [ ] **T308 (P2)** - doküman - **Runbook'ta 0018 ve 0020–0023 migration kayıtları yok**
+  - Neden: `docs/uretim-runbook.md` L.3 yalnız 0016, 0017, 0019, 0024 ve 0025 için geri dönüş
+    sınırını yazıyor. Canlıda bildirilen sürüm `94e0f3d` (2026-11-29, `OPS-14`) migration 0019'a
+    kadar içeriyor; sonraki deploy 0020–0025'i birlikte uygulayacak. 0018 (fiyat aktarımı),
+    0020 (depo arşivi), 0021 (hareket geri alma), 0022 (ürün değişiklikleri), 0023 (transfer geri
+    alma) için eski web imajıyla geri dönüşün ne bozduğu yazılı değil. 0016 örneğinde (T223) ilk
+    yeni satırdan sonra eski imaj hata veriyordu; aynı risk bu migration'lar için bilinmiyor.
+  - Kanıt: `git ls-tree 94e0f3d packages/db/migrations/` son dosya `0019_tenant_reset.sql`;
+    runbook'ta "0018", "0020"–"0023" geçmiyor (S9, 2026-12-17).
+  - Bağlı: T299 (S9), T129 (geri yükleme tatbikatı), `OPS-13`, `OPS-14`.
+  - Doğrula: her migration için yalnız ekleme mi, eski imaj yeni şemayla açılıyor mu, ilk yeni
+    satırdan sonra eski imaj hangi ekranda bozuluyor; izole veritabanında ölçülüp runbook'a yazılır.
+  - Kaynak: T299 S9 belge senkronu, 2026-12-17.
+
+- [ ] **T299 (P2)** - tasarım - **Tasarım v2 temel dalı iş paketi (S2–S9)**
+  - Neden: orijinal v2 görünümü (`68f7245`) development ile birleştirildi (M, `bf67be6`,
+    `feature/tasarim-v2-temel`, push yok); ilk yayın öncesi gezinme ve gizli bölümler kalıyor.
+  - Dilimler: S2 gezinme (`PRD-34`) — manuel kabul 2026-12-16, yerel commit, push yok; S3 gizli bölümler
+    (`PRD-33`: Raporlar, Tedarikçiler, Raf/Konum, ürün detayındaki Tedarikçi fiyatları kartı ve
+    tedarikçi kısayolları; veri ve altyapı korunur) — kod ve etkilenen E2E hazır (59 geçti,
+    tedarikçi ekranının 4 senaryosu K2 ile atlandı), manuel kabul 2026-12-16, commit alındı; S4 panel
+    (yalnız test: yetki kapıları ve hareket azaltma, `panel-yetki.spec.ts`; uygulama kodu değişmedi),
+    manuel kabul 2026-12-16, commit alındı; S5 Stok — Excel düğmesi bandın eylem satırına taşındı,
+    sıra Excel'e aktar, Dosyadan Aktar, + Yeni ürün (`ExportControl` `tone="band"`; davranış, süzgeç,
+    satır sayısı, kuyruk ve yetki aynı), T300 kök neden düzeltmesi, T303 (`/hareketler` aynı kök
+    neden), üç rol düğme testleri; manuel inceleme bulgusu B2: boşluksuz uzun ad ve kategori, otomatik
+    tablo düzeninde sütunu metnin tam genişliğine açıp diğer sütunları kutunun dışına itiyordu
+    (1280 px'te tablo 3479, kutu 1038; development ve v2'de de aynı). Düzeltme: Ürün ve Kategori iç
+    öğesine `max-w` ve `[overflow-wrap:anywhere]`; `stok-yerlesim.spec.ts` 1280/1920 px'te bütün
+    başlık ve satır değerlerinin kutuda olduğunu ölçüyor, sınır kaldırılınca kırmızı (dogrula). B2'nin
+    yan etkisi (manuel inceleme): `anywhere` hücrenin asgari genişliğini tek harfe indirdi; tablo
+    `min-w`'ye sıkışınca (320–1024 px) Ürün alanı 62 px'e düştü, "Beyaz Ataç" harf harf kırıldı (satır
+    380 px). Düzeltme: Ürün `min-w-[11rem]`, Kategori `min-w-[5rem]`; 1280 px kutuya sığıyor, daha
+    darda tablo kendi kutusunda kayıyor. Test süzgeçsiz listede yedi genişlikte; taban kaldırılınca
+    kırmızı (dogrula). Manuel kabul 2026-12-16, commit alındı (T300, T303 kapandı). S6 Dosyadan Aktar
+    (görsel; kurallar, eylemler, onaylar değişmedi): tür etkisi (Mal Kabul EKLER, Envanteri Güncelle
+    EŞİTLER) her zaman açık, ayrıntılı kurallar `<details>` içinde; tekrar dosya onayı "Onay
+    gerekiyor" kutusunda (tek engelleyici durum), yeni depo onayı engelleyici gösterilmiyor; sonuçta
+    "Kontrol gerektiren satır yok"; T294 `min-w-0`; çift başlık kalktı. S6 geri bildirimi
+    (2026-12-16): önizleme özeti kaldırıldı, yerine "Kaydedilen değişiklikler" (T304, `DAT-39`);
+    önizlemede tekrarlar sadeleşti (iki kapalı fiyat seçeneği tek not, açık seçeneğin notu panelde;
+    Mal Kabul paragrafı yalnız depo; envanter notundaki fiyat cümlesi). Manuel kabul
+    2026-12-17, commit alındı (T294, T304 kapandı). İzole veritabanı seed ile sıfırlandıktan sonra
+    etkilenen aktarım E2E 39/39 (önceki `t221` kırmızısı manuel kabulde açılan bir deponun veri
+    bağımlılığıydı, kod hatası değildi). S7 Kullanıcı yönetimi (K1 core, K2 etiket tablosu, K3 yeni
+    kullanıcı; BUILD onayı 2026-12-17): "Değiştir" → "Güncelle" (değişiklik yokken pasif, değişince
+    birincil), yetkili çalışan bilgi kutusu `accent-soft` zeminde ve "Verilecek yetkiler" listesi;
+    bayrak false → true onay penceresi (eklenen ve verilmeyen yetkiler `PERMISSION_LABELS`'tan),
+    core onayı (`SEC-17` eki, `AUTHORIZED_STAFF_UNCONFIRMED`), JS'siz `noscript` onay kutusu.
+    Manuel inceleme eki (2026-12-17): bayrağın kaldırılması da aynı pencereyle (kaybedilecek ek
+    yetkiler, "Vazgeç" / "Yetkiyi kaldır") ve core onayıyla (`AUTHORIZED_STAFF_REVOKE_UNCONFIRMED`);
+    rol yükseltme ve pasifleştirme etkilenmiyor. Pasifleştir/Aktifleştir ayrı form. Testler: core
+    K13 7 senaryo (dogrula: verme 3, kaldırma 1 kırmızı), shared 115/115,
+    `s7-kullanici-yonetimi.spec.ts` 5/5, `yetkili-calisan`, `t38` yeşil (`mobil-menu` ilk turda).
+    Bulgular: T305 (rol yükseltme onayı, gelecek), T306 (JS'siz panel görünmüyor, S7 öncesi).
+    Manuel kabul 2026-12-17, commit alındı. S8 ayrı planla ve onayla.
+  - S8a (panel düzeni veri katmanı, `DAT-40`): kart listesi ve şema (`shared/dashboard.ts`),
+    core okuma/kaydetme/varsayılana dön (`core/dashboard-layout.ts`), migration 0025
+    (`users.dashboard_layout` + CHECK). Migration yalnız `stok_test_core`, `stok_test_db`,
+    `stok_test_v2_temel`'e uygulandı (kullanıcı onayı 2026-12-17); `stok_test_v2_temel`'de 29
+    kullanıcı satırı öncesi/sonrası birebir. Testler: shared 120/120, db 327/327,
+    `dashboard-layout.test.ts` 10/10 (dogrula: kullanıcı filtresi kaldırılınca 4 kırmızı). Core
+    tam paket 1246/1251: kırmızılar bu işten değil (T122 cron ×2, T207 invariant, T34 cron yük
+    altında zaman aşımı; tek başına yeşil). Commit alındı. Sıradaki S8b (çizim), ayrı onayla.
+  - S8b (panel düzene göre çiziliyor, `DAT-40`): yalnız `panel/page.tsx`. Bant sabit; gizli kart
+    çizilmiyor; özet ızgarası görünen kart sayısına göre (`KPI_GRID`, 5 kartta bugünkü dizge);
+    sütun boşalınca kalan sütun tam genişlikte; geniş kartlar iki sütunun altında tam genişlikte
+    (K-S8b-1); `--i` yalnız görünen kartlardan. Varsayılan düzende panel yapısı (sınıf, `--i`,
+    bölüm, bağlantı) yönetici, çalışan ve yetkili çalışanda BUILD öncesiyle birebir. Testler:
+    `s8-panel-duzeni.spec.ts` 5/5 (dogrula: beşli ızgara 4 kartta 275 px delik, kırmızı),
+    `panel-yetki`, `yetkili-calisan`, `t244`, `demo-yolu`, `mobil-menu` ile 30/30. Bilinen:
+    geniş "Son hareketler"de grafiğin altında boş alan (ray uzun); kullanıcı kararıyla şimdilik
+    dokunulmadı. Manuel kabul 2026-12-17 (üç örnek düzen, `s8b-kabul-*` test hesapları), commit
+    alındı. Açılış ve kart animasyonları korunacak (kullanıcı notu). Sıradaki S8c (düzenleme modu).
+  - S8c ("Paneli düzenle", yerinde düzenleme, `DAT-40`): bantta "Hareket gir" yanında nötr hap;
+    `/panel?duzenle=1`. Yerleşim tek yerde (`panel/panel-layout.tsx` `arrangePanel`, normal panel
+    ve önizleme ortak); istemci `panel/panel-editor.tsx` taslak tutuyor: Gizle, Geniş/Normal,
+    "Gizli kartlar" çipleriyle geri ekleme, Varsayılana dön (yalnız taslak), Vazgeç, Kaydet
+    (değişiklik yokken pasif). Kart içeriği `inert`. Kayıt hatası döndürülüyor, taslak duruyor;
+    kayıt sürerken denetimler kapalı. Açılış animasyonu düzenleme açılırken bir kez; sonra
+    `.kademe` kapsayıcıdan bastırılıyor, sayaç `SayacHareket` bağlamıyla (varsayılan açık, başka
+    ekran değişmiyor). Varsayılan düzen NULL yazılıyor. Normal modda panel yapısı yönetici,
+    çalışan ve yetkili çalışanda BUILD öncesiyle birebir; tek fark bant düğmesi. Testler:
+    `panel-layout.test.ts`, `s8c-panel-duzenleme.spec.ts` 8/8 (dogrula: `inert`, değişiklik
+    denetimi, animasyon bastırma, çift gönderim, taslak koruma; beşi de kırmızı), regresyon ile
+    38/38; web birim 257/257. Bilinen: düzenlemede kart denetimleri "Tümü" bağlantısının üstüne
+    biniyor (bağlantı zaten `inert`). Manuel kabul 2026-12-17, commit alındı. Açılış animasyonu
+    karar olarak kayıtlı (`UX-11`). Sıradaki S9 (final doğrulama), önce plan.
+  - S9 (final doğrulama, 2026-12-17; uygulama kodu değişmedi): statik kapılar yeşil (lint,
+    typecheck, `git diff --check`, `check-pnpm-filter`, drizzle "No schema changes", build).
+    `pnpm test`: shared 120/120, db 327/327, core 1248/1251, web 257/257; core kırmızıları bilinen
+    yük zaman aşımları: T207 `invariant.test.ts` (120 sn ile 2/2, test 34,6 sn) ve T34
+    `cron.test.ts` ×2 (tek başına 20/20; T311). İlk koşu bilgisayar uykusunda bozuldu, yeniden koşuldu.
+    Migration 0025 üç test veritabanında yerinde (sütun, CHECK, 26. kaydın hash'i dosyayla aynı).
+    Yedek ve geri yükleme: `stok_test_v2_temel` `pg_dump -Fc` → yeni `stok_test_s9_geri`;
+    84 kullanıcı, 14 düzen, düzen özeti, `s8b-kabul-2`/`-3` düzenleri, 19 tablonun satır sayısı,
+    119 kısıt, 19 politika ve RLS bayrakları aynı; CHECK geri yüklenen veritabanında da reddediyor.
+    Döküm silindi; `stok_test_s9_geri` yerinde bırakıldı. Tam E2E seed sonrası izole veritabanında
+    `E2E_IZOLE_DB=1` ile 171 geçti, 4 atlandı (`b2b-tedarikci`, `PRD-33`), 0 kırmızı (bayraksız
+    ilk koşu 43 izole testi atlıyordu, kanıt sayılmadı). Başarısız iş gerçek satırla (Yılmaz, bir
+    `FAILED`): yönetici bantta, zilde (24 = 23 kritik + 1) ve `/saglik`'ta görüyor; çalışan ve
+    yetkili çalışan görmüyor (zil 23, `/saglik` → `/panel`). `UX-11` tarayıcıda: ilk yüklemede
+    `oynuyor`, yenilemede `goruldu`; kademe `kart-giris` 560 ms, gecikme `--i` × 60 ms, sıra 0–8;
+    harf `harf-giris` 480 ms; sayaç `bekliyor` → `bitti`; hareket azaltılınca kademe ve harf
+    `none`, sayaç `bitti`. `sr-only` taraması (320/375/768/1280; 8 ekran ve Menü): sayfa taşması
+    yok; görünüm dışındaki `sr-only` öğeleri tablo kaydırma kabında. Ürün detayı altı sekmede
+    (`bilgi`, `stok`, `depolar`, `gecmis`, `degisiklik`, `fiyat`) aynı dört genişlikte: taşma 0,
+    görünüm dışında `sr-only` yok.
+    Bağımlılık denetimi 4 orta, yüksek ve kritik yok (T310). Telefonda barkod kabul senaryosu depo
+    dışında hazır; HTTPS kurulumu ayrı onay bekliyor (T290). Bulgular T307–T311. Belge:
+    TEKNIK_SARTNAME v2 kayıtları, runbook 0024/0025. Push, CI, PR ve merge yok.
+  - Yayın öncesi manuel kabul (kullanıcı raporu, 2026-12-17; 3203, izole `stok_test_v2_temel`):
+    kontrol listesi A–F geçti (giriş/oturum, gezinme, panel, stok ve ürün, hareket ve geçmiş,
+    yönetim). Depolar arası transfer ikinci depoyla çalıştı (T314: tek depoda açıklama yok).
+    Uygulama iPhone Safari ve Android'de çalışıyor. Barkod (G): iPhone ve Android'de kamera ve gerçek okuma çalıştı; ölçülmemiş senaryolar T290'da, küçük barkodlarda yanlış okuma T315'te açık. Fiyat
+    geçmişi ve stok değeri davranışı onaylandı; gelecek işler T312, T313 (ilk yayın dışında).
+  - Doğrula: her dilimde etkilenen E2E; birleştirme öncesi tam E2E izole veritabanında.
+  - S9 doğrulama kapsamı:
+    - Bilinen test sınırları korunur, kapı dışına alınmaz: T122 (00:00–03:00 arası yerel saatle
+      cron kırmızısı; `TZ=UTC` ile yeşil), T207 (`invariant.test.ts` bu makinede 30 sn sınırı;
+      120 sn ile yeşil), T34 cron testi tam paket yükünde zaman aşımı (S8a koşusu, tek başına
+      yeşil). Final core koşusu 03:00 sonrası ve kırmızılar adıyla raporlanır.
+    - S8: migration 0025'in temiz kurulumda ve yerinde uygulanması; yedek ve geri yüklemenin
+      sütunu taşıdığı (S8a'da yalnız kod incelemesi).
+    - Panel E2E toplu tekrarı (13 dosya): demo-yolu, t219, t244, t257, t127, t223, t232, t233,
+      t263, prd26, t171, t109-tema, t258.
+    - Taşma taraması: diğer ekranlardaki 11 `sr-only` kullanımı aynı kaçışı yapabilir (T300/T303
+      kök nedeni). Ölçüm giriş animasyonları BİTTİKTEN sonra yapılmalı (T303, Kapananlar).
+    - Başarısız iş uyarısı GERÇEK veriyle sınanmadı. Kanıt: `stok_test_v2_temel`'de
+      `background_jobs` boş (salt okunur sayım, 2026-12-16); core testi (`stock.test.ts`
+      "çalışana başarısız iş sayısı alanı HİÇ konulmuyor") da FAILED satırı eklemiyor, yalnız
+      alanın yokluğuna bakıyor. Bu yüzden `panel-yetki.spec.ts` ve `yetkili-calisan.spec.ts`'teki
+      "arka plan işi uyarısı yok" kontrolü veri olmadan da geçer. S9: izole veritabanında en az bir
+      `FAILED` iş varken yönetici panelde ve zilde uyarıyı (`/saglik`) görüyor, çalışan ve yetkili
+      çalışan hiçbir yerde görmüyor. Veri hazırlığı ayrı onayla.
+  - Kaynak: tasarım v2 temel planı ve kullanıcı onayları, 2026-12-16.
+
+- [ ] **T297 (P2)** - core - **Log sızıntısı testi süre 25 ms çıkınca sebepsiz kırmızı yanıyor**
+  - Numara: tasarım dalında önce T283, sonra T286'ydı; `development` iki numarayı da paralelde
+    başka görevlere verdiği için `feature/tasarim-v2-temel` birleştirmesinde (2026-12-16)
+    T297'ye taşındı. Yalnız tasarım dalında görüldü; `development`'ta yeniden üretilmedi.
+  - Neden: test `unitPrice: 25` ile hareket yaratıp log satırındaki hiçbir değerin tam `'25'`
+    olmamasını istiyor; aynı satırdaki `latencyMs` (`Date.now() - started`) tam 25 ms
+    çıktığında fiyat sızmış sayılıyor. CI'da ara sıra kırmızı yanar, kırmızı CI'da sürüm
+    çıkmaz (`OPS-13`); "kararsız" diye kapı dışına alınma riski var (T109'un dersi).
+  - Kanıt: `packages/core/src/observability.test.ts:169`, `observability.ts:114`. 2026-12-12
+    `pnpm test`: `birim fiyat değer olarak log a sızmış: expected [...] to not include '25'`
+    (`feature/tasarim-v2`, core koduna dokunulmamıştı). Süre değerinin tam 25 olduğu doğrudan
+    görülmedi; satırdaki 12 değerden sayısal olan yalnız `latencyMs`, bu yüzden çıkarım.
+  - Bağlı: T109, `PRC` fiyat gizliliği (D7).
+  - Doğrula: değer kontrolünde `latencyMs` hariç tutulur ya da süreyle çakışamayacak bir fiyat
+    (ör. `25,37`) kullanılır; `latencyMs`'i 25'e sabitleyen bir saat taklidiyle eski testin
+    kırmızı, yenisinin yeşil olduğu görülür.
+  - Kaynak: tasarım v2 pilotu test koşusu, 2026-12-12.
+
+- [ ] **T298 (P2)** - web - **`next start` E2E koşusunun sonunda Windows'ta yerel çökmeyle kapandı**
+  - Numara: tasarım dalında T284'tü; `development` aynı numarayı başka göreve verdiği için
+    `feature/tasarim-v2-temel` birleştirmesinde (2026-12-16) T298'e taşındı. Yalnız tasarım
+    dalında görüldü.
+  - Neden: sunucu süreci 0xC0000409 (`STATUS_STACK_BUFFER_OVERRUN`, Node'da genellikle hızlı
+    sonlandırma) ile çıktı; o an koşan test hata sayfası gördü. Üretimde olursa kapsayıcı yeniden
+    başlayana kadar herkes için kesinti, log'da JS yığını yok.
+  - Kanıt: 2026-12-12 `test:e2e:ci` (78 geçti), yaklaşık 4. dakikada
+    `[WebServer] [ELIFECYCLE] Command failed with exit code 3221226505`, hemen ardından
+    `telefon-tarama.spec.ts` Kaydet'te hata kartı. Test tek başına iki kez yeşil; yeniden
+    üretilemedi. Kök neden bilinmiyor (bellek, yerel modül ya da SSE köprüsü tahmin, doğrulanmadı).
+  - Bağlı: T171 (Lightsail bellek ölçümü), `ARC-14` telefon köprüsü.
+  - Doğrula: tam E2E'yi birkaç kez `next start`'a karşı koş; çökme tekrarlarsa
+    `NODE_OPTIONS=--report-on-fatalerror` ile rapor al.
+  - Kaynak: tasarım v2 pilotu test koşusu, 2026-12-12.
 
 - [ ] **T271 (P2)** - core - **Depo transferi ve depoya atama geri alınamıyor (T127 Dilim 4)**
   - Manuel kabul (2026-12-11, kullanıcı bildirimi ve ekran görüntüleri; `stok_test_manual`,
@@ -1967,6 +2200,88 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
 
 ## P3
 
+- [ ] **T314 (P3)** - web - **Tek depolu işletmede depolar arası transferin neden görünmediği anlatılmıyor**
+  - Neden: transfer bölümü yalnız en az iki depo ve depoda artı stok varken çiziliyor; tek depolu
+    işletmede Depolar sekmesinde hiçbir açıklama yok. Kullanıcı özelliğin olmadığını sanıyor:
+    v2 kabulünde transfer önce bulunamadı (Yılmaz'da tek depo), ikinci depoyla çalıştı (2026-12-17).
+  - Kanıt: `apps/web/src/app/(panel)/urunler/[id]/page.tsx:185–189` (`canTransfer`: `count:approve`,
+    arşivsiz ürün, ≥ 2 depo, bir depoda artı stok), `:649` (bölüm yalnız `canTransfer`'da).
+    Deposuz işletme için açıklama var ("Depo tanımlı değil"), tek depolu için yok.
+  - Öneri (karar değil): yetkili kullanıcıya tek depoda kısa açıklama ve `/depolar` bağlantısı;
+    çalışana gösterilmez (yapamayacağı işlem söylenmez, T221 deseni). Davranış ve yetki değişmez.
+  - Doğrula: tek depolu, iki depolu ve deposuz işletmede Depolar sekmesi (yönetici, yetkili,
+    çalışan); demo-testi.
+  - Kaynak: v2 yayın öncesi manuel kabul (kullanıcı), 2026-12-17. Kod değişikliği yapılmadı.
+
+- [ ] **T307 (P3)** - tasarım - **375 px'te panelde "Hareket hacmi" açıklaması kesiliyor**
+  - Neden: dar ekranda "Hareket hacmi" kartının grafik açıklaması (lejant) kartın sağ kenarında
+    kırpılıyor ("Çıkış (çizginin a…"); son eksen etiketi de "11/1…" diye kesiliyor. Kullanıcı
+    çıkış serisinin açıklamasını tam okuyamıyor. Sayfa taşmıyor,
+    yalnız kart içi metin kesiliyor. Düzenleme modunda da normal modda da aynı.
+  - Kanıt: S8c manuel inceleme ekran görüntüleri `normal-375.png`, `duzenle-375.png` (depo dışı,
+    oturum scratchpad'i, 2026-12-17). Kart `apps/web/src/app/(panel)/panel/page.tsx:406`, grafik
+    `components/activity-chart.tsx`. S9 taramasında `/panel` 375 px `scrollWidth` farkı 0.
+  - Sınır: v2 görünümü kullanıcıca onaylı; düzeltme görünümü değiştirir, ayrı onayla. `UX-11`
+    (kart animasyonları) korunur.
+  - Doğrula: 320 ve 375 px'te açıklamanın bütün metni görünür, kart ve sayfa taşmaz.
+  - Kaynak: T299 S8c manuel inceleme, S9'da kaydedildi, 2026-12-17.
+
+- [ ] **T309 (P3)** - web - **Bildirim zilinin erişilebilirlik rolü doğrulanmalı (`<summary>`)**
+  - Neden: zil bir `<details>/<summary>`; Playwright'ın hesapladığı rol "button" değil "generic"
+    (`getByRole('button', { name: /^Bildirimler/ })` bulamıyor). Ekran okuyucu zili açılır düğme
+    olarak duyurmuyorsa, kör kullanıcı uyarı sayısını duyar ama açabileceğini anlamaz. Tahmini
+    bulgu: Chromium `summary`'yi kendi açılır rolüyle sunuyor olabilir; ekran okuyucuyla
+    doğrulanmadı. Bu dalda değişmedi (son değişiklik T95).
+  - Kanıt: S9 geçici testi, `error-context.md` erişilebilirlik ağacında
+    `generic "Bildirimler: 24 uyarı"` (2026-12-17); `apps/web/src/components/alert-bell.tsx:33`.
+  - Doğrula: NVDA (Windows) ve VoiceOver'da zil "düğme, daraltılmış" gibi duyuruluyor ve
+    klavyeyle açılıyor; duyurulmuyorsa rol düzeltmesi ayrı onayla.
+  - Kaynak: T299 S9, 2026-12-17.
+
+- [ ] **T310 (P3)** - güvenlik - **Bağımlılık denetimindeki 4 orta bulgu (yüksek ve kritik yok)**
+  - Neden: `pnpm audit` 4 orta bulgu veriyor. Üretim yolunda üçü var; kod incelemesine göre bu
+    uygulamadan ulaşılmıyor, ama üst paket güncellenince kendiliğinden kapanmazlarsa sonraki
+    denetimde yeniden sorulur.
+    - uuid <11.1.1 (GHSA-w5hq-g745-h8pq), `core › exceljs › uuid` 8.3.2: açık v3/v5/v6'nın
+      `buf` argümanında; exceljs yalnız `uuidv4` kullanıyor.
+    - glob <=14.0.5 (GHSA-c6wh-w8c3-cv3g), `core › exceljs › archiver › archiver-utils › glob`
+      7.2.3: exceljs archiver'ın `glob`/`directory` çağrılarını kullanmıyor (0 çağrı).
+    - semver <7.8.6 (GHSA-rfgr-cjwv-66j6, ReDoS), `web › next › sharp › semver` 7.8.5 ve
+      vitest kapsam araçları: sharp yalnız kendi `package.json` aralıklarını ve
+      `process.versions`'ı ayrıştırıyor, kullanıcı girdisi yok.
+    - Geliştirme: esbuild <=0.24.2 (GHSA-67mh-4wv8-2f99), `db › drizzle-kit › @esbuild-kit`;
+      yalnız geliştirme sunucusu açıkken, uygulama bunu çalıştırmıyor.
+  - Kanıt: `pnpm audit --json` (2026-12-17, 368 bağımlılık; yalnız paket adı ve sürümü
+    gönderildi). Ulaşılabilirlik yalnız kod incelemesi; çalışma zamanında ölçülmedi.
+  - Doğrula: exceljs, next ve drizzle-kit güncellemesinden sonra `pnpm audit`; paket güncellemesi
+    ayrı onay ister.
+  - Kaynak: T299 S9 bağımlılık denetimi, 2026-12-17.
+
+- [ ] **T306 (P3)** - web - **JavaScript kapalı tarayıcıda panel görünmüyor (açılış perdesi ve akış kabı)**
+  - Neden: iki kabuk davranışı JS'siz tarayıcıda paneli kapatıyor. (1) Açılış perdesini (`.acilis-perde`)
+    yalnız satır içi betik (`acilis-betik.ts`) `data-acilis` ile gizliyor; betik çalışmayınca perde
+    ekranı kaplıyor. (2) `loading.tsx`'li sayfaların içeriği Next akışında `<div hidden id="S:…">`
+    kabında geliyor; kabı görünür yapan betik çalışmayınca içerik gizli kalıyor. Formların sunucu
+    eylemi yolu JS'siz de çalışıyor; sorun yalnız görünürlük.
+  - Kanıt: S7 E2E, JS kapalı bağlamda `/kullanicilar` ekran görüntüsünde yalnız perde; HTML'de
+    kullanıcı listesi `div hidden id="S:0"` içinde (2026-12-17). S7'den önce de böyleydi (perde v2
+    kabuğunda, `loading.tsx` T69'dan beri). `s7-kullanici-yonetimi.spec.ts` JS kapalı testi iki
+    engeli test aracıyla açıp gerçek SSR formunu sınıyor.
+  - Bağlı: `UX-08` (Open: JS'siz çalışma hedef mi). BLOKE: `UX-08`.
+  - Doğrula: JS kapalı bağlamda `/panel`, `/kullanicilar`, `/hareket` görünür ve form gönderilir.
+  - Kaynak: S7 BUILD, 2026-12-17.
+
+- [ ] **T301 (P3)** - tasarım - **320 px'te üst şeritteki sayfa başlığı kırpılıyor**
+  - Neden: S2 (`PRD-34`) dar ekran üst şeridine Giriş / Çıkış düğmesini koydu; 320 px'te başlık
+    "Ka…" gibi kırpılıyor (`truncate`). Kullanıcı hangi sayfada olduğunu alt çubuktan ya da
+    içerikten anlıyor, ama başlık okunmuyor. 375 px'te sorun daha az.
+  - Kanıt: `feature/tasarim-v2-temel` 2026-12-16, 320×640 `/kategoriler` ekran görüntüsü; kabuk
+    taşmıyor (`scrollWidth` 320).
+  - Sınır: S2 görünümü kullanıcıca onaylandı (2026-12-16); düzeltme görünümü değiştirir, ayrı
+    onayla yapılır.
+  - Doğrula: 320 px'te en uzun başlık ("Kullanıcılar", "Kategoriler") okunur ve kabuk taşmaz.
+  - Kaynak: S2 manuel kabulü, 2026-12-16.
+
 - [ ] **T291 (P3)** - web - **Rapor ekranı yetkili çalışanı açamadığı Sistem Sağlığı'na yönlendiriyor**
   - Neden: `/raporlar` sayfasının alt notu büyük raporların kuyruk durumu için "Sistem Sağlığı"
     bağlantısını veriyor. Yetkili çalışan artık rapor kuyruğa alabiliyor (`export:excel`), ama
@@ -2024,19 +2339,6 @@ yaklaşımı onaylı; teknik plan ve BUILD onayı yok.
   - Çözüm önerisi (uygulanmadı): test kendi atanmamış stoğunu sentetik ürünle üretsin (t224 deseni).
   - Doğrula: aynı veritabanında tam E2E'yi arka arkaya iki kez koş; t223 ikisinde de geçmeli.
   - Kaynak: Excel aktarımı bütünleşik doğrulaması, 2026-12-15.
-
-- [ ] **T294 (P3)** - web - **375 px'te fiyat bölümü yatay taşıyor (alış ve satış seçenekleri birlikte açık)**
-  - Neden: Mal Kabul önizlemesinde iki fiyat seçeneği açıkken fiyat bölümü 394 px'e genişliyor;
-    375 px telefonda sayfa yana kayıyor. "Değişecek fiyatlar" tablosu bir `fieldset` içinde;
-    `fieldset`'in varsayılan `min-inline-size: min-content` değeri tablo genişliğini bölüme
-    taşıyor. Tablonun kendi `overflow-x-auto` sarmalının bu yüzden etkisiz kaldığı çıkarımdır;
-    ayrıca ölçülmedi.
-  - Kanıt: gerçek tarayıcı ölçümü (gstack `$B`, 375 px, 2026-12-15). Taşma HEAD `cb2ddcd` kodunda
-    da var; Excel işinin getirdiği bir regresyon değil. Kod: `wizard.tsx` `PriceOptionsPanel`,
-    `PriceSampleTable`.
-  - Doğrula: 375 px'te iki seçenek açıkken `document.documentElement.scrollWidth <= innerWidth`;
-    tablo kendi içinde kayıyor.
-  - Kaynak: Excel aktarımı manuel kabul hazırlığı, 2026-12-15.
 
 - [ ] **T296 (P3)** - güvenlik - **Sütun eşleştirme kuralları sunucuda yeniden doğrulanmıyor**
   - Neden: eşleştirme denetimi (`reviewProductMapping`, `reviewInventoryMapping`) yalnız tarayıcı
@@ -2735,6 +3037,63 @@ yaklaşımı onaylı; teknik plan ve BUILD onayı yok.
 
 ## Product / Future
 
+- [ ] **T312 (P3)** - web - **Geçmiş ekranında stok hareketleri ve fiyat değişiklikleri birlikte (yetkiye uygun)**
+  - Neden: yönetici bir ürünün fiyatını değiştirince bunu Geçmiş'te (`/hareketler`) arıyor ama
+    göremiyor; değişiklik yalnız ürünün Fiyat Geçmişi sekmesinde. "Bu üründe ne oldu?" sorusu iki
+    ekrana bölünüyor. Bugünkü davranış kullanıcıca onaylandı (2026-12-17); bu bir hata değil,
+    gelecek geliştirme.
+  - Kanıt: Geçmiş yalnız `stock_movements` okuyor (`listMovements`, `packages/core/src/movements.ts:2695`);
+    fiyat değişiklikleri `product_price_changes`'te (`recordPriceChanges`, `products.ts:107`;
+    `listProductPriceChanges`, `products.ts:823`; `DAT-29`). Örnek: "Beyaz Ataç" alış fiyatı
+    191,46 → 211,00 (2026-12-17 14:13) Fiyat Geçmişi'nde var, Geçmiş'te yok (`stok_test_v2_temel`, salt okunur).
+  - Sınırlar (tasarlanırken korunacak): fiyat satırları yalnız `price:read` sahibine (INV-10;
+    çalışan ne satırı ne "fiyat değişti" bilgisini görür); çalışanın yalnız kendi hareketleri kuralı
+    (`movementUserScope`) aynen; defter ve fiyat geçmişi ayrı tablolar olarak kalır (INV-1/2,
+    `DAT-29`), yalnız okuma birleşir; Geçmiş'in Excel dışa aktarımı ekranla aynı kapsamı izler.
+    Fiyat dışı ürün değişikliklerinin (`product_changes`, `DAT-35`) de girip girmeyeceği ayrıca
+    karar.
+  - Bağlı: T255 (Fiyat Geçmişi ekranı), T245 (Değişiklikler), `PRC-12`, `DAT-29`, `DAT-35`.
+  - Doğrula: yönetici aynı listede hareket ve fiyat satırını tarih sırasıyla görür; çalışan aynı
+    adreste fiyat satırı görmez (HTML ve RSC yükünde de yok); sayfalama ve süzgeçler bozulmaz.
+  - Kaynak: kullanıcı kararı, S9 sonrası salt okunur inceleme, 2026-12-17. İlk yayın kapsamında değil.
+
+- [ ] **T313 (P3)** - core - **Eksi stokların envanter değeri hesabına etkisinin değerlendirilmesi**
+  - Neden: panel ve kategori "Stoktaki değer"i fiyatı bilinen her ürün için `stok × alış fiyatı`
+    topluyor; stok eksiye düşmüşse (eksi stoğa izinli çıkış) bu ürün toplamı DÜŞÜRÜYOR. Eksi stok
+    çoğu zaman kaydı gecikmiş bir giriştir; değerden düşmek mi, 0 saymak mı, ayrıca göstermek mi
+    doğru, karar verilmedi. Bugünkü hesap kullanıcıca onaylandı (2026-12-17).
+  - Kanıt: `VALUE_SQL` (`packages/core/src/stock.ts:510`) `SUM(COALESCE(cs.qty, 0) * p.purchase_price)`,
+    miktara alt sınır yok. Test yalnız birim toplamında eksi stoğu sınıyor
+    (`stock.test.ts:737`); değer testinde (`stock.test.ts:660–686`) eksi stoklu ürün yok.
+    `PRC-12` eksi stoktan söz etmiyor. Bugünkü veride etkisi yok: `stok_test_v2_temel`'de eksi
+    stoklu fiyatlı ürün 0; panel 19.905.103,02 ₺ = SQL hesabı.
+  - Seçenekler (karar değil): (a) bugünkü gibi düş, kartta eksi stoklu ürün sayısını göster;
+    (b) değere 0 kat, ayrıca say (fiyatsız ürün deseni); (c) eksi katkıyı ayrı satırda göster.
+    Hangisi seçilirse panel ve kategori özeti aynı ifadeden (`VALUE_SQL`) kalır; değer taşıyan
+    başka ekran ya da dışa aktarım varsa aynı karara bağlanır (doğrulanmadı).
+  - Bağlı: `PRC-12` (karar gerekirse yeni satır ya da ek), T221, F-07.
+  - Doğrula: eksi stoklu fiyatlı ürünle değer testi; panel toplamı kategori toplamlarına eşit kalır.
+  - Kaynak: kullanıcı kararı, S9 sonrası salt okunur inceleme, 2026-12-17. İlk yayın kapsamında değil.
+
+- [ ] **T305 (P3)** - güvenlik - **Çalışan → Yönetici yükseltmesi için onay penceresi**
+  - Neden: K13 (S7) yalnız yetkili çalışan bayrağını onaya bağladı. Rol seçiminden Yönetici'ye
+    yükseltme daha geniş yetki verir (kullanıcı yönetimi, veri temizleme, eksi stok) ama tek
+    "Güncelle" ile kaydediliyor; yanlış satırda seçilen rol fark edilmeden kalabilir.
+  - Kanıt: `users.ts` `updateUser` rol değişikliğinde onay aramıyor; `kullanicilar/page.tsx` rol
+    seçimi `GrantGuardForm` penceresini yalnız bayrak için açıyor.
+  - Öneri (karar değil): K13 deseniyle core'da açık onay alanı + pencere; son yönetici ve kendini
+    düşürme korumaları aynen kalır.
+  - Doğrula: onaysız STAFF → ADMIN reddediliyor; onayla kaydediliyor; dogrula.
+  - Kaynak: S7 BUILD onayı (kullanıcı kararı, gelecek geliştirme), 2026-12-17.
+
+- [ ] **T302 (P3)** - tasarım - **Geçmiş (`/hareketler`) sayfası için açılış animasyonu değerlendirmesi**
+  - Neden: kullanıcı S2 kabulünde Geçmiş sayfasının açılış animasyonunu gelecekte
+    değerlendirilecek bir geliştirme olarak istedi. Bugün sayfa öteki sayfalarla aynı genel
+    giriş animasyonunu (`template.tsx`, `sayfa-giris`) kullanıyor.
+  - Kapsam: henüz tanımlı değil; hareket azaltma tercihi (`prefers-reduced-motion`) ve uzun
+    tablonun ilk çizim süresi korunmalı.
+  - Kaynak: S2 manuel kabulü, 2026-12-16.
+
 **Mobil (Faz 5)** — kullanıcı kararıyla en sona bırakıldı (`PRD-03`). Ayrıntı arşivde.
 
 - [ ] **T53 (P1)** - api - `/api/v1` REST uçları (mobilin önkoşulu). Sözleşmede "alanın YOKLUĞU yetki yokluğu, `null` girilmemiş" açıkça yazılmalı (`PROJECT_BRAIN` §7, `SECURITY_MODEL` S7); `MIN_CLIENT_VERSION` bugün hiçbir kodda okunmuyor.
@@ -2888,6 +3247,56 @@ FIFO maliyet.
 ## Kapananlar
 
 _(Bu dosyada açılıp kapanan görevler buraya iner. T1–T119'un kapanış kayıtları arşivde.)_
+
+- [x] **T304 (P2)** - import - **Aktarım sonucunda "Kaydedilen değişiklikler"**
+  - Kapanış (2026-12-17, kullanıcı manuel kabulü): S6 commit'i, `feature/tasarim-v2-temel` (yerel,
+    push yok). `DAT-39`, `SECURITY_MODEL` S7.
+  - Neden: S6 manuel incelemesinde kullanıcı onaydan önceki önizleme özetini istemedi; aktarım
+    bittikten sonra gerçekten kaydedilen değişiklikleri (ürün, depo, alan, önceki/yeni) görmek istedi.
+  - Kapsam: yeni salt okunur core okuma `importRunChanges` / `inventoryRunChanges` (ek sözleşme;
+    `progress`, rapor ve yazma yolu değişmedi, migration yok), eylemler `importChangesAction` /
+    `inventoryChangesAction`, ekran `saved-changes.tsx` (`Sonuç` içinde kapalı `<details>`, ilk
+    açılışta 100 ürün, "Sonraki N ürünü göster"). Önizleme özeti (`PreviewRecap`) kaldırıldı.
+  - Kanıt: core `import-run-changes.test.ts` + `-price.test.ts` 7/7; etkilenen core dosyaları
+    226/226; dogrula: fiyat süzgeci ve envanter tutarlılık kontrolü kaldırılınca iki test kırmızı.
+    Sayfalama: 103 üründe iki sayfanın birleşimi tam küme, ürün ve stok satırı tekrarsız. Tekrarı
+    `products.id IN (…)` yapısı engelliyor; UNION → UNION ALL denemesi testi kırmızıya düşürmedi,
+    yani UNION koruma değil. Sıfırlanmış izole veritabanında etkilenen aktarım E2E 39/39 (S6 dahil).
+  - Sınır: liste ürün bazında, satır bazında değil; ürün adı ve depo adı bugünkü değer. Sonradan
+    geri alınan hareket listede kalır (geri alma işareti yok). Aktarımın açtığı depolar listelenmez
+    (`depots`'ta aktarım bağı yok). Rapor dosyasına ekleme kapsam dışı. TEKNIK_SARTNAME son belge
+    senkronunda.
+  - Kaynak: S6 BUILD onayı, 2026-12-16.
+
+- [x] **T294 (P3)** - web - **375 px'te fiyat bölümü yatay taşıyor (alış ve satış seçenekleri birlikte açık)**
+  - Kapanış (2026-12-17, kullanıcı manuel kabulü): S6 commit'i, `feature/tasarim-v2-temel` (yerel,
+    push yok). `PriceOptionsPanel` `fieldset`'ine `min-w-0`; `s6-aktarim-ekrani.spec.ts` T294 testi
+    düzeltmesiz 127 px taşmayla kırmızı, düzeltmeyle yeşil (dogrula); son koşu temiz veride yeşil.
+  - Kök neden: `fieldset`'in varsayılan `min-inline-size: min-content` değeri "Değişecek fiyatlar"
+    tablosunun genişliğini bölüme taşıyordu (394 px); tablonun `overflow-x-auto` sarmalı etkisizdi.
+    Taşma `cb2ddcd`'de de vardı; Excel işinin regresyonu değildi.
+  - Kaynak: Excel aktarımı manuel kabul hazırlığı, 2026-12-15.
+
+- [x] **T303 (P2)** - web - **`/hareketler` (Geçmiş) dar ekranda yatay taşıyor**
+  - Kapanış (2026-12-16, kullanıcı manuel kabulü): S5 commit'i, `feature/tasarim-v2-temel` (yerel,
+    push yok). Tablo kutusuna `relative`; `gezinme.spec.ts` 320/375 düzeltmesiz 939 ile kırmızı,
+    düzeltmeyle yeşil (son koşu 8/8). Diğer ekranlardaki `sr-only` kullanımları T299 S9 taramasında.
+  - Kök neden (T300 ile aynı): tablo başlığındaki "Geri alma" `sr-only` alanı `position: absolute`;
+    `overflow-x-auto` kutusu konumlu olmadığı için alanın kutusu sayfanın kendisi oluyor ve kırpmadan kaçıyor.
+  - Kanıt: 375 px'te `scrollWidth` 939, taşan tek öğe `SPAN.sr-only` ("Geri alma", `offsetParent`
+    BODY). Eski `gezinme.spec.ts` ölçümü animasyon bitmeden yapıldığı için görmüyordu.
+  - Kaynak: S5 BUILD dogrula, 2026-12-16.
+
+- [x] **T300 (P2)** - web - **`/stok` 375 px'te yatay taşıyor**
+  - Kapanış (2026-12-16, kullanıcı manuel kabulü): S5 commit'i, `feature/tasarim-v2-temel` (yerel,
+    push yok). Tablo kutusuna `relative`; 320–1920 px yedi genişlikte sayfa taşması 0.
+    `stok-yerlesim.spec.ts` 4/4, `gezinme.spec.ts` `/stok` ölçümü dahil 8/8; düzeltme kaldırılınca
+    ikisi de kırmızı (dogrula). Aynı işte B2 (uzun ad/kategori sütunu) ve onun yan etkisi (dar
+    ekranda harf harf kırılma) düzeltildi, ayrıntı T299 S5.
+  - Kök neden: satırlardaki `absolute` `sr-only` alanı (`stock-quick.tsx`) konumsuz `overflow-x-auto`
+    kutusundan kaçıp sayfayı genişletiyordu (375 px'te 461, 1280 px'te 600 px yana kayma; development
+    tabanında da aynı).
+  - Kaynak: S2 planı (K5), 2026-12-16.
 
 - [x] **T278 (P3)** - import - **Excel aktarımında zorunlu alanlar Mal Kabul ve Envanteri Güncelle'ye göre değerlendirilmeli (MK-007)**
   - Kapanış (2026-12-16, kullanıcı kararı): kod `52b5025`, belge `1732807`; ikisi de

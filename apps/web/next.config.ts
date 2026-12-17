@@ -36,6 +36,11 @@ const config: NextConfig = {
   // Monorepo paketleri TypeScript kaynağı olarak yayınlanıyor (derlenmiş
   // dist yok). Next'in bunları kendi derlemesine dahil etmesi gerekiyor.
   transpilePackages: ['@stok/shared', '@stok/db', '@stok/core'],
+  // Yalnız `next dev`'in rozeti. Varsayılan sol alt köşe v2'de kenar
+  // rayının dibine, "Çıkış yap" düğmesinin üstüne denk geliyor ve tıklamayı
+  // yutuyordu (geliştirme sunucusuna karşı koşan E2E'de görüldü). Sağ alt
+  // masaüstünde boş.
+  devIndicators: { position: 'bottom-right' },
   experimental: {
     // postgres.js ve exceljs sunucu tarafı; istemci paketine sızmasınlar.
     //

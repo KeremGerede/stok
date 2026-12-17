@@ -334,7 +334,8 @@ Depo bazlı çıkış kontrolü INV-5'in kilidini kullanıyor (`depots.test.ts`)
 - Boş durum bir özelliktir: "henüz ürün yok" ekranı toplu aktarmaya götürür.
 - Türkçe tek dil; Türkçe sayı ve tarih biçimi; Türkçe büyük/küçük harf kuralları.
 - Tasarım token'ları ve ölçüler: `apps/web/src/app/globals.css`, `components/field.tsx`.
-  Kurallar tuvali `design/`.
+- Görsel dil v2 (Kraft palet, cam yüzeyler, hareket): `design/v2/TASARIM.md`, karar
+  `UX-10`. Eski kurallar tuvali `design/*.dc.html` v2 ile çeliştiği yerde geçersiz.
 
 ## 14. Bilinçli kapsam dışı
 

@@ -212,6 +212,11 @@ export async function createUser(
 ): Promise<TenantUser> {
   requirePermission(actor, 'user:manage')
   const input = parseOrThrow(createUserSchema, raw)
+  // K13: yetkiyle açılan çalışan yetki verilmesidir. Yönetici rolünde bayrak
+  // zaten false yazılıyor, onay aranmaz.
+  if (input.role === 'STAFF' && input.authorizedStaff && !input.authorizedStaffConfirmed) {
+    throw new AppError('AUTHORIZED_STAFF_UNCONFIRMED', 'authorized staff grant not confirmed', {})
+  }
 
   const passwordHash = await hashSecret(input.password)
   const pinHash = input.pin ? await hashSecret(input.pin) : null
@@ -281,6 +286,26 @@ export async function updateUser(
   const target = await getTenantUser(actor, targetUserId, options)
   if (!target) {
     throw new AppError('NOT_FOUND', `user ${targetUserId} not found`, { userId: targetUserId })
+  }
+
+  // K13: yalnız false → true onay ister; önceki değer veritabanından (`target`).
+  // Sonuç rol yöneticiyse bayrak aşağıda false yazılıyor, yetki verilmiyor.
+  const grantsAuthorizedStaff =
+    (input.role ?? target.role) === 'STAFF' && input.authorizedStaff === true && !target.authorizedStaff
+  if (grantsAuthorizedStaff && input.authorizedStaffConfirmed !== true) {
+    throw new AppError('AUTHORIZED_STAFF_UNCONFIRMED', 'authorized staff grant not confirmed', {
+      userId: targetUserId,
+    })
+  }
+  // K13 eki: çalışan KALAN kişiden bayrağın açıkça kaldırılması da onay ister
+  // (kullanıcı kararı 2026-12-17). Yöneticiye yükseltmede bayrak kendiliğinden
+  // düşüyor; o bir rol değişikliği, bu kuralın dışında.
+  const revokesAuthorizedStaff =
+    (input.role ?? target.role) === 'STAFF' && input.authorizedStaff === false && target.authorizedStaff
+  if (revokesAuthorizedStaff && input.authorizedStaffConfirmed !== true) {
+    throw new AppError('AUTHORIZED_STAFF_REVOKE_UNCONFIRMED', 'authorized staff revoke not confirmed', {
+      userId: targetUserId,
+    })
   }
 
   const losesAdmin =

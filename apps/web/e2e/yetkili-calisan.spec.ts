@@ -58,7 +58,12 @@ async function yetkiAyarla(admin: Page, acik: boolean) {
   await hidrasyonBekle(admin)
   const form = kullaniciSatiri(admin).locator('form', { has: admin.locator('select[name="rol"]') })
   await form.locator('input[name="yetkili"]').setChecked(acik)
-  await form.getByRole('button', { name: 'Değiştir' }).click()
+  await form.getByRole('button', { name: 'Güncelle' }).click()
+  // K13 (S7): yetki verirken de kaldırırken de onay penceresi.
+  await admin
+    .getByRole('dialog')
+    .getByRole('button', { name: acik ? 'Onayla ve kaydet' : 'Yetkiyi kaldır' })
+    .click()
   await admin.waitForURL('**/kullanicilar?guncellendi=1')
 }
 
@@ -81,6 +86,7 @@ test.describe.serial('yetkili çalışan', () => {
     await form.locator('input[name="parola"]').fill(YENI.parola)
     await form.locator('input[name="yetkili"]').check()
     await form.getByRole('button', { name: 'Kullanıcıyı ekle' }).click()
+    await admin.getByRole('dialog').getByRole('button', { name: 'Onayla ve kaydet' }).click()
     await admin.waitForURL('**/kullanicilar?eklendi=1')
     await expect(rolEtiketi(admin)).toHaveText('Yetkili çalışan')
     await expect(yetkiKutusu(admin)).toBeChecked()
@@ -89,13 +95,19 @@ test.describe.serial('yetkili çalışan', () => {
   test('masaüstü: operasyon ekranları açık; Kullanıcılar, Sağlık ve veri temizleme kapalı', async ({ browser }) => {
     calisan = await yeniSayfa(browser, YENI)
     const menu = kenarMenu(calisan)
-    for (const ad of ['Tedarikçiler', 'Depolar', 'Raporlar']) {
-      await expect(menu.getByRole('link', { name: ad })).toBeVisible()
-    }
-    for (const ad of ['Kullanıcılar', 'Sağlık']) {
+    await expect(menu.getByRole('link', { name: 'Depolar' })).toBeVisible()
+    // Tedarikçiler ve Raporlar yetkiden değil, ilk yayında gizli olduğu için yok (PRD-33).
+    for (const ad of ['Kullanıcılar', 'Sağlık', 'Tedarikçiler', 'Raporlar']) {
       await expect(menu.getByRole('link', { name: ad })).toHaveCount(0)
     }
     await expect(calisan.locator('aside')).toContainText('Yetkili çalışan')
+
+    // Panel (S4): stok değeri `price:read` ile görünür; sağlık kapısı
+    // `user:manage` istediği için bağlantı ve başarısız iş uyarısı yok.
+    await expect(calisan.getByText('Stoktaki değer')).toBeVisible()
+    await expect(calisan.locator('a[href="/saglik"]')).toHaveCount(0)
+    await expect(calisan.getByText(/arka plan işi/)).toHaveCount(0)
+    expect(await calisan.content()).not.toContain('href="/saglik"')
 
     // Doğrudan adres: sayfanın kendi kontrolü yönlendiriyor.
     await calisan.goto('/kullanicilar')
@@ -106,8 +118,18 @@ test.describe.serial('yetkili çalışan', () => {
     await calisan.goto('/ayarlar')
     await expect(calisan.getByRole('button', { name: 'Tüm Verileri Temizle' })).toHaveCount(0)
 
+    await calisan.goto('/depolar')
+    await expect(calisan).toHaveURL(/\/depolar$/)
+
+    // Stok eylem satırı (S5): içeri ve dışarı aktarım ile ürün tanımı açık.
+    await calisan.goto('/stok')
+    const bant = calisan.locator('main section').first()
+    await expect(bant.getByRole('link', { name: 'Dosyadan Aktar' })).toBeVisible()
+    await expect(bant.getByText(/Excel'e aktar|Raporu hazırla/)).toBeVisible()
+    await expect(bant.getByRole('link', { name: '+ Yeni ürün' })).toBeVisible()
+
     await calisan.goto('/tedarikciler')
-    await expect(calisan).toHaveURL(/\/tedarikciler$/)
+    await calisan.waitForURL('**/panel')
   })
 
   test('barkodla yeni ürün açıyor, ürünü düzenleyebiliyor ve alış fiyatını görüyor', async () => {
@@ -126,7 +148,7 @@ test.describe.serial('yetkili çalışan', () => {
     await expect(calisan.getByRole('button', { name: /^Alış fiyatı: .*düzenle$/ })).toBeVisible()
   })
 
-  test('dar ekran Menü: yönetimde yalnız Raporlar ve Ayarlar', async () => {
+  test('dar ekran Menü: yönetimde yalnız Ayarlar (Raporlar gizli, PRD-33)', async () => {
     await calisan.setViewportSize({ width: 375, height: 812 })
     await calisan.goto('/panel')
     await calisan.getByRole('button', { name: 'Menü', exact: true }).click()
@@ -134,12 +156,11 @@ test.describe.serial('yetkili çalışan', () => {
     await expect(panel).toContainText('Yetkili çalışan')
     const bolum = (baslik: string) => panel.locator('section', { has: calisan.getByRole('heading', { name: baslik }) })
     await expect(bolum('Stok ve operasyon').getByRole('link')).toHaveText([
+      'Giriş / Çıkış',
       'Kategoriler',
-      'Hareketler',
-      'Tedarikçiler',
       'Depolar',
     ])
-    await expect(bolum('Yönetim').getByRole('link')).toHaveText(['Raporlar', 'Ayarlar'])
+    await expect(bolum('Yönetim').getByRole('link')).toHaveText(['Ayarlar'])
     await calisan.setViewportSize({ width: 1280, height: 720 })
   })
 
@@ -157,10 +178,11 @@ test.describe.serial('yetkili çalışan', () => {
     await calisan.getByRole('button', { name: 'Kaydet' }).click()
     await expect(calisan.locator('p[role="alert"]')).toHaveText(YETKI_YOK)
 
-    // Aynı oturum: menü ve ekranlar artık düz çalışan.
-    await calisan.goto('/tedarikciler')
+    // Aynı oturum: menü ve ekranlar artık düz çalışan. Sınayıcı ekran
+    // Depolar: Tedarikçiler ilk yayında gizli (PRD-33).
+    await calisan.goto('/depolar')
     await calisan.waitForURL('**/panel')
-    await expect(kenarMenu(calisan).getByRole('link', { name: 'Tedarikçiler' })).toHaveCount(0)
+    await expect(kenarMenu(calisan).getByRole('link', { name: 'Depolar' })).toHaveCount(0)
     await expect(calisan.locator('aside')).toContainText('Çalışan')
     await expect(calisan.locator('aside')).not.toContainText('Yetkili çalışan')
   })
@@ -170,8 +192,8 @@ test.describe.serial('yetkili çalışan', () => {
     await expect(rolEtiketi(admin)).toHaveText('Yetkili çalışan')
     await expect(yetkiKutusu(admin)).toBeChecked()
 
-    await calisan.goto('/tedarikciler')
-    await expect(calisan).toHaveURL(/\/tedarikciler$/)
-    await expect(kenarMenu(calisan).getByRole('link', { name: 'Tedarikçiler' })).toBeVisible()
+    await calisan.goto('/depolar')
+    await expect(calisan).toHaveURL(/\/depolar$/)
+    await expect(kenarMenu(calisan).getByRole('link', { name: 'Depolar' })).toBeVisible()
   })
 })

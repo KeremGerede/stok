@@ -176,6 +176,13 @@
       "when": 1797242561765,
       "tag": "0024_authorized_staff",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797459699706,
+      "tag": "0025_dashboard_layout",
+      "breakpoints": true
     }
   ]
 }

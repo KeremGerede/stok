@@ -86,7 +86,7 @@ test('varsayılan kapalı: mevcut fiyat değişmiyor, son onay bunu söylüyor; 
   const satisKutu = onizleme.getByRole('checkbox', { name: 'Satış fiyatlarını güncelle' })
   await expect(alisKutu).not.toBeChecked()
   await expect(satisKutu).not.toBeChecked()
-  await expect(onizleme).toContainText('alış fiyatı güncellemesi kapalı')
+  await expect(onizleme).toContainText('Alış ve satış fiyatı güncellemesi kapalı')
 
   // Son onay her aktarımda (KK3): ürün sayıları ve fiyat davranışı; fiyat
   // açık olmadığı için fiyat geçmişi uyarısı yok.
@@ -128,7 +128,11 @@ test('yalnız satış: eski → yeni görünüyor; Vazgeç ve Escape hiçbir şe
   await expect(aktar).toBeEnabled()
   await expect(onizleme).toContainText('1 mevcut ürünün satış fiyatı değişecek')
   await expect(onizleme.getByRole('table')).toContainText('20,00 → 25,00')
-  await expect(onizleme).toContainText('alış fiyatı güncellemesi kapalı')
+  // Yalnız satış açık: not yalnız kapalı alış için; açık satışın bilgisi panelde (S6).
+  await expect(onizleme).toContainText(
+    'Alış fiyatı güncellemesi kapalı: dosyadaki alış fiyatı mevcut ürünlere yazılmayacak (1 üründe dosyadaki değer farklı).',
+  )
+  await expect(onizleme).not.toContainText('Satış fiyatı güncellemesi')
 
   // Klavye: pencere açılınca odak Vazgeç'te, Tab pencere içinde dönüyor, Escape kapatıyor.
   await aktar.click()
@@ -222,7 +226,7 @@ test('aç-kapat: kapalıya dönen seçenekte son onay fiyat değişmeyecek diyor
   await alisKutu.check()
   await expect(onizleme).toContainText('1 mevcut ürünün alış fiyatı değişecek', { timeout: 15_000 })
   await alisKutu.uncheck()
-  await expect(onizleme).toContainText('alış fiyatı güncellemesi kapalı', { timeout: 15_000 })
+  await expect(onizleme).toContainText('Alış ve satış fiyatı güncellemesi kapalı', { timeout: 15_000 })
   await expect(alisKutu).not.toBeChecked()
 
   await page.getByRole('button', { name: /satırı aktar/i }).click()

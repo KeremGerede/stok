@@ -388,7 +388,9 @@ test('depolu işletmede pencere depoyu ve o deponun stoğunu gösterir; geri alm
   await form.getByRole('radio', { name: new RegExp(depoA) }).check()
   await form.locator('input[name="miktar"]').fill('3')
   await form.getByRole('button', { name: 'Kaydet' }).click()
-  await expect(page.getByRole('status').filter({ hasText: 'Depolu Geri Alma' })).toContainText('14 → 11')
+  await expect(page.getByRole('status').filter({ hasText: 'Depolu Geri Alma' })).toContainText(
+    'Stok 14 birimden 11 birime değişti',
+  )
 
   await page.goto(`/stok?ara=${encodeURIComponent(kod)}`)
   const adres = (await page.locator('table a[href^="/urunler/"]').first().getAttribute('href'))!

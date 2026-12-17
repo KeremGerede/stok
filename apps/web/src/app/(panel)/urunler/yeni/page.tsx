@@ -13,6 +13,7 @@ import {
   text,
   type FormParams,
 } from '@/server/form'
+import { HIDDEN_SECTIONS } from '@/lib/release'
 import { currentActor } from '@/server/session'
 
 /**
@@ -56,7 +57,7 @@ export default async function NewProductPage({
   const message = messageFrom(params)
 
   const db = appDb()
-  const [locations, depotList] = await Promise.all([listLocations(actor, { db }), listDepots(actor, { db })])
+  const [locations, depotList] = await Promise.all([HIDDEN_SECTIONS.locations ? [] : listLocations(actor, { db }), listDepots(actor, { db })])
 
   async function submit(form: FormData) {
     'use server'
@@ -172,7 +173,7 @@ export default async function NewProductPage({
           />
         </div>
 
-        <div className="grid gap-5 sm:grid-cols-3">
+        <div className={`grid gap-5 ${HIDDEN_SECTIONS.locations ? 'sm:grid-cols-2' : 'sm:grid-cols-3'}`}>
           <SelectField
             name="birim"
             label="Birim"
@@ -186,12 +187,16 @@ export default async function NewProductPage({
             defaultValue={String(DEFAULT_MIN_STOCK)}
             hint={MIN_STOCK_HINT}
           />
-          <SelectField
-            name="konum"
-            label="Raf / konum"
-            emptyLabel="Belirtilmedi"
-            options={locations.map((l) => ({ value: l.id, label: `${l.code} — ${l.name}` }))}
-          />
+          {/* İlk yayında gizli (PRD-33). Yeni üründe alan yokken `optionalText`
+              "raf yok" demek; silinecek mevcut bir değer yok. */}
+          {HIDDEN_SECTIONS.locations ? null : (
+            <SelectField
+              name="konum"
+              label="Raf / konum"
+              emptyLabel="Belirtilmedi"
+              options={locations.map((l) => ({ value: l.id, label: `${l.code} — ${l.name}` }))}
+            />
+          )}
         </div>
 
         <div className="grid gap-5 sm:grid-cols-2">

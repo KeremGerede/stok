@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
+import { HIDDEN_SECTIONS } from '../src/lib/release'
 
 /**
  * ============================================================================
@@ -84,6 +85,12 @@ async function kaydetVeBekle(page: Page, kalem: number) {
   await bas(page, `${kalem} kalemi kaydet`)
   await expect(page.getByRole('status').filter({ hasText: 'kaydedildi' })).toBeVisible()
 }
+
+// İlk yayında Tedarikçiler gizli (PRD-33, K2 onayı 2026-12-16): bu dosyanın dört
+// senaryosu da tedarikçi ekranını (açma, dosya önizleme, kart) sürüyor ve gizliyken
+// ekrana ulaşılamıyor. Bölüm `release.ts`'te açılınca kendiliğinden yeniden koşar.
+// Gizlilik `gizli-bolumler.spec.ts`'te, tedarikçi altyapısı core testlerinde sınanıyor.
+test.skip(HIDDEN_SECTIONS.suppliers, 'Tedarikçiler ilk yayında gizli (PRD-33).')
 
 test.beforeEach(async ({ page }) => {
   page.on('pageerror', (err) => {

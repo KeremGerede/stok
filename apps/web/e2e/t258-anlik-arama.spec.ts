@@ -147,6 +147,13 @@ test('bekleyen arama iptal: Filtrele, Temizle ve sayfadan ayrılma geç gezinme 
   let istekler = gezinmeleriSay(page)
 
   // Filtrele: yazar yazmaz basılıyor; tek tam gönderim, ek RSC gezinmesi yok.
+  //
+  // Önce düğmenin durulması bekleniyor (`trial`: tıklamadan yalnız hazır olma
+  // denetimi). Düğme v2'de giriş animasyonu oynayan bantın içinde; Playwright
+  // kıpırdayan öğeye tıklamıyor, beklerken 300 ms dolup arama kendisi gidiyor
+  // ve test "Filtrele bekleyen aramayı iptal ediyor" yerine yalnız animasyonun
+  // süresini ölçüyordu (2026-12-13, 15 koşuda 1; izde "element is not stable").
+  await page.getByRole('button', { name: 'Filtrele' }).click({ trial: true })
   await formGonderiminiYavaslat(page)
   await alan.pressSequentially('kalem', { delay: 20 })
   await page.getByRole('button', { name: 'Filtrele' }).click()
@@ -157,6 +164,8 @@ test('bekleyen arama iptal: Filtrele, Temizle ve sayfadan ayrılma geç gezinme 
   expect(istekler).toEqual([])
 
   // Temizle: 300 ms dolmadan; adres /stok'ta kalıyor, alan ve kutu adresle eşit.
+  // Yeni yüklenen sayfada bant yine giriş animasyonunda: yukarıdaki gerekçe.
+  await page.getByRole('link', { name: 'Temizle' }).click({ trial: true })
   await alan.pressSequentially('defter', { delay: 20 })
   await page.getByRole('link', { name: 'Temizle' }).click()
   await page.waitForURL((u) => u.pathname === '/stok' && u.search === '')

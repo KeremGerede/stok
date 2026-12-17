@@ -315,8 +315,10 @@ değişmedi.**
   yerel, veritabanı `stok_test_yetkili_kabul`. İzole test veritabanları silinmedi (T151).
 - Kapandı (2026-12-16, kullanıcı kararı): push ve CI #210 tamam. Migration 0024 yerel demoda ve
   canlıda yok. Açık güvenlik işleri değişmedi: T284, T134, T216.
-**Aktif iş (2026-12-16):** `feature/tasarim-v2` dalının analizi (yeni tasarım entegrasyonu;
-dal `origin`'de `68f7245`, içeriği henüz incelenmedi). Başlanmadı.
+**Aktif iş (2026-12-16):** tasarım v2 temel dalı (T299). `feature/tasarim-v2-temel` = orijinal
+v2 `68f7245` + development `53a54ec` birleştirmesi (M, `bf67be6`; yerel, push yok). Temiz izole
+veritabanında E2E 134/134. S2 gezinme (`PRD-34`) manuel kabul 2026-12-16, yerel commit, push yok; etkilenen E2E 35/35. S3
+gizli bölümler (`PRD-33`) kod ve etkilenen E2E hazır, manuel kabul 2026-12-16, commit alındı. S4 panel testleri commit alındı. S5 Stok (T300, T303 kapandı) manuel kabul 2026-12-16, commit alındı. S6 (Dosyadan Aktar, görsel) ve T304 ("Kaydedilen değişiklikler", `DAT-39`) manuel kabul 2026-12-17, commit alındı (T294, T304 kapandı); seed ile sıfırlanan izole veritabanında etkilenen aktarım E2E 39/39. S7 (kullanıcı yönetimi, K13 onayı) manuel kabul 2026-12-17, commit alındı. S8a (panel düzeni veri katmanı, `DAT-40`, migration 0025) commit alındı; migration yalnız yerel test veritabanlarında (`stok_test_core`, `stok_test_db`, `stok_test_v2_temel`). S8b (panel düzene göre çiziliyor) manuel kabul 2026-12-17, commit alındı. S8c (Paneli düzenle modu) manuel kabul 2026-12-17, commit alındı; açılış animasyonu `UX-11` ile korunuyor. S9 final doğrulama 2026-12-17: tam E2E izole veritabanında 171 geçti, 0 kırmızı (4 atlama `PRD-33`); birim ve entegrasyon testlerinde yalnız bilinen T207 ve T34 zaman aşımları; ayrıntı TODOS T299, bulgular T307–T311. Yayın öncesi manuel kabul 2026-12-17 (kullanıcı raporu): A–F geçti, transfer ikinci depoyla çalıştı, uygulama, kamera ve gerçek barkod okuma iPhone ve Android'de çalışıyor; ölçülmemiş barkod senaryoları ve küçük barkodlarda yanlış okuma açık (T290, T315); bulgular T312–T315 (T312, T313 ilk yayın dışında). Dal push edilmedi, CI yok; push, CI, PR ve merge ayrı onay bekliyor.
 
 **Excel iyileştirmeleri — kapandı (2026-12-16, kullanıcı kararı):** T278, T279, T280 ve aynı işte
 B1, B2, B4 (Mal Kabul ve Envanteri Güncelle). Kararlar `PRD-30`–`PRD-32`, `PRC-17`,
@@ -653,7 +655,7 @@ bekleyen yok. Çok depo ve Envanteri Güncelle (F-15) manuel kabul testinde kabu
 | T271 | Transfer ve depoya atamanın geri alınması (`51c3140`, CI #201 yeşil); migration 0023 yerel demoda var, canlıda yok; manuel kabul bekliyor |
 | T129 | Harici izleme (geri yükleme tatbikatı 2026-11-25'te geçti, kullanıcı doğrulaması) |
 | T167 | Telefon pilotunun tüneli bütün uygulamayı internete açıyor |
-| T290 | Barkod Oku ve Menü (T289, kapandı) Android gerçek cihaz kabulü: ayrı açık kabul görevi, ilk ticari yayından önce |
+| T290 | Barkod Oku gerçek cihaz kabulü: iPhone ve Android'de kamera ve okuma çalıştı; ölçülmemiş senaryolar (okuma süresi, izin reddi, barkod türleri, ışık/mesafe, çalışan rolü) ve küçük barkodlarda yanlış okuma (T315) açık; ilk ticari yayından önce |
 
 Kullanıcı kararı bekleyen `Open` kararlar: `DECISIONS.md`'de `Open` olarak
 işaretli (öne çıkanlar `DAT-15`, `DAT-16`, `SEC-14`, `OPS-01`, `OPS-02`, `UX-04`, `UX-08`).

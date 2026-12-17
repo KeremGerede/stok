@@ -110,7 +110,9 @@ test('iki depolu işletmede yalnız seçilen depo değişiyor; depoda yetmeyen �
   await expect(form).toContainText('Barkodsuz Somun')
   await expect(form.getByRole('radio', { name: new RegExp(depoA) })).not.toBeChecked()
   await kaydet(form, { sebep: 'Kullanım', depo: new RegExp(depoA), miktar: '3' })
-  await expect(page.getByRole('status').filter({ hasText: 'Barkodsuz Somun' })).toContainText('14 → 11')
+  await expect(page.getByRole('status').filter({ hasText: 'Barkodsuz Somun' })).toContainText(
+    'Stok 14 birimden 11 birime değişti',
+  )
 
   expect(await depoMiktari(page, kod, depoA)).toBe('7 adet')
   expect(await depoMiktari(page, kod, depoB)).toBe('4 adet')
@@ -132,7 +134,9 @@ test('iki depolu işletmede yalnız seçilen depo değişiyor; depoda yetmeyen �
   form = page.locator('form', { has: page.getByRole('button', { name: 'Kaydet' }) })
   await expect(form).toContainText('Barkodsuz Somun')
   await kaydet(form, { sebep: 'Diğer giriş', depo: new RegExp(depoB), miktar: '6' })
-  await expect(page.getByRole('status').filter({ hasText: 'Barkodsuz Somun' })).toContainText('11 → 17')
+  await expect(page.getByRole('status').filter({ hasText: 'Barkodsuz Somun' })).toContainText(
+    'Stok 11 birimden 17 birime değişti',
+  )
   expect(await depoMiktari(page, kod, depoA)).toBe('7 adet')
   expect(await depoMiktari(page, kod, depoB)).toBe('10 adet')
   expect(await depoMiktari(page, kod, 'Toplam')).toBe('17 adet')
@@ -197,7 +201,9 @@ test('çalışan depo seçerek çıkış yapabiliyor; yönetici barkodsuz ürün
   await girisYap(calisan, CALISAN)
   const form = await urunAc(calisan, kod)
   await kaydet(form, { sebep: 'Kullanım', depo: new RegExp(depoA), miktar: '2' })
-  await expect(calisan.getByRole('status').filter({ hasText: 'Barkodsuz Somun' })).toContainText('14 → 12')
+  await expect(calisan.getByRole('status').filter({ hasText: 'Barkodsuz Somun' })).toContainText(
+    'Stok 14 birimden 12 birime değişti',
+  )
   await calisan.close()
 
   expect(await depoMiktari(page, kod, depoA)).toBe('8 adet')
