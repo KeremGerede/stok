@@ -210,7 +210,15 @@ export default async function MovementsPage({
         </p>
       ) : null}
 
-      <form method="get" action="/hareketler" className="mb-4 flex flex-wrap items-end gap-3">
+      {/* Süzgeç ve tablo Stok ekranındaki gibi sırayla iniyor (H8, `.kademe` + `--i`;
+          hareket azaltma kuralı globals.css'te). Uyarı ve bilgi şeritleri BİLEREK
+          kademesiz: hata mesajı animasyon gecikmesini beklemeden okunmalı. */}
+      <form
+        method="get"
+        action="/hareketler"
+        className="kademe mb-4 flex flex-wrap items-end gap-3"
+        style={{ '--i': 0 } as React.CSSProperties}
+      >
         {/* Ürün filtresi stok tablosundan bağlantıyla geliyor; burada
             gizli alanda taşınıyor ki tarih filtresi eklendiğinde
             kaybolmasın. */}
@@ -312,7 +320,11 @@ export default async function MovementsPage({
         </p>
       ) : null}
 
-      <section aria-label="Hareket logu" className="rounded-card border border-line bg-surface shadow-card">
+      <section
+        aria-label="Hareket logu"
+        className="kademe rounded-card border border-line bg-surface shadow-card"
+        style={{ '--i': 1 } as React.CSSProperties}
+      >
         {visible.length === 0 ? (
           // FİLTRE BOŞ DÖNDÜ ile HİÇ HAREKET YOK farklı durumlar ve çıkış
           // yolları da farklı: birinde filtreyi temizlemek, diğerinde ilk
@@ -359,8 +371,16 @@ export default async function MovementsPage({
                 </tr>
               </thead>
               <tbody>
-                {visible.map((m) => (
-                  <tr key={m.id} className="border-t border-line align-top">
+                {visible.map((m, sira) => (
+                  // Satırlar Stok tablosundaki gibi iniyor (`.satir-giris`, bulanıklık
+                  // yok). Sıra 12'de kesiliyor: 50 satırlık sayfada alttaki satır
+                  // görünmeden bir saniyeden fazla beklemesin (T302: uzun tablonun
+                  // ilk çizimi korunmalı).
+                  <tr
+                    key={m.id}
+                    className="satir-giris border-t border-line align-top"
+                    style={{ '--i': Math.min(sira, 12) } as React.CSSProperties}
+                  >
                     <td className="tabular whitespace-nowrap px-4 py-2 text-ink-2">
                       {formatDateTime(m.createdAt)}
                     </td>

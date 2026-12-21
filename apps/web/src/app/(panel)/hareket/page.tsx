@@ -296,7 +296,7 @@ export default async function MovementEntryPage({
                 required
                 autoFocus={!found}
                 defaultValue=""
-                placeholder="Okutun veya elle yazın"
+                placeholder="Barkodu girin"
                 className="tabular h-16 w-full rounded-control border-2 border-band-accent/70 bg-surface pr-4 pl-13 text-xl text-ink shadow-[inset_0_2px_6px_rgb(43_29_20/0.12)] placeholder:text-ink-3"
               />
             </span>
