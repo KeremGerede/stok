@@ -553,6 +553,9 @@ işler ve güvenlik/veri koruma gereklilikleri olduğu gibi geçerli.
     koşuda "deneme hakkı bitince tur BAŞARISIZ dönüyor" ve "düşen tenant hatası cron yanıtına sorgu
     değerlerini taşımıyor (T204)" 30,0 sn'de kırmızı; `pnpm exec vitest run src/cron.test.ts`
     20/20 yeşil (12,9 sn). `packages/core/src/cron.test.ts:289`. CI sonucu bu dalda yok.
+    2026-12-21 (`feature/ux-metin-animasyon`, yalnız web değişikliği): tam koşuda aynı iki teste ek
+    olarak "bir tenant DÜŞERSE diğerleri yine çalışıyor" da kırmızı (biri zaman aşımı değil,
+    `expected [ …(25) ] to include 'admin@cron-ikinci.test'`); dosya tek başına yine 20/20.
   - Bağlı: T207 (aynı makinede aynı sınır), T122 (00:00–03:00 cron kırmızısı, ayrı neden), T109
     (kararsız test kapı dışına alınmaz).
   - Doğrula: tam `pnpm --filter @stok/core run test` koşusunda grubun süresi ölçülür; darboğaz
@@ -3078,14 +3081,6 @@ yaklaşımı onaylı; teknik plan ve BUILD onayı yok.
   - Doğrula: onaysız STAFF → ADMIN reddediliyor; onayla kaydediliyor; dogrula.
   - Kaynak: S7 BUILD onayı (kullanıcı kararı, gelecek geliştirme), 2026-12-17.
 
-- [ ] **T302 (P3)** - tasarım - **Geçmiş (`/hareketler`) sayfası için açılış animasyonu değerlendirmesi**
-  - Neden: kullanıcı S2 kabulünde Geçmiş sayfasının açılış animasyonunu gelecekte
-    değerlendirilecek bir geliştirme olarak istedi. Bugün sayfa öteki sayfalarla aynı genel
-    giriş animasyonunu (`template.tsx`, `sayfa-giris`) kullanıyor.
-  - Kapsam: henüz tanımlı değil; hareket azaltma tercihi (`prefers-reduced-motion`) ve uzun
-    tablonun ilk çizim süresi korunmalı.
-  - Kaynak: S2 manuel kabulü, 2026-12-16.
-
 **Mobil (Faz 5)** — kullanıcı kararıyla en sona bırakıldı (`PRD-03`). Ayrıntı arşivde.
 
 - [ ] **T53 (P1)** - api - `/api/v1` REST uçları (mobilin önkoşulu). Sözleşmede "alanın YOKLUĞU yetki yokluğu, `null` girilmemiş" açıkça yazılmalı (`PROJECT_BRAIN` §7, `SECURITY_MODEL` S7); `MIN_CLIENT_VERSION` bugün hiçbir kodda okunmuyor.
@@ -3239,6 +3234,32 @@ FIFO maliyet.
 ## Kapananlar
 
 _(Bu dosyada açılıp kapanan görevler buraya iner. T1–T119'un kapanış kayıtları arşivde.)_
+
+- [x] **T302 (P3)** - tasarım - **Geçmiş (`/hareketler`) sayfası için açılış animasyonu değerlendirmesi**
+  - Kapanış (2026-12-21, kullanıcı manuel kabulü): `feature/ux-metin-animasyon` (d7dd503 üzerinde,
+    yerel commit, push yok). Kapsam kullanıcı kararıyla tanımlandı: Stok ekranındaki giriş
+    animasyonları örnek alınır, altyapı yeniden kullanılır (`UX-11`). Süzgeç formu ve tablo
+    `.kademe` (`--i` 0, 1), satırlar `.satir-giris` (sıra 12'de kesilir). Uyarı ve bilgi şeritleri
+    bilerek animasyonsuz. Yeni CSS yok; hareket azaltma kuralı `globals.css`'teki mevcut blok.
+  - Aynı dal: `/barkod` giriş animasyonu (metin, düğme satırı, sonuç bölümü `.kademe` 0–2; kamera
+    önizlemesi ve uyarılar bilerek animasyonsuz) ve `/hareket` barkod alanı yer tutucusu "Okutun
+    veya elle yazın" → "Barkodu girin" (bu metne bağlı test yok).
+  - Kapanış koşulları: (1) hareket azaltma korunuyor: `reducedMotion: 'reduce'` ile üç ekranda
+    `getAnimations()` boş, bütün `.kademe` / `.satir-giris` öğelerinde `animation-name: none`.
+    (2) Uzun tablonun ilk çizimi: değişiklik yalnız CSS sınıfı; veri sorgusu, sayfa boyutu (50) ve
+    JS değişmedi. 50 satırda en büyük satır gecikmesi 384 ms (120 + 12 × 22), `/stok` ile birebir
+    aynı; 1,5 sn sonra çalışan animasyon yok. İlk çizim ve LCP süresi ayrıca ölçülmedi.
+  - Kanıt (yerel, 2026-12-21): lint 373 dosya 0 hata; typecheck 4 paket; test shared 120/120,
+    db 327/327, web 257/257, core 1.247/1.251 (kırmızılar T207 ve T311, ikisi de bu değişiklikten
+    bağımsız: core web dosyalarını import etmiyor; `cron.test.ts` tek başına 20/20); drift
+    "No schema changes"; `next build` başarılı. İzole `stok_test_ux_metin_animasyon` (26/26
+    migration, seed) üzerinde port 4100'de E2E `barkod-oku.spec.ts` + `t127-geri-alma.spec.ts`
+    15/15, 0 atlanan (`E2E_IZOLE_DB=1`). Playwright Chromium ölçümü masaüstü 1440×900, mobil
+    iPhone 13 emülasyonu ve hareket azaltma: zamanlama `/stok` ile aynı, yatay taşma yok, konsol
+    hatası yok. CI sonucu yok (push yok).
+  - Doğrulanmayan: gerçek telefon, Safari ve kamera açıkken `/barkod` tarayıcı gözlemi (E2E sahte
+    kamerayla geçti).
+  - Kaynak: S2 manuel kabulü, 2026-12-16; kapanış manuel kabulü 2026-12-21.
 
 - [x] **T308 (P2)** - doküman - **Runbook'ta 0018 ve 0020–0023 migration kayıtları yok**
   - Kapanış (2026-12-17, Aşama 0, yalnız belge): `docs/uretim-runbook.md` L.3'e 0018 ve 0020–0023

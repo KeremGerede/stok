@@ -4,11 +4,16 @@ Yalnız BUGÜNÜN gerçeği. Her merge'te ya da durum değiştiğinde güncellen
 satırlar silinir (tarihçe git'te). Ayrıntı yazılmaz: işler → `TODOS.md`,
 kararlar → `DECISIONS.md`, model → `PROJECT_BRAIN.md`.
 
-**Tarih:** 2026-12-17 · **Depo:** `KeremGerede/stok` (eski adres `asadexa/stok` GitHub'da
+**Tarih:** 2026-12-21 · **Depo:** `KeremGerede/stok` (eski adres `asadexa/stok` GitHub'da
 yönlendiriliyor) · **Çalışma branch'i:** `development` · **Kararlı dal:** `main` (varsayılan dal).
-`origin/main` = `51793e2` (PR #31 merge commit'i, `development` → `main`, 2026-12-17 15:53 UTC).
-`origin/development` = `8001c82` (PR #30 merge commit'i, tasarım v2 temel dalı ve T308 belgeleri);
-`main` ağacı `development` ile aynı. `main` push CI'ı (çalışma `50094074222`, `51793e2`) üç işiyle
+`origin/main` = `origin/development` = `d7dd503` (PR #33 merge commit'i, `development` → `main`,
+2026-12-21; içinde PR #32, `feature/tasarim-v2-temel` belgeleri). `51793e2` → `d7dd503` farkı yalnız
+belge (`CURRENT_STATE.md`, `README.md`, `TODOS.md`, `docs/uretim-runbook.md`); kod ve migration
+aynı. `d7dd503` CI'ı (GitHub Actions'ta doğrulandı, 2026-12-21): `main` push çalışması `50748555077`
+ve `development` push çalışması `50754075282`, ikisi de 3/3 iş başarılı (Windows lint + typecheck +
+derleme, typecheck + test, demo yolu). Aşağıdaki ayrıntılı CI sonuçları
+`51793e2`'ye ait.
+`main` push CI'ı (çalışma `50094074222`, `51793e2`) üç işiyle
 yeşil; PR #31 CI'ı (`50091470610`) ve PR #30 CI'ı (`50080701126`) da yeşil. Her koşuda
 1.955/1.955 test (shared 120, db 327, core 1.251, web 257), tam E2E 171 geçti ve 4 atlandı
 (`PRD-33`), drift "No schema changes", bağımlılık denetiminin `--audit-level=high` kapısı geçti;
@@ -312,6 +317,10 @@ değişmedi.**
   yerel, veritabanı `stok_test_yetkili_kabul`. İzole test veritabanları silinmedi (T151).
 - Kapandı (2026-12-16, kullanıcı kararı): push ve CI #210 tamam. Migration 0024 canlıda
   (2026-12-17). Açık güvenlik işleri değişmedi: T284, T134, T216.
+**Aktif iş (2026-12-21):** `feature/ux-metin-animasyon` (`origin/development` d7dd503'ten; yerel
+commit, push yok): `/barkod` ve `/hareketler` giriş animasyonları, `/hareket` barkod yer tutucusu.
+Manuel kabul 2026-12-21; T302 kapandı, kanıt TODOS T302. Kabul veritabanı `stok_test_ux_metin_animasyon`
+(yalnız yerel); canlı ve migration yok.
 **Aktif iş (2026-12-16):** tasarım v2 temel dalı (T299). `feature/tasarim-v2-temel` = orijinal
 v2 `68f7245` + development `53a54ec` birleştirmesi (M, `bf67be6`; PR #30 ile `development`'a birleşti). Temiz izole
 veritabanında E2E 134/134. S2 gezinme (`PRD-34`) manuel kabul 2026-12-16, yerel commit, push yok; etkilenen E2E 35/35. S3

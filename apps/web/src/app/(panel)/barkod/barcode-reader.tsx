@@ -103,8 +103,12 @@ export function BarcodeReader() {
   const cameraOff = camera.status === 'off'
 
   return (
+    // Bloklar Stok ekranındaki gibi sırayla iniyor (H8, `.kademe` + `--i`; hareket
+    // azaltma kuralı globals.css'te). Kamera önizlemesi BİLEREK kademesiz: `hidden`
+    // kalkınca animasyon baştan oynar ve kullanıcı barkodu ilk yarım saniye buzlu
+    // görüntüye tutardı. Uyarılar da kademesiz, beklemeden görünsün diye.
     <div className="mx-auto max-w-xl space-y-4">
-      <p className="text-sm text-ink-2">
+      <p className="kademe text-sm text-ink-2" style={{ '--i': 0 } as React.CSSProperties}>
         Ürün barkodunu telefon kamerasıyla okutun. Okutma stoğu değiştirmez; görüntü cihazınızda
         işlenir.
       </p>
@@ -115,7 +119,7 @@ export function BarcodeReader() {
       {error ? <Alert>{error}</Alert> : null}
 
       {lookup.status === 'idle' ? (
-        <div className="flex gap-3">
+        <div className="kademe flex gap-3" style={{ '--i': 1 } as React.CSSProperties}>
           {cameraOff ? (
             <button type="button" onClick={scanAgain} className={PRIMARY}>
               Kamerayı aç
@@ -128,7 +132,11 @@ export function BarcodeReader() {
         </div>
       ) : null}
 
-      <section aria-live="polite" className="space-y-3">
+      <section
+        aria-live="polite"
+        className="kademe space-y-3"
+        style={{ '--i': 2 } as React.CSSProperties}
+      >
         {lookup.status === 'idle' && !cameraOff ? (
           <p className="text-ink-2">
             {camera.status === 'starting' ? 'Kamera açılıyor…' : 'Barkodu kameraya tutun.'}
